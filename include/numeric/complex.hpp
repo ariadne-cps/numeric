@@ -33,6 +33,7 @@
 
 #include "numeric/api.hpp"
 #include "numeric/integer.hpp"
+#include "numeric/operators.hpp"
 #include "numeric/real.hpp"
 #include "utility/macros.hpp"
 
@@ -275,9 +276,6 @@ class DefineComplexOperations {
     template<class X>
     friend Complex<ArithmeticType<X>> pow(const Complex<X>& z, Int n); //!< \brief Power \a z<sup>n</sup>.
 };
-
-template<class X>
-using TranscendentalType = decltype(sin(declval<X>()));
 
 /** @brief Construct complex from polar from the supplied arguments. */
 template<class X>

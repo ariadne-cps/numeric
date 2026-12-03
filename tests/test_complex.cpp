@@ -24,7 +24,7 @@
 
 #include "foundation/logical.hpp"
 #include "numeric/builtin.hpp"
-#include "numeric/complex.hpp"
+#include "numeric/operators.hpp"
 #include "numeric/decimal.hpp"
 #include "numeric/dyadic.hpp"
 #include "numeric/float_approximation.hpp"
@@ -35,6 +35,8 @@
 #include "numeric/integer.hpp"
 #include "numeric/rational.hpp"
 #include "numeric/real.hpp"
+// Include Complex after the operator traits and additional sin overloads.
+#include "numeric/complex.hpp"
 #include "utility/module.hpp"
 
 #include "ariadne-testing.hpp"
