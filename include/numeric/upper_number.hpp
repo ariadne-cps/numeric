@@ -139,9 +139,9 @@ class UpperNumber {
     /** @brief Return the hyperbolic tangent. */
     friend UpperNumber<P> tanh(const UpperNumber<P>& y) { return UpperNumber<P>(y.ref()._apply(Tanh())); }
     /** @brief Return the logistic sigmoid. */
-    friend UpperNumber<P> sigmoid(const UpperNumber<P>& y) { return UpperNumber<P>(y.ref()._apply(UnaryActivationOperator(Sigmoid()))); }
+    friend UpperNumber<P> sigmoid(const UpperNumber<P>& y) { return UpperNumber<P>(y.ref()._apply(Sigmoid())); }
     /** @brief Return the softplus. */
-    friend UpperNumber<P> softplus(const UpperNumber<P>& y) { return UpperNumber<P>(y.ref()._apply(UnaryActivationOperator(Softplus()))); }
+    friend UpperNumber<P> softplus(const UpperNumber<P>& y) { return UpperNumber<P>(y.ref()._apply(Softplus())); }
 
     /** @brief Return the maximum of the operands. */
     friend UpperNumber<P> max(const UpperNumber<P>& y1, const UpperNumber<P>& y2) { return UpperNumber<P>(y1.ref()._apply(Max(), &y2.ref())); }

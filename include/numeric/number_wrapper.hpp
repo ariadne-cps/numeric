@@ -288,7 +288,8 @@ inline R _concrete_apply_unary(OP op, const X& x) {
     if constexpr (AlgebraicBounds<X> &&
                   (Same<OP, Sqrt> || Same<OP, Exp> || Same<OP, Log> ||
                    Same<OP, Sin> || Same<OP, Cos> || Same<OP, Tan> ||
-                   Same<OP, Tanh> || Same<OP, Asin> || Same<OP, Acos> ||
+                   Same<OP, Tanh> || Same<OP, Sigmoid> || Same<OP, Softplus> ||
+                   Same<OP, Asin> || Same<OP, Acos> ||
                    Same<OP, Atan>)) {
         ARIADNE_THROW(DispatchException, "_concrete_apply(UnaryElementaryOperator)",
                       "Unsupported unary operation on " << class_name<X>());
@@ -331,6 +332,10 @@ inline R _concrete_apply(UnaryElementaryOperator op, const X& x) {
             return _concrete_apply_unary<R>(Tan(), x);
         case OperatorCode::TANH:
             return _concrete_apply_unary<R>(Tanh(), x);
+        case OperatorCode::SIGMOID:
+            return _concrete_apply_unary<R>(Sigmoid(), x);
+        case OperatorCode::SOFTPLUS:
+            return _concrete_apply_unary<R>(Softplus(), x);
         case OperatorCode::ASIN:
             return _concrete_apply_unary<R>(Asin(), x);
         case OperatorCode::ACOS:
@@ -820,17 +825,6 @@ class NumberMixin
     /** @brief Apply the supplied operation to the operands. */
     NumberInterface* _apply(UnaryElementaryOperator op) const override {
         return _concrete_apply<NumberInterface*>(op, _value());
-    }
-    /** @brief Dispatch a numeric activation without broadening the elementary-expression variant. */
-    NumberInterface* _apply(UnaryActivationOperator op) const override {
-        if constexpr (AlgebraicBounds<X>) {
-            ARIADNE_THROW(DispatchException, "_apply(UnaryActivationOperator)",
-                          "Unsupported unary operation on " << class_name<X>());
-        } else {
-            return op.accept([this](auto activation) -> NumberInterface* {
-                return _concrete_apply_unary<NumberInterface*>(activation, _value());
-            });
-        }
     }
     /** @brief Apply the supplied operation to the operands. */
     NumberInterface* _apply(BinaryElementaryOperator op, const NumberInterface* other) const override {

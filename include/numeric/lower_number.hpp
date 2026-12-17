@@ -139,9 +139,9 @@ class LowerNumber {
     /** @brief Return the hyperbolic tangent. */
     friend LowerNumber<P> tanh(const LowerNumber<P>& y) { return LowerNumber<P>(y.ref()._apply(Tanh())); }
     /** @brief Return the logistic sigmoid. */
-    friend LowerNumber<P> sigmoid(const LowerNumber<P>& y) { return LowerNumber<P>(y.ref()._apply(UnaryActivationOperator(Sigmoid()))); }
+    friend LowerNumber<P> sigmoid(const LowerNumber<P>& y) { return LowerNumber<P>(y.ref()._apply(Sigmoid())); }
     /** @brief Return the softplus. */
-    friend LowerNumber<P> softplus(const LowerNumber<P>& y) { return LowerNumber<P>(y.ref()._apply(UnaryActivationOperator(Softplus()))); }
+    friend LowerNumber<P> softplus(const LowerNumber<P>& y) { return LowerNumber<P>(y.ref()._apply(Softplus())); }
 
     /** @brief Return the maximum of the operands. */
     friend LowerNumber<P> max(const LowerNumber<P>& y1, const LowerNumber<P>& y2) { return LowerNumber<P>(y1.ref()._apply(Max(), &y2.ref())); }

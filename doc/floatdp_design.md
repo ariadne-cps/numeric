@@ -1478,3 +1478,23 @@ representation-specific return types. Tests cover directed endpoints,
 uncertain balls, mixed MP value/DP error precision, lazy Real and generic
 Number dispatch at both precisions; existing activation tests are retained.
 No local build or apply-format.
+
+## Shared activation operator variants (17 December 2026)
+
+The maintainer explicitly extended the activation parity campaign to
+Algebra, Function and Symbolic. Supersede the preceding Numeric-only
+isolation: Sigmoid and Softplus now belong to UnaryElementaryOperator and
+UnaryTranscendentalOperator, alongside Tanh. Remove the temporary
+UnaryActivationOperator and its extra virtual NumberInterface entry;
+Number, UpperNumber and LowerNumber use the ordinary elementary dispatch.
+Preserve the operator codes, native DP/MP implementations, all directed
+rounding guarantees and existing Python overloads. Reject algebraic
+bounds in the same dispatch guard as tanh. Tests cover code/name/kind,
+both general variants, native generic dispatch and analytic derivatives
+at zero. No gitlink changes or apply-format. The general variants require
+corresponding updates to higher-level visitors; propagate through Interval,
+then implement Algebra series/graded/differential/polymorphic operations,
+Geometry dependency, Function formulas/procedures/models/certificates,
+and Symbolic expressions, with C++/Python tests and tutorials. Do not
+claim compatibility of unadapted consumers or begin polynomial F3 until
+the Function gate is restored.

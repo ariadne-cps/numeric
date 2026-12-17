@@ -375,6 +375,16 @@ Void TestNumbers::test_activation_dispatch() {
         const ValidatedUpperNumber upper{UpperBound<F>(value)};
         const auto check_operator = [&]<class OP>(OP activation) {
             const Bounds<F> expected = activation(input);
+            const UnaryElementaryOperator elementary(activation.code());
+            const UnaryTranscendentalOperator transcendental(activation.code());
+            ARIADNE_TESTING_EXPECT_EQUAL(elementary.code(), activation.code());
+            ARIADNE_TESTING_EXPECT_EQUAL(transcendental.code(), activation.code());
+            const Bounds<F> elementary_result = elementary(input);
+            const Bounds<F> transcendental_result = transcendental(input);
+            ARIADNE_TESTING_EXPECT_EQUAL(elementary_result.lower_raw(), expected.lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(elementary_result.upper_raw(), expected.upper_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(transcendental_result.lower_raw(), expected.lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(transcendental_result.upper_raw(), expected.upper_raw());
             const auto actual = activation(number).get(pr);
             ARIADNE_TESTING_EXPECT_EQUAL(actual.lower_raw(), expected.lower_raw());
             ARIADNE_TESTING_EXPECT_EQUAL(actual.upper_raw(), expected.upper_raw());
@@ -390,6 +400,13 @@ Void TestNumbers::test_activation_dispatch() {
         };
         check_operator(Sigmoid());
         check_operator(Softplus());
+        const Bounds<F> zero(0, pr);
+        const Bounds<F> sigmoid_derivative = Sigmoid{}.derivative(zero);
+        const Bounds<F> softplus_derivative = Softplus{}.derivative(zero);
+        ARIADNE_TESTING_EXPECT_EQUAL(sigmoid_derivative.lower_raw(), F(0.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(sigmoid_derivative.upper_raw(), F(0.25_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(softplus_derivative.lower_raw(), F(0.5_x, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(softplus_derivative.upper_raw(), F(0.5_x, pr));
     };
     check(FloatDP(0.5_x, dp));
     check(FloatMP(0.5_x, MultiplePrecision(128_bits)));

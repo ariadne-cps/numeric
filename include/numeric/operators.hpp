@@ -967,17 +967,12 @@ struct UnaryArithmeticOperator : OperatorVariant<Nul, Pos, Neg, Sqr, Rec> {
     using OperatorVariant::OperatorVariant;
 };
 /** @brief Callable operation object for unary transcendental. */
-struct UnaryTranscendentalOperator : OperatorVariant<Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Atan> {
-    /** @brief Construct a \c OperatorVariant from code. */
-    using OperatorVariant::OperatorVariant;
-};
-/** @brief Numeric activation dispatch, separate from the shared elementary-expression variant. */
-struct UnaryActivationOperator : OperatorVariant<Sigmoid, Softplus> {
+struct UnaryTranscendentalOperator : OperatorVariant<Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Sigmoid, Softplus, Atan> {
     /** @brief Construct a \c OperatorVariant from code. */
     using OperatorVariant::OperatorVariant;
 };
 /** @brief Callable operation object for unary elementary. */
-struct UnaryElementaryOperator : OperatorVariant<Nul, Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Asin, Acos, Atan, Abs> {
+struct UnaryElementaryOperator : OperatorVariant<Nul, Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Sigmoid, Softplus, Asin, Acos, Atan, Abs> {
     /** @brief Construct a \c OperatorVariant from code. */
     using OperatorVariant::OperatorVariant;
     /** @brief Apply the callable to the supplied arguments. */

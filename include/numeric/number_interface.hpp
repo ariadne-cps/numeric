@@ -74,8 +74,6 @@ class NumberInterface
 
     /** @brief Apply the supplied operation to the operands. */
     virtual NumberInterface* _apply(UnaryElementaryOperator op) const = 0;
-    /** @brief Apply a native numeric activation. */
-    virtual NumberInterface* _apply(UnaryActivationOperator op) const = 0;
     /** @brief Apply the supplied operation to the operands. */
     virtual NumberInterface* _apply(BinaryElementaryOperator op, const NumberInterface* y) const = 0;
     /** @brief Apply the operation with reversed operand order. */

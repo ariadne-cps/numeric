@@ -94,6 +94,8 @@ class TestOperators : public Ariadne::Testing::ContextFixture {
             CodeKind{ OperatorCode::COS,      OperatorKind::UNARY},
             CodeKind{ OperatorCode::TAN,      OperatorKind::UNARY},
             CodeKind{OperatorCode::TANH,      OperatorKind::UNARY},
+            CodeKind{OperatorCode::SIGMOID,   OperatorKind::UNARY},
+            CodeKind{OperatorCode::SOFTPLUS,  OperatorKind::UNARY},
             CodeKind{OperatorCode::ASIN,      OperatorKind::UNARY},
             CodeKind{OperatorCode::ACOS,      OperatorKind::UNARY},
             CodeKind{OperatorCode::ATAN,      OperatorKind::UNARY},
@@ -193,6 +195,8 @@ class TestOperators : public Ariadne::Testing::ContextFixture {
             CodeName{OperatorCode::PUSH, "push"},
             CodeName{OperatorCode::PULL, "pull"},
             CodeName{OperatorCode::TANH, "tanh"},
+            CodeName{OperatorCode::SIGMOID, "sigmoid"},
+            CodeName{OperatorCode::SOFTPLUS, "softplus"},
             CodeName{  OperatorCode::EQ,   "eq"},
             CodeName{ OperatorCode::NEQ,  "neq"},
             CodeName{ OperatorCode::GEQ,  "geq"},
@@ -271,6 +275,8 @@ class TestOperators : public Ariadne::Testing::ContextFixture {
         test_metadata(Cos{}, OperatorCode::COS, OperatorKind::UNARY);
         test_metadata(Tan{}, OperatorCode::TAN, OperatorKind::UNARY);
         test_metadata(Tanh{}, OperatorCode::TANH, OperatorKind::UNARY);
+        test_metadata(Sigmoid{}, OperatorCode::SIGMOID, OperatorKind::UNARY);
+        test_metadata(Softplus{}, OperatorCode::SOFTPLUS, OperatorKind::UNARY);
         test_metadata(Asin{}, OperatorCode::ASIN, OperatorKind::UNARY);
         test_metadata(Acos{}, OperatorCode::ACOS, OperatorKind::UNARY);
         test_metadata(Atan{}, OperatorCode::ATAN, OperatorKind::UNARY);
@@ -354,6 +360,12 @@ class TestOperators : public Ariadne::Testing::ContextFixture {
 
         Real x(Rational(1, 4));
         ARIADNE_TESTING_EXPECT_NO_THROW(Tanh{}(x));
+        ARIADNE_TESTING_EXPECT_NO_THROW(Sigmoid{}(x));
+        ARIADNE_TESTING_EXPECT_NO_THROW(Softplus{}(x));
+        ARIADNE_TESTING_EXPECT_NO_THROW(UnaryElementaryOperator(Sigmoid{})(x));
+        ARIADNE_TESTING_EXPECT_NO_THROW(UnaryElementaryOperator(Softplus{})(x));
+        ARIADNE_TESTING_EXPECT_NO_THROW(UnaryTranscendentalOperator(Sigmoid{})(x));
+        ARIADNE_TESTING_EXPECT_NO_THROW(UnaryTranscendentalOperator(Softplus{})(x));
         ARIADNE_TESTING_EXPECT_NO_THROW(Asin{}(x));
         ARIADNE_TESTING_EXPECT_NO_THROW(Acos{}(x));
 
