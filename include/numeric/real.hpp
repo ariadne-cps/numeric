@@ -217,6 +217,10 @@ class Real
     friend Real cos(const Real& r);  //!< The cosine of \a r.
     friend Real tan(const Real& r);  //!< The tangent of \a r, sin(\a r)/cos(\a r).
     friend Real tanh(const Real& r); //!< The hyperbolic tangent of \a r.
+    /** @brief Return the logistic sigmoid. */
+    friend Real sigmoid(const Real& r);
+    /** @brief Return the softplus. */
+    friend Real softplus(const Real& r);
     friend Real asin(const Real& r); //!< The arc-sine of \a r.
     friend Real acos(const Real& r); //!< The arc-cosine of \a r.
     friend Real atan(const Real& r); //!< The arc-tangent of \a r.

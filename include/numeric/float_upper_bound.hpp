@@ -247,6 +247,14 @@ class UpperBound
     friend UpperBound<F> tanh(const UpperBound<F>& x) {
         return UpperBound<F>(tanh(Bounds<F>(x.raw())).upper_raw());
     } //!< <p/>
+    /** @brief Return a directed upper bound for the monotone logistic sigmoid. */
+    friend UpperBound<F> sigmoid(const UpperBound<F>& x) {
+        return UpperBound<F>(sigmoid(up, x.raw()));
+    } //!< <p/>
+    /** @brief Return a directed upper bound for the monotone softplus. */
+    friend UpperBound<F> softplus(const UpperBound<F>& x) {
+        return UpperBound<F>(softplus(up, x.raw()));
+    } //!< <p/>
     /** @brief Return the inverse tangent. */
     friend Positive<UpperBound<F>> atan(const Positive<UpperBound<F>>& x); //!< <p/>
     //!@}

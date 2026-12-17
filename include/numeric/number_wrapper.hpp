@@ -67,6 +67,10 @@ Real cos(const Real&);
 Real tan(const Real&);
 /** @brief Return the hyperbolic tangent. */
 Real tanh(const Real&);
+/** @brief Return the logistic sigmoid. */
+Real sigmoid(const Real&);
+/** @brief Return the softplus. */
+Real softplus(const Real&);
 /** @brief Return the inverse sine. */
 Real asin(const Real&);
 /** @brief Return the inverse cosine. */
@@ -816,6 +820,17 @@ class NumberMixin
     /** @brief Apply the supplied operation to the operands. */
     NumberInterface* _apply(UnaryElementaryOperator op) const override {
         return _concrete_apply<NumberInterface*>(op, _value());
+    }
+    /** @brief Dispatch a numeric activation without broadening the elementary-expression variant. */
+    NumberInterface* _apply(UnaryActivationOperator op) const override {
+        if constexpr (AlgebraicBounds<X>) {
+            ARIADNE_THROW(DispatchException, "_apply(UnaryActivationOperator)",
+                          "Unsupported unary operation on " << class_name<X>());
+        } else {
+            return op.accept([this](auto activation) -> NumberInterface* {
+                return _concrete_apply_unary<NumberInterface*>(activation, _value());
+            });
+        }
     }
     /** @brief Apply the supplied operation to the operands. */
     NumberInterface* _apply(BinaryElementaryOperator op, const NumberInterface* other) const override {

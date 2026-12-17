@@ -320,6 +320,14 @@ class Ball
     friend Ball<F, FE> tanh(const Ball<F, FE>& x) {
         return Ball<F, FE>(tanh(Bounds<F>(x)), x.error_precision());
     } //!< <p/>
+    /** @brief Return the logistic sigmoid, retaining value and error precision. */
+    friend Ball<F, FE> sigmoid(const Ball<F, FE>& x) {
+        return Ball<F, FE>(sigmoid(Bounds<F>(x)), x.error_precision());
+    } //!< <p/>
+    /** @brief Return the softplus, retaining value and error precision. */
+    friend Ball<F, FE> softplus(const Ball<F, FE>& x) {
+        return Ball<F, FE>(softplus(Bounds<F>(x)), x.error_precision());
+    } //!< <p/>
     /** @brief Return the inverse sine. */
     friend Ball<F, FE> asin(const Ball<F, FE>& x) {
         return Ball<F, FE>(asin(Bounds<F>(x)), x.error_precision());

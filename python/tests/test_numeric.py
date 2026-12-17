@@ -371,10 +371,44 @@ def test_activation_bindings():
             assert tanh(rnd, zero) == zero
             assert sigmoid(rnd, zero) == raw(exact(0.5), pr)
 
-        assert type(tanh(ball(exact(0.5), pr))) is ball
-        assert type(tanh(lower_bound(exact(0.5), pr))) is lower_bound
-        assert type(tanh(upper_bound(exact(0.5), pr))) is upper_bound
-        assert type(tanh(rounded(exact(0.5), pr))) is rounded
+        for activation in (tanh, sigmoid, softplus):
+            assert type(activation(rounded(exact(0.5), pr))) is rounded
+            lower_result = activation(lower_bound(exact(-0.5), pr))
+            upper_result = activation(upper_bound(exact(0.5), pr))
+            assert type(lower_result) is lower_bound
+            assert type(upper_result) is upper_bound
+            assert lower_result.raw() == activation(down, left)
+            assert upper_result.raw() == activation(up, right)
+
+            uncertain_ball = ball(zero, right)
+            ball_result = activation(uncertain_ball)
+            assert type(ball_result) is ball
+            assert ball_result.lower().raw() <= activation(down, left)
+            assert ball_result.upper().raw() >= activation(up, right)
+
+            for number_type, value in (
+                (ValidatedNumber, interval),
+                (ApproximateNumber, approximation(exact(0.5), pr)),
+                (ValidatedLowerNumber, lower_bound(exact(-0.5), pr)),
+                (ValidatedUpperNumber, upper_bound(exact(0.5), pr)),
+            ):
+                generic_result = activation(number_type(value))
+                assert type(generic_result) is number_type
+                result = generic_result.get(pr)
+                direct_result = activation(value)
+                assert type(result) is type(direct_result)
+                if number_type is ValidatedNumber:
+                    assert result.lower().raw() == direct_result.lower().raw()
+                    assert result.upper().raw() == direct_result.upper().raw()
+                else:
+                    assert result.raw() == direct_result.raw()
+
+            for number_type in (Real, EffectiveNumber, ValidatedNumber):
+                result = activation(number_type(Real(exact(0.5))))
+                assert type(result) is number_type
+                actual = result.get(pr)
+                assert actual.lower().raw() == activation(down, right)
+                assert actual.upper().raw() == activation(up, right)
         # The existing C++ bounds overload must preserve monotonicity on
         # the small uncertain interval used by Function's certified models.
         model_input = bounds(raw(exact(0.125), pr), raw(exact(0.375), pr))
@@ -384,4 +418,16 @@ def test_activation_bindings():
 
     for number_type in (Real, EffectiveNumber, ValidatedNumber, ApproximateNumber,
                         ValidatedLowerNumber, ValidatedUpperNumber):
-        assert type(tanh(number_type(0))) is number_type
+        for activation in (tanh, sigmoid, softplus):
+            assert type(activation(number_type(0))) is number_type
+
+    mp = MultiplePrecision(128)
+    dp = DoublePrecision()
+    mixed_ball = FloatMPDPBall(FloatMP(0, mp), FloatDP(exact(0.5), dp))
+    for activation in (tanh, sigmoid, softplus):
+        result = activation(mixed_ball)
+        assert type(result) is FloatMPDPBall
+        assert result.precision().bits() == 128
+        assert type(result.error_precision()) is DoublePrecision
+        assert result.lower().raw() <= activation(down, FloatMP(exact(-0.5), mp))
+        assert result.upper().raw() >= activation(up, FloatMP(exact(0.5), mp))

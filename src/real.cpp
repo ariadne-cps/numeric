@@ -339,6 +339,8 @@ Real sin(const Real& x) { return make_real(Sin(), x); }
 Real cos(const Real& x) { return make_real(Cos(), x); }
 Real tan(const Real& x) { return make_real(Tan(), x); }
 Real tanh(const Real& x) { return make_real(Tanh(), x); }
+Real sigmoid(const Real& x) { return make_real(Sigmoid(), x); }
+Real softplus(const Real& x) { return make_real(Softplus(), x); }
 Real asin(const Real& x) { return make_real(Asin(), x); }
 Real acos(const Real& x) { return make_real(Acos(), x); }
 Real atan(const Real& x) { return make_real(Atan(), x); }

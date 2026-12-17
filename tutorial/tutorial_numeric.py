@@ -166,6 +166,10 @@ def tutorial_numeric():
     show("sigmoid([-1/2,1/2])", sigmoid(activation_input))
     show("softplus([-1/2,1/2])", softplus(activation_input))
     show("directed tanh(1/2)", tanh(down, FloatDP(exact(0.5), dp)))
+    show("sigmoid as a computable Real", sigmoid(Real(Rational(1, 2))))
+    show("softplus with a validated generic number", softplus(ValidatedNumber(activation_input)).get(dp))
+    show("sigmoid of a validated ball", sigmoid(FloatDPBall(exact(0.5), dp)))
+    show("softplus of an upper bound", softplus(FloatDPUpperBound(exact(0.5), dp)))
 
     # 9. Multiple-precision validated bounds
     section("Multiple-precision bounds")

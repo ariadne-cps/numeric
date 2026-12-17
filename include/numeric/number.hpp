@@ -293,6 +293,10 @@ class Number
     friend Number<P> tan(const Number<P>& y) { return _apply<P>(Tan(), y); } //!< <p/>
     /** @brief Return the hyperbolic tangent. */
     friend Number<P> tanh(const Number<P>& y) { return _apply<P>(Tanh(), y); } //!< <p/>
+    /** @brief Return the logistic sigmoid. */
+    friend Number<P> sigmoid(const Number<P>& y) { return _apply<P>(UnaryActivationOperator(Sigmoid()), y); } //!< <p/>
+    /** @brief Return the softplus. */
+    friend Number<P> softplus(const Number<P>& y) { return _apply<P>(UnaryActivationOperator(Softplus()), y); } //!< <p/>
     /** @brief Return the inverse sine. */
     friend Number<P> asin(const Number<P>& y) { return _apply<P>(Asin(), y); } //!< <p/>
     /** @brief Return the inverse cosine. */

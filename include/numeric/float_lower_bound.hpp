@@ -256,6 +256,14 @@ class LowerBound
     friend LowerBound<F> tanh(const LowerBound<F>& x) {
         return LowerBound<F>(tanh(Bounds<F>(x.raw())).lower_raw());
     } //!< <p/>
+    /** @brief Return a directed lower bound for the monotone logistic sigmoid. */
+    friend LowerBound<F> sigmoid(const LowerBound<F>& x) {
+        return LowerBound<F>(sigmoid(down, x.raw()));
+    } //!< <p/>
+    /** @brief Return a directed lower bound for the monotone softplus. */
+    friend LowerBound<F> softplus(const LowerBound<F>& x) {
+        return LowerBound<F>(softplus(down, x.raw()));
+    } //!< <p/>
     //!@}
 
     //!@{

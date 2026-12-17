@@ -203,6 +203,10 @@ class Rounded<FloatDP> {
     friend Rounded<FloatDP> tan(Rounded<FloatDP> x) { return Rounded<FloatDP>(tan(FloatDP::get_rounding_mode(), x._flt)); }
     /** @brief Return the hyperbolic tangent. */
     friend Rounded<FloatDP> tanh(Rounded<FloatDP> x) { return Rounded<FloatDP>(tanh(FloatDP::get_rounding_mode(), x._flt)); }
+    /** @brief Return the logistic sigmoid using the active rounding mode. */
+    friend Rounded<FloatDP> sigmoid(Rounded<FloatDP> x) { return Rounded<FloatDP>(sigmoid(FloatDP::get_rounding_mode(), x._flt)); }
+    /** @brief Return the softplus using the active rounding mode. */
+    friend Rounded<FloatDP> softplus(Rounded<FloatDP> x) { return Rounded<FloatDP>(softplus(FloatDP::get_rounding_mode(), x._flt)); }
     /** @brief Return the inverse sine. */
     friend Rounded<FloatDP> asin(Rounded<FloatDP> x) { return Rounded<FloatDP>(asin(FloatDP::get_rounding_mode(), x._flt)); }
     /** @brief Return the inverse cosine. */
@@ -460,6 +464,10 @@ class Rounded {
     friend Rounded<FloatType> tan(Rounded<FloatType> x) { return Rounded<FloatType>(tan(_rnd, x._flt)); }
     /** @brief Return the hyperbolic tangent. */
     friend Rounded<FloatType> tanh(Rounded<FloatType> x) { return Rounded<FloatType>(tanh(_rnd, x._flt)); }
+    /** @brief Return the logistic sigmoid using the active rounding mode. */
+    friend Rounded<FloatType> sigmoid(Rounded<FloatType> x) { return Rounded<FloatType>(sigmoid(_rnd, x._flt)); }
+    /** @brief Return the softplus using the active rounding mode. */
+    friend Rounded<FloatType> softplus(Rounded<FloatType> x) { return Rounded<FloatType>(softplus(_rnd, x._flt)); }
     /** @brief Return the inverse sine. */
     friend Rounded<FloatType> asin(Rounded<FloatType> x) { return Rounded<FloatType>(asin(_rnd, x._flt)); }
     /** @brief Return the inverse cosine. */

@@ -1453,3 +1453,28 @@ Existing C++ kernels, tests and dependencies are unchanged; no local build
 or apply-format. Propagate only after the functional gate, in order
 Numeric -> Interval -> Algebra -> Geometry -> Function, to resolve the
 Function Python regression without weakening its original test or tutorial.
+
+## Native activation parity across numeric representations (17 December 2026)
+
+Extend sigmoid and softplus to the same concrete and generic numeric
+representations as tanh. RoundedFloat delegates to the current native
+rounding mode, Ball encloses through Bounds while retaining error precision,
+and directed Lower/UpperBound evaluates the appropriate endpoint with
+directed rounding. Real uses native interval evaluation of its lazy
+expression at the requested precision. Generic Number and directed numbers
+use a dedicated UnaryActivationOperator dispatch preserving the concrete
+representation; exact algebraic scalars may be promoted to Real as with
+other transcendental operations. Unsupported algebraic-bound backends
+remain explicit dispatch errors, not approximate fallbacks.
+
+Append SIGMOID and SOFTPLUS operator codes without renumbering existing
+codes. Keep the shared UnaryElementaryOperator and UnaryTranscendentalOperator
+variants unchanged: Algebra, Function and Symbolic visitors do not acquire
+new mandatory operators in this numeric-only increment. The NumberInterface
+virtual table grows, so dependent binaries require recompilation. No changes
+to the raw DP/MP kernels, approximation algorithms, symbolic expressions,
+or dependency pins. Python exposes all native overloads and keeps the
+representation-specific return types. Tests cover directed endpoints,
+uncertain balls, mixed MP value/DP error precision, lazy Real and generic
+Number dispatch at both precisions; existing activation tests are retained.
+No local build or apply-format.

@@ -318,6 +318,12 @@ pybind11::class_<X>& define_transcendental(pybind11::module& module, pybind11::c
     if constexpr (requires(const X& x) { tanh(x); }) {
         module.def("tanh", &_tanh_<X>);
     }
+    if constexpr (requires(const X& x) { sigmoid(x); }) {
+        module.def("sigmoid", &_sigmoid_<X>);
+    }
+    if constexpr (requires(const X& x) { softplus(x); }) {
+        module.def("softplus", &_softplus_<X>);
+    }
     return pyclass;
 }
 /** @brief Register Python bindings for elementary. */
@@ -341,6 +347,12 @@ pybind11::class_<X>& define_monotonic(pybind11::module& module, pybind11::class_
     module.def("atan", &_atan_<X>);
     if constexpr (requires(const X& x) { tanh(x); }) {
         module.def("tanh", &_tanh_<X>);
+    }
+    if constexpr (requires(const X& x) { sigmoid(x); }) {
+        module.def("sigmoid", &_sigmoid_<X>);
+    }
+    if constexpr (requires(const X& x) { softplus(x); }) {
+        module.def("softplus", &_softplus_<X>);
     }
     return pyclass;
 }

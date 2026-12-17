@@ -158,6 +158,8 @@ enum class Operator::Code : ComparableEnumerationType {
     PUSH,
     PULL,
     TANH,      // Hyperbolic tangent
+    SIGMOID,   // Logistic sigmoid
+    SOFTPLUS,  // Softplus
     EQ = -6,   // Equal
     NEQ = -5,  // Not equal
     GEQ = -4,  // Greater or equal
@@ -748,6 +750,38 @@ struct Tanh : OperatorObject<Tanh> {
     template<class X, class D>
     D derivative(const X& a, const D& d) const { return derivative(a) * d; }
 };
+/** @brief Unary logistic sigmoid operation. */
+struct Sigmoid : OperatorObject<Sigmoid> {
+    /** @brief Return the operation discriminator. */
+    static constexpr OperatorCode code() { return OperatorCode::SIGMOID; }
+    /** @brief Return the category discriminator. */
+    static constexpr OperatorKind kind() { return OperatorKind::UNARY; }
+    /** @brief Evaluate using the native numeric overload. */
+    template<class A>
+    auto operator()(A&& a) const -> decltype(sigmoid(a)) { return sigmoid(a); }
+    /** @brief Return the derivative with respect to the argument. */
+    template<class X>
+    X derivative(const X& a) const { const X value = sigmoid(a); return value * (1 - value); }
+    /** @brief Propagate the derivative. */
+    template<class X, class D>
+    D derivative(const X& a, const D& d) const { return derivative(a) * d; }
+};
+/** @brief Unary softplus operation. */
+struct Softplus : OperatorObject<Softplus> {
+    /** @brief Return the operation discriminator. */
+    static constexpr OperatorCode code() { return OperatorCode::SOFTPLUS; }
+    /** @brief Return the category discriminator. */
+    static constexpr OperatorKind kind() { return OperatorKind::UNARY; }
+    /** @brief Evaluate using the native numeric overload. */
+    template<class A>
+    auto operator()(A&& a) const -> decltype(softplus(a)) { return softplus(a); }
+    /** @brief Return the derivative with respect to the argument. */
+    template<class X>
+    X derivative(const X& a) const { return sigmoid(a); }
+    /** @brief Propagate the derivative. */
+    template<class X, class D>
+    D derivative(const X& a, const D& d) const { return derivative(a) * d; }
+};
 /** @brief Unary inverse-sine operation. */
 struct Asin : OperatorObject<Asin> {
     /** @brief Return the operation or variant discriminator. */
@@ -934,6 +968,11 @@ struct UnaryArithmeticOperator : OperatorVariant<Nul, Pos, Neg, Sqr, Rec> {
 };
 /** @brief Callable operation object for unary transcendental. */
 struct UnaryTranscendentalOperator : OperatorVariant<Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Atan> {
+    /** @brief Construct a \c OperatorVariant from code. */
+    using OperatorVariant::OperatorVariant;
+};
+/** @brief Numeric activation dispatch, separate from the shared elementary-expression variant. */
+struct UnaryActivationOperator : OperatorVariant<Sigmoid, Softplus> {
     /** @brief Construct a \c OperatorVariant from code. */
     using OperatorVariant::OperatorVariant;
 };

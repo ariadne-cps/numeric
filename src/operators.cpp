@@ -206,6 +206,12 @@ const char* name(const OperatorCode& op) {
         case OperatorCode::TANH:
             return "tanh";
             break;
+        case OperatorCode::SIGMOID:
+            return "sigmoid";
+            break;
+        case OperatorCode::SOFTPLUS:
+            return "softplus";
+            break;
         case OperatorCode::ASIN:
             return "asin";
             break;
@@ -373,6 +379,8 @@ OperatorKind kind(OperatorCode op) {
         case OperatorCode::COS:
         case OperatorCode::TAN:
         case OperatorCode::TANH:
+        case OperatorCode::SIGMOID:
+        case OperatorCode::SOFTPLUS:
         case OperatorCode::ASIN:
         case OperatorCode::ACOS:
         case OperatorCode::ATAN:

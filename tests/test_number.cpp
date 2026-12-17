@@ -200,6 +200,7 @@ class TestNumbers : public Ariadne::Testing::ContextFixture {
     Void test_dyadic_behaviour();
     Void test_float_value_behaviour();
     Void test_misc();
+    Void test_activation_dispatch();
 };
 
 Void TestNumbers::test_dyadic_behaviour() {
@@ -363,6 +364,35 @@ Void TestNumbers::test_operations() {
     ARIADNE_TESTING_INSPECT("min(ExactNumber(FloatDP(1,dp)),ExactNumber(2))", (min(ExactNumber(FloatDP(1, dp)), ExactNumber(2))));
     ARIADNE_TESTING_INSPECT("min(ExactNumber(Dyadic(1)),ExactNumber(FloatDP(2,dp)))", (min(ExactNumber(Dyadic(1)), ExactNumber(FloatDP(2, dp)))));
     ARIADNE_TESTING_INSPECT("min(ExactNumber(FloatDP(1,dp)),ExactNumber(Dyadic(2)))", (min(ExactNumber(FloatDP(1, dp)), ExactNumber(Dyadic(2)))));
+}
+
+Void TestNumbers::test_activation_dispatch() {
+    const auto check = [this]<class F>(F value) {
+        const auto pr = value.precision();
+        const Bounds<F> input(-value, value);
+        const ValidatedNumber number(input);
+        const ValidatedLowerNumber lower(LowerBound<F>(-value));
+        const ValidatedUpperNumber upper{UpperBound<F>(value)};
+        const auto check_operator = [&]<class OP>(OP activation) {
+            const Bounds<F> expected = activation(input);
+            const auto actual = activation(number).get(pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.lower_raw(), expected.lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.upper_raw(), expected.upper_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(activation(lower).get(pr).raw(), expected.lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(activation(upper).get(pr).raw(), expected.upper_raw());
+            const ApproximateNumber approximation{Approximation<F>(value)};
+            ARIADNE_TESTING_EXPECT_EQUAL(activation(approximation).get(pr).raw(),
+                                         activation(Approximation<F>(value)).raw());
+            const Real real(0.5_x);
+            const auto real_result = activation(real).get(pr);
+            ARIADNE_TESTING_EXPECT_EQUAL(real_result.lower_raw(), activation(Bounds<F>(value)).lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(real_result.upper_raw(), activation(Bounds<F>(value)).upper_raw());
+        };
+        check_operator(Sigmoid());
+        check_operator(Softplus());
+    };
+    check(FloatDP(0.5_x, dp));
+    check(FloatMP(0.5_x, MultiplePrecision(128_bits)));
 }
 
 Void TestNumbers::test_misc() {
@@ -911,6 +941,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_dyadic_behaviour);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_float_value_behaviour);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_misc);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_activation_dispatch);
     TestNumber<ApproximateNumber>::add_cases(suite, "ApproximateNumber");
     TestNumber<ValidatedNumber>::add_cases(suite, "ValidatedNumber");
     TestNumber<EffectiveNumber>::add_cases(suite, "EffectiveNumber");
