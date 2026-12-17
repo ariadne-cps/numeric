@@ -160,6 +160,13 @@ def tutorial_numeric():
     show("interval value", interval.value())
     show("interval error", interval.error())
 
+    # Activation functions reuse the certified native numerical overloads.
+    activation_input = FloatDPBounds(exact(-0.5), exact(0.5), dp)
+    show("tanh([-1/2,1/2])", tanh(activation_input))
+    show("sigmoid([-1/2,1/2])", sigmoid(activation_input))
+    show("softplus([-1/2,1/2])", softplus(activation_input))
+    show("directed tanh(1/2)", tanh(down, FloatDP(exact(0.5), dp)))
+
     # 9. Multiple-precision validated bounds
     section("Multiple-precision bounds")
 

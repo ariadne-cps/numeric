@@ -879,6 +879,9 @@ void export_rounded_operations(pymodule& module) {
     module.def("asin", &_asin_<RND, F>);
     module.def("acos", &_acos_<RND, F>);
     module.def("atan", &_atan_<RND, F>);
+    module.def("tanh", &_tanh_<RND, F>);
+    module.def("sigmoid", &_sigmoid_<RND, F>);
+    module.def("softplus", &_softplus_<RND, F>);
 }
 
 template<class PR>
@@ -961,6 +964,7 @@ void export_rounded_float(pymodule& module) {
     module.def("asin", &_asin_<X>);
     module.def("acos", &_acos_<X>);
     module.def("atan", &_atan_<X>);
+    module.def("tanh", &_tanh_<X>);
 
     module.def("abs", &_abs_<X>);
     module.def("max", &_min_<X, X>);
@@ -1000,6 +1004,8 @@ void export_float_value(pymodule& module) {
     define_mixed_arithmetic<Float<PR>, Int>(module, float_class);
     define_mixed_arithmetic<Float<PR>, Dyadic>(module, float_class);
     define_elementary<Float<PR>>(module, float_class);
+    module.def("sigmoid", &_sigmoid_<Float<PR>>);
+    module.def("softplus", &_softplus_<Float<PR>>);
     // float_class.define_mixed_arithmetic<ApproximateNumericType>();
     // float_class.define_mixed_arithmetic<LowerNumericType>();
     // float_class.define_mixed_arithmetic<UpperNumericType>();
@@ -1158,6 +1164,8 @@ void export_float_bounds(pymodule& module) {
     define_mixed_arithmetic<FloatBounds<PR>, Int>(module, float_bounds_class);
     define_mixed_arithmetic<FloatBounds<PR>, FloatBall<PR>>(module, float_bounds_class);
     define_elementary<FloatBounds<PR>>(module, float_bounds_class);
+    module.def("sigmoid", &_sigmoid_<FloatBounds<PR>>);
+    module.def("softplus", &_softplus_<FloatBounds<PR>>);
     define_lattice<FloatBounds<PR>>(module, float_bounds_class);
     define_mixed_lattice<FloatBounds<PR>, ValidatedNumber>(module, float_bounds_class);
     define_mixed_lattice<FloatBounds<PR>, Int>(module, float_bounds_class);
@@ -1309,6 +1317,8 @@ void export_float_approximation(pymodule& module) {
     define_mixed_arithmetic<FloatApproximation<PR>, double>(module, float_approximation_class);
     define_mixed_arithmetic<FloatApproximation<PR>, ApproximateNumber>(module, float_approximation_class);
     define_elementary<FloatApproximation<PR>>(module, float_approximation_class);
+    module.def("sigmoid", &_sigmoid_<FloatApproximation<PR>>);
+    module.def("softplus", &_softplus_<FloatApproximation<PR>>);
     define_lattice<FloatApproximation<PR>>(module, float_approximation_class);
     define_mixed_lattice<FloatApproximation<PR>, ApproximateNumber>(module, float_approximation_class);
     define_comparisons<FloatApproximation<PR>>(module, float_approximation_class);

@@ -154,6 +154,15 @@ auto _cos_(AS const&... as) -> decltype(cos(as...)) { return cos(as...); }
 /** @brief Return the tangent. */
 template<class... AS>
 auto _tan_(AS const&... as) -> decltype(tan(as...)) { return tan(as...); }
+/** @brief Return the hyperbolic tangent. */
+template<class... AS>
+auto _tanh_(AS const&... as) -> decltype(tanh(as...)) { return tanh(as...); }
+/** @brief Return the logistic sigmoid. */
+template<class... AS>
+auto _sigmoid_(AS const&... as) -> decltype(sigmoid(as...)) { return sigmoid(as...); }
+/** @brief Return the softplus. */
+template<class... AS>
+auto _softplus_(AS const&... as) -> decltype(softplus(as...)) { return softplus(as...); }
 /** @brief Return the inverse sine. */
 template<class... AS>
 auto _asin_(AS const&... as) -> decltype(asin(as...)) { return asin(as...); }
@@ -306,6 +315,9 @@ pybind11::class_<X>& define_transcendental(pybind11::module& module, pybind11::c
     module.def("asin", &_asin_<X>);
     module.def("acos", &_acos_<X>);
     module.def("atan", &_atan_<X>);
+    if constexpr (requires(const X& x) { tanh(x); }) {
+        module.def("tanh", &_tanh_<X>);
+    }
     return pyclass;
 }
 /** @brief Register Python bindings for elementary. */
@@ -327,6 +339,9 @@ pybind11::class_<X>& define_monotonic(pybind11::module& module, pybind11::class_
     module.def("exp", &_exp_<X>);
     module.def("log", &_log_<X>);
     module.def("atan", &_atan_<X>);
+    if constexpr (requires(const X& x) { tanh(x); }) {
+        module.def("tanh", &_tanh_<X>);
+    }
     return pyclass;
 }
 /** @brief Register Python bindings for mixed monotonic. */

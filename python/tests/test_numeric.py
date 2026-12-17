@@ -325,3 +325,63 @@ def test_ball_string_is_utf8():
     mp = MultiplePrecision(128)
     ball = FloatMPBall("1.0", "0.1", mp)
     assert "±" in str(ball)
+
+
+def test_activation_bindings():
+    # Test native types, directed rounding and independent dyadic brackets.
+    for raw, bounds, approximation, ball, lower_bound, upper_bound, rounded, pr in (
+        (FloatDP, FloatDPBounds, FloatDPApproximation, FloatDPBall,
+         FloatDPLowerBound, FloatDPUpperBound, RoundedFloatDP, DoublePrecision()),
+        (FloatMP, FloatMPBounds, FloatMPApproximation, FloatMPBall,
+         FloatMPLowerBound, FloatMPUpperBound, RoundedFloatMP, MultiplePrecision(128)),
+    ):
+        left = raw(exact(-0.5), pr)
+        right = raw(exact(0.5), pr)
+        zero = raw(0, pr)
+        interval = bounds(left, right)
+        for activation, lower, upper in (
+            (tanh, 0.4375, 0.5),
+            (sigmoid, 0.5, 0.75),
+            (softplus, 0.875, 1.0),
+        ):
+            enclosure = activation(interval)
+            assert type(enclosure) is bounds
+            if raw is FloatMP:
+                assert enclosure.precision().bits() == 128
+            assert enclosure.lower().raw() == activation(down, left)
+            assert enclosure.upper().raw() == activation(up, right)
+
+            down_value = activation(down, right)
+            up_value = activation(up, right)
+            nearest = activation(near, right)
+            assert type(down_value) is raw
+            assert type(up_value) is raw
+            assert type(nearest) is raw
+            assert raw(exact(lower), pr) < down_value <= nearest <= up_value < raw(exact(upper), pr)
+
+            point = activation(right)
+            assert type(point) is bounds
+            assert point.lower().raw() == down_value
+            assert point.upper().raw() == up_value
+            approx_value = activation(approximation(exact(0.5), pr))
+            assert type(approx_value) is approximation
+            assert raw(exact(lower), pr) < approx_value.raw() < raw(exact(upper), pr)
+
+        for rnd in (down, near, up):
+            assert tanh(rnd, zero) == zero
+            assert sigmoid(rnd, zero) == raw(exact(0.5), pr)
+
+        assert type(tanh(ball(exact(0.5), pr))) is ball
+        assert type(tanh(lower_bound(exact(0.5), pr))) is lower_bound
+        assert type(tanh(upper_bound(exact(0.5), pr))) is upper_bound
+        assert type(tanh(rounded(exact(0.5), pr))) is rounded
+        # The existing C++ bounds overload must preserve monotonicity on
+        # the small uncertain interval used by Function's certified models.
+        model_input = bounds(raw(exact(0.125), pr), raw(exact(0.375), pr))
+        model_reference = tanh(model_input)
+        assert model_reference.lower().raw() == tanh(down, model_input.lower().raw())
+        assert model_reference.upper().raw() == tanh(up, model_input.upper().raw())
+
+    for number_type in (Real, EffectiveNumber, ValidatedNumber, ApproximateNumber,
+                        ValidatedLowerNumber, ValidatedUpperNumber):
+        assert type(tanh(number_type(0))) is number_type

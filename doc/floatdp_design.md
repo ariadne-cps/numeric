@@ -1430,3 +1430,26 @@ The common benchmark workload follows the same per-operation naming pattern as
 to use the identical 32-element input pool and unchanged timing harness.
 Backend-specific sign optimizations are internal implementation details.
 The shared operation count is 62 (56 original plus 6 activations).
+
+## Python activation parity (17 December 2026)
+
+Expose existing C++ tanh, sigmoid and softplus operations in Numeric's
+Python module. The Function certified-approximation tutorial exposed the
+missing free tanh binding (NameError); the numeric implementation itself
+already exists. Add the common wrappers and register unary operations
+only where the native C++ overload exists. In particular sigmoid and
+softplus support raw DP/MP (returning Bounds without rounding argument),
+Bounds and Approximation; tanh additionally supports Real, generic Number,
+Ball, directed bounds/numbers and RoundedFloat. All three expose explicit
+rounding modes on raw DP/MP. Do not invent C++ overloads or replace native
+kernels with Python arithmetic. ReLU remains max(x,0), per the earlier
+activation design. Non-activation FMA and rounding-function export parity
+is a separate audit item, not changed here.
+
+Python tests check return types, directed endpoints, independent dyadic
+brackets, exact zero cases, both precisions and the small interval used by
+Function. Extend the Numeric Python tutorial with all three activations.
+Existing C++ kernels, tests and dependencies are unchanged; no local build
+or apply-format. Propagate only after the functional gate, in order
+Numeric -> Interval -> Algebra -> Geometry -> Function, to resolve the
+Function Python regression without weakening its original test or tutorial.
