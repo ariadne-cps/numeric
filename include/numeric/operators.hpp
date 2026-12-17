@@ -761,7 +761,10 @@ struct Sigmoid : OperatorObject<Sigmoid> {
     auto operator()(A&& a) const -> decltype(sigmoid(a)) { return sigmoid(a); }
     /** @brief Return the derivative with respect to the argument. */
     template<class X>
-    X derivative(const X& a) const { const X value = sigmoid(a); return value * (1 - value); }
+    X derivative(const X& a) const {
+        const X value = sigmoid(a);
+        return value * (1 - value);
+    }
     /** @brief Propagate the derivative. */
     template<class X, class D>
     D derivative(const X& a, const D& d) const { return derivative(a) * d; }
