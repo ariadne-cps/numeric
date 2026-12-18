@@ -1532,3 +1532,28 @@ existing tests weakened; no raw kernels, Python binding, workflow or
 Gitlink changes. This increment does not claim complete higher-level
 operator parity or coverage-report line counts. CI and the maintainer's
 apply-format checkpoint are mandatory before propagation.
+
+## Remove global dyadic tags (EOP-02, 18 December 2026)
+
+The EOP-01 Clang sanitizer build failed with -Werror,-Wshadow because
+its local Bounds<F> variable two collides with Ariadne::two in twoexp.hpp.
+The maintainer requests removal of that global constant after an audit
+of its actual consumers. Remove both redundant global instances two and
+_2; retain the Two and TwoExp types, all exact overloads, and exp2(Int).
+Keep the EOP-01 local variable and assertions unchanged: remove the
+source of the collision rather than renaming valid local identifiers.
+Replace global-tag uses in Numeric tests with explicit Two{} so the
+constructor, exponentiation and exact division overloads remain tested.
+Use qualified Ariadne::exp2 in the C++ tutorial. The Python attribute
+module.attr("two") = Two() is independent and remains compatible.
+
+This is an intentional C++ source compatibility change authorized by the
+maintainer. Consumer migration is tracked by exact file and line in the
+campaign plan: use Ariadne::exp2 for exact powers of two, explicit Two{}
+for tag-specific exact division, and ordinary multiplication by integer
+2 only where the existing conversion already has that meaning. Leave
+consumers pinned to their old Numeric dependency until the corresponding
+migration and dependency gates. No local build, apply-format, Gitlink
+changes, or modifications to the EOP-01 numerical tests. The previous
+CI has six failed workflows including Format; only the supplied shadow
+error has been diagnosed, so the new functional CI remains mandatory.

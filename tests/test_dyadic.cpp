@@ -160,17 +160,17 @@ void TestDyadic::test_literal() {
     ARIADNE_TESTING_EXPECT_EQUAL(-11.375_q2, Dyadic(-91, 3u));
     ARIADNE_TESTING_EXPECT_EQUAL(0.375_q2, Dyadic(3, 3u));
 
-    ARIADNE_TESTING_EXPECT_EQUAL(_2 ^ 3, Dyadic(8));
-    ARIADNE_TESTING_EXPECT_EQUAL(_2 ^ -3, Dyadic(1, 3u));
-    ARIADNE_TESTING_EXPECT_EQUAL(+(_2 ^ -4), Dyadic(1, 4u));
-    ARIADNE_TESTING_EXPECT_EQUAL(-(_2 ^ -4), Dyadic(-1, 4u));
-    ARIADNE_TESTING_EXPECT_EQUAL(5 * (_2 ^ -3), Dyadic(5, 3u));
-    ARIADNE_TESTING_EXPECT_EQUAL(5 / (_2 ^ 3), Dyadic(5, 3u));
-    ARIADNE_TESTING_EXPECT_EQUAL(5 / (_2 ^ -3), Dyadic(40));
+    ARIADNE_TESTING_EXPECT_EQUAL(Two{} ^ 3, Dyadic(8));
+    ARIADNE_TESTING_EXPECT_EQUAL(Two{} ^ -3, Dyadic(1, 3u));
+    ARIADNE_TESTING_EXPECT_EQUAL(+(Two{} ^ -4), Dyadic(1, 4u));
+    ARIADNE_TESTING_EXPECT_EQUAL(-(Two{} ^ -4), Dyadic(-1, 4u));
+    ARIADNE_TESTING_EXPECT_EQUAL(5 * (Two{} ^ -3), Dyadic(5, 3u));
+    ARIADNE_TESTING_EXPECT_EQUAL(5 / (Two{} ^ 3), Dyadic(5, 3u));
+    ARIADNE_TESTING_EXPECT_EQUAL(5 / (Two{} ^ -3), Dyadic(40));
     // The following should not compile, since ^ binds less tightly than -,*,/
-    //    ARIADNE_TESTING_EXPECT_EQUAL(-_2^-4,Dyadic(-1,4u));
-    //    ARIADNE_TESTING_EXPECT_EQUAL(5*_2^-4,Dyadic(5,4u));
-    //    ARIADNE_TESTING_EXPECT_EQUAL(5/_2^4,Dyadic(5,4u));
+    //    ARIADNE_TESTING_EXPECT_EQUAL(-Two{}^-4,Dyadic(-1,4u));
+    //    ARIADNE_TESTING_EXPECT_EQUAL(5*Two{}^-4,Dyadic(5,4u));
+    //    ARIADNE_TESTING_EXPECT_EQUAL(5/Two{}^4,Dyadic(5,4u));
 
     DecimalWriter decimal_write;
 
@@ -281,10 +281,10 @@ void TestDyadic::test_conversions() {
     ARIADNE_TESTING_EXPECT_EXCEPTION(floor(Dyadic::inf()));
     ARIADNE_TESTING_EXPECT_EXCEPTION(ceil(Dyadic::inf()));
 
-    ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Int>(3) / two, Dyadic(3, 1u));
-    ARIADNE_TESTING_EXPECT_EQUAL(Integer(3) / two, Dyadic(3, 1u));
-    ARIADNE_TESTING_EXPECT_EQUAL(ExactDouble(3) / two, Dyadic(3, 1u));
-    ARIADNE_TESTING_EXPECT_EQUAL(Dyadic(3) / two, Dyadic(3, 1u));
+    ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Int>(3) / Two{}, Dyadic(3, 1u));
+    ARIADNE_TESTING_EXPECT_EQUAL(Integer(3) / Two{}, Dyadic(3, 1u));
+    ARIADNE_TESTING_EXPECT_EQUAL(ExactDouble(3) / Two{}, Dyadic(3, 1u));
+    ARIADNE_TESTING_EXPECT_EQUAL(Dyadic(3) / Two{}, Dyadic(3, 1u));
 
     ARIADNE_TESTING_EXPECT_EQUAL(make_dyadic(7u), Dyadic(7));
     ARIADNE_TESTING_EXPECT_EQUAL(make_dyadic(1ULL << 40), Dyadic(TwoExp(40)));

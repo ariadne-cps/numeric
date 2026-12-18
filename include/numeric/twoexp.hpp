@@ -81,8 +81,8 @@ class TwoExp {
 inline TwoExp exp2(Int n) { return TwoExp(n); }
 
 //! \ingroup NumericModule
-//! \brief The integer constant 2. Only used for creating dyadic numbers.
-//! TODO: Should not be a subtype of std::integral_constant<uint,2u> to avoid conversion to builtin integers yielding e.g. 1/two=0.
+//! \brief Explicit tag for the integer 2, used for constructing dyadic numbers.
+//! TODO: Should not be a subtype of std::integral_constant<uint,2u> to avoid unintended conversion to builtin integers.
 struct Two
     : public std::integral_constant<uint, 2u> {
     /** @brief Return the quotient. */
@@ -100,8 +100,6 @@ struct Two
     /** @brief Raise the value to the specified power. */
     friend TwoExp pow(Two, int n) { return TwoExp(n); }
 };
-static const Two two = Two();
-static const Two _2 = Two();
 
 } // namespace Ariadne
 

@@ -86,8 +86,8 @@ void tutorial_numeric() {
      * Notice that ^ is not exponentiation in ordinary C++; Ariadne overloads
      * it for this numeric object.
      */
-    Dyadic same_dyadic = 11 / (two ^ 3u);
-    print("11/(two^3)", same_dyadic);
+    Dyadic same_dyadic = 11 / Ariadne::exp2(3);
+    print("11/exp2(3)", same_dyadic);
 
     /*
      * Decimal should be preferred when the source value is conceptually a

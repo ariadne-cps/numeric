@@ -458,15 +458,15 @@ void TestInteger::test_small_types() {
     ARIADNE_TESTING_EXPECT_EQUAL(accuracy(8_bits).error(), Dyadic(1, 8u));
 
     TwoExp p(3);
-    TwoExp from_two(two);
+    TwoExp from_two(Two{});
     ARIADNE_TESTING_EXPECT_EQUAL(p.exponent(), 3);
     ARIADNE_TESTING_EXPECT_EQUAL(from_two.exponent(), 1);
     ARIADNE_TESTING_EXPECT_EQUAL(p.get_d(), 8.0);
     ARIADNE_TESTING_EXPECT_EQUAL(rec(p).exponent(), -3);
     ARIADNE_TESTING_EXPECT_EQUAL(Ariadne::exp2(-2).exponent(), -2);
-    ARIADNE_TESTING_EXPECT_EQUAL((two ^ static_cast<Nat>(4)).exponent(), 4);
-    ARIADNE_TESTING_EXPECT_EQUAL((two ^ static_cast<Int>(-4)).exponent(), -4);
-    ARIADNE_TESTING_EXPECT_EQUAL(pow(two, -5).exponent(), -5);
+    ARIADNE_TESTING_EXPECT_EQUAL((Two{} ^ static_cast<Nat>(4)).exponent(), 4);
+    ARIADNE_TESTING_EXPECT_EQUAL((Two{} ^ static_cast<Int>(-4)).exponent(), -4);
+    ARIADNE_TESTING_EXPECT_EQUAL(pow(Two{}, -5).exponent(), -5);
 
     ARIADNE_TESTING_EXPECT_EQUAL(-Sign::NEGATIVE, Sign::POSITIVE);
     ARIADNE_TESTING_EXPECT_EQUAL(Sign::NEGATIVE * Sign::NEGATIVE, Sign::POSITIVE);
