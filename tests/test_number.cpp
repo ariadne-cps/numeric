@@ -201,6 +201,7 @@ class TestNumbers : public Ariadne::Testing::ContextFixture {
     Void test_float_value_behaviour();
     Void test_misc();
     Void test_activation_dispatch();
+    Void test_elementary_operator_derivatives();
 };
 
 Void TestNumbers::test_dyadic_behaviour() {
@@ -407,6 +408,126 @@ Void TestNumbers::test_activation_dispatch() {
         ARIADNE_TESTING_EXPECT_EQUAL(sigmoid_derivative.upper_raw(), F(0.25_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(softplus_derivative.lower_raw(), F(0.5_x, pr));
         ARIADNE_TESTING_EXPECT_EQUAL(softplus_derivative.upper_raw(), F(0.5_x, pr));
+    };
+    check(FloatDP(0.5_x, dp));
+    check(FloatMP(0.5_x, MultiplePrecision(128_bits)));
+}
+
+// Exercise each smooth unary derivative and its chain rule, binary partials
+// and chain rules, and the explicit regularity contract of nonsmooth operations.
+Void TestNumbers::test_elementary_operator_derivatives() {
+    const auto check = [this]<class F>(F sample) {
+        const auto pr = sample.precision();
+        using B = Bounds<F>;
+        const B zero(0, pr), one(1, pr), two(2, pr), four(4, pr);
+        const B half(0.5_x, pr), quarter(0.25_x, pr), negative_half(-0.5_x, pr);
+        const B seed(-2, pr);
+        const B tolerance(-0x1p-40_x, 0x1p-40_x, pr);
+        const auto check_value = [&](const B& actual, const B& expected) {
+            ARIADNE_TESTING_PROVE(refines(expected, actual));
+            ARIADNE_TESTING_PROVE(refines(actual, expected + tolerance));
+        };
+        const auto check_unary = [&]<class OP>(OP op, const B& argument, const B& expected) {
+            ARIADNE_TESTING_INSPECT("operator", op);
+            check_value(op.derivative(argument), expected);
+            check_value(op.derivative(argument, seed), expected * seed);
+        };
+        check_unary(Nul{}, two, zero);
+        check_unary(Pos{}, two, one);
+        check_unary(Neg{}, two, -one);
+        check_unary(Hlf{}, four, half);
+        check_unary(Rec{}, two, -quarter);
+        check_unary(Sqr{}, two, four);
+        check_unary(Sqrt{}, four, quarter);
+        check_unary(Exp{}, zero, one);
+        check_unary(Log{}, two, half);
+        check_unary(Sin{}, zero, one);
+        check_unary(Cos{}, zero, zero);
+        check_unary(Tan{}, zero, one);
+        check_unary(Tanh{}, zero, one);
+        check_unary(Sigmoid{}, zero, quarter);
+        check_unary(Softplus{}, zero, half);
+        check_unary(Asin{}, zero, one);
+        check_unary(Acos{}, zero, -one);
+        check_unary(Atan{}, one, half);
+
+        // Independent sign and algebraic identity away from zero, at
+        // both sides of the origin: 3/4*(asin'( +/-1/2 ))^2 = 1.
+        for (const B& argument : {negative_half, half}) {
+            const B asin_slope = Asin{}.derivative(argument);
+            const B acos_slope = Acos{}.derivative(argument);
+            ARIADNE_TESTING_PROVE(refines(asin_slope, B(1.125_x, 1.1875_x, pr)));
+            ARIADNE_TESTING_PROVE(refines(acos_slope, B(-1.1875_x, -1.125_x, pr)));
+            check_value(B(0.75_x, pr) * sqr(asin_slope), one);
+            check_value(B(0.75_x, pr) * sqr(acos_slope), one);
+            check_value(Asin{}.derivative(argument, seed), asin_slope * seed);
+            check_value(Acos{}.derivative(argument, seed), acos_slope * seed);
+        }
+
+        // Dynamic dispatch of the new transcendental variant members.
+        const B interval(-0.5_x, 0.5_x, pr);
+        const auto check_dispatch = [&]<class OP>(OP op) {
+            const UnaryTranscendentalOperator variant(op.code());
+            ARIADNE_TESTING_EXPECT_EQUAL(variant.code(), op.code());
+            const B actual = variant(interval);
+            const B expected = op(interval);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.lower_raw(), expected.lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.upper_raw(), expected.upper_raw());
+            const Approximation<F> point(sample);
+            ARIADNE_TESTING_EXPECT_EQUAL(variant(point).raw(), op(point).raw());
+        };
+        check_dispatch(Asin{});
+        check_dispatch(Acos{});
+
+        const B dx(3, pr), dy(-2, pr), dz(5, pr);
+        const auto check_binary = [&]<class OP>(OP op, const B& first, const B& second, const B& chain) {
+            ARIADNE_TESTING_INSPECT("operator", op);
+            check_value(op.derivative(two, four, FirstArgumentTag{}), first);
+            check_value(op.derivative(two, four, SecondArgumentTag{}), second);
+            check_value(op.derivative(two, dx, four, dy), chain);
+        };
+        check_binary(Add{}, one, one, one);
+        check_binary(Sub{}, one, -one, B(5, pr));
+        check_binary(Mul{}, four, two, B(8, pr));
+        check_binary(Div{}, quarter, B(-0.125_x, pr), one);
+        check_value(Fma{}.derivative(two, four, one, FirstArgumentTag{}), four);
+        check_value(Fma{}.derivative(two, four, one, SecondArgumentTag{}), two);
+        check_value(Fma{}.derivative(two, four, one, ThirdArgumentTag{}), one);
+        check_value(Fma{}.derivative(two, dx, four, dy, one, dz), B(13, pr));
+        check_value(Pow{}.derivative(two, Int(3)), B(12, pr));
+        check_value(Pow{}.derivative(two, seed, Int(3)), B(-24, pr));
+        check_value(Pow{}.derivative(two, Int(-2)), -quarter);
+        check_value(Pow{}.derivative(two, seed, Int(-2)), half);
+        check_value(Pow{}.derivative(zero, Int(0)), zero);
+        check_value(Pow{}.derivative(zero, Nat(0)), zero);
+        check_value(Pow{}.derivative(zero, seed, Int(0)), zero);
+        check_value(Pow{}.derivative(zero, seed, Nat(0)), zero);
+
+        check_value(Abs{}.derivative(two, seed), seed);
+        check_value(Abs{}.derivative(-two, seed), -seed);
+        check_value(Max{}.derivative(two, dx, four, dy), dy);
+        check_value(Max{}.derivative(four, dx, two, dy), dx);
+        check_value(Min{}.derivative(two, dx, four, dy), dx);
+        check_value(Min{}.derivative(four, dx, two, dy), dy);
+        check_value(Abs{}.derivative(B(1, 2, pr), seed), seed);
+        check_value(Abs{}.derivative(B(-2, -1, pr), seed), -seed);
+        check_value(Max{}.derivative(B(1, 2, pr), dx, B(3, 4, pr), dy), dy);
+        check_value(Min{}.derivative(B(1, 2, pr), dx, B(3, 4, pr), dy), dx);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(Abs{}.derivative(zero, seed));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(Abs{}.derivative(interval, seed));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(Max{}.derivative(two, dx, two, dy));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(Min{}.derivative(two, dx, two, dy));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(Max{}.derivative(B(1, 3, pr), dx, B(2, 4, pr), dy));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(Min{}.derivative(B(1, 3, pr), dx, B(2, 4, pr), dy));
+
+        // Approximate derivatives use the approximate branch decision, not
+        // a proof predicate which cannot establish truth for that paradigm.
+        using A = Approximation<F>;
+        const A a(2, pr), b(4, pr), d(-2, pr), e(3, pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(Abs{}.derivative(a, d).raw(), d.raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(Abs{}.derivative(-a, d).raw(), (-d).raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(Max{}.derivative(a, d, b, e).raw(), e.raw());
+        ARIADNE_TESTING_EXPECT_EQUAL(Min{}.derivative(a, d, b, e).raw(), d.raw());
     };
     check(FloatDP(0.5_x, dp));
     check(FloatMP(0.5_x, MultiplePrecision(128_bits)));
@@ -959,6 +1080,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_float_value_behaviour);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_misc);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_activation_dispatch);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumbers, test_elementary_operator_derivatives);
     TestNumber<ApproximateNumber>::add_cases(suite, "ApproximateNumber");
     TestNumber<ValidatedNumber>::add_cases(suite, "ValidatedNumber");
     TestNumber<EffectiveNumber>::add_cases(suite, "EffectiveNumber");

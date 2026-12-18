@@ -1498,3 +1498,37 @@ Geometry dependency, Function formulas/procedures/models/certificates,
 and Symbolic expressions, with C++/Python tests and tutorials. Do not
 claim compatibility of unadapted consumers or begin polynomial F3 until
 the Function gate is restored.
+
+## Elementary operator derivative audit (EOP-01, 18 December 2026)
+
+The polynomial certificate audit found that Asin and Acos are missing
+from UnaryTranscendentalOperator even though their native numeric kernels,
+Python overloads and UnaryElementaryOperator membership already exist.
+Add them to the transcendental variant without changing operator codes.
+Existing consumers of the variant will require a corresponding audit.
+Correct their scalar derivatives to +/-1/sqrt(1-sqr(a)), Hlf to the
+constant 1/2, and the zero-exponent Pow derivative without evaluating
+pow(a,-1) (also avoid unsigned underflow). Add/Sub partials use the same
+precision-preserving zero-plus-unit construction as Pos/Neg rather than
+requiring a concrete create method.
+Abs must propagate the supplied derivative with the active sign, not
+return the absolute value of the argument. Abs, Max and Min now require a
+strict active smooth branch; ties and unresolved comparisons reject the
+derivative with a domain error, not a silently chosen branch. Approximate
+comparisons retain their approximate decision paradigm; validated and
+effective comparisons require definite truth. This is a conservative
+classical derivative contract, not a generalized derivative or a refusal
+to approximate continuous nonsmooth functions. Those certificates are
+separate work in Function.
+
+The previous test_operators cases exercised metadata, values and no-throw
+calls, but not these derivative contracts. Add DP and MP128 tests of all
+smooth unary derivatives and chain rules at analytic points, both sides
+of zero for the inverse trigonometric identities, binary partials and
+chain rules, Fma, zero/negative/positive Pow, strict and overlapping
+nonsmooth branches, and dynamic inverse-trigonometric dispatch in the
+new variant. Tight enclosure checks use exact dyadic tolerance. No
+existing tests weakened; no raw kernels, Python binding, workflow or
+Gitlink changes. This increment does not claim complete higher-level
+operator parity or coverage-report line counts. CI and the maintainer's
+apply-format checkpoint are mandatory before propagation.

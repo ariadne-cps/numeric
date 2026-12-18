@@ -31,8 +31,10 @@
 
 #include <cassert>
 #include <iostream>
+#include <stdexcept>
+#include <type_traits>
 
-#include "foundation/logical.decl.hpp"
+#include "foundation/logical.hpp"
 #include "number.decl.hpp"
 #include "utility/string.hpp"
 #include "utility/variant.hpp"
@@ -422,10 +424,10 @@ struct Add : OperatorObject<Add> {
     auto operator()(A1&& a1, A2&& a2) const -> decltype(add(a1, a2)) { return add(a1, a2); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X& a1, const X&, FirstArgumentTag) const { return a1.create(1); }
+    X derivative(const X& a1, const X&, FirstArgumentTag) const { return nul(a1) + 1; }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X&, const X& a2, SecondArgumentTag) const { return a2.create(1); }
+    X derivative(const X&, const X& a2, SecondArgumentTag) const { return nul(a2) + 1; }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X&, const D& d1, const X&, const D& d2) const { return d1 + d2; }
@@ -441,10 +443,10 @@ struct Sub : OperatorObject<Sub> {
     auto operator()(A1&& a1, A2&& a2) const -> decltype(sub(a1, a2)) { return sub(a1, a2); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X& a1, const X&, FirstArgumentTag) const { return a1.create(+1); }
+    X derivative(const X& a1, const X&, FirstArgumentTag) const { return nul(a1) + 1; }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X&, const X& a2, SecondArgumentTag) const { return a2.create(-1); }
+    X derivative(const X&, const X& a2, SecondArgumentTag) const { return nul(a2) - 1; }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X&, const D& d1, const X&, const D& d2) const { return d1 - d2; }
@@ -499,10 +501,16 @@ struct Pow : OperatorObject<Pow> {
     auto operator()(A&& a, N&& n) const -> decltype(pow(a, n)) { return pow(a, n); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class N>
-    X derivative(const X& a, N n) const { return n * pow(a, n - 1); }
+    X derivative(const X& a, N n) const {
+        if (n == 0) { return nul(a); }
+        return n * pow(a, n - 1);
+    }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D, class N>
-    D derivative(const X& a, const D& d, N n) const { return derivative(a, n) * d; }
+    D derivative(const X& a, const D& d, N n) const {
+        if (n == 0) { return nul(d); }
+        return derivative(a, n) * d;
+    }
 };
 /** @brief Integer-graded root operation. */
 struct Root : OperatorObject<Root> {
@@ -601,7 +609,7 @@ struct Hlf : OperatorObject<Hlf> {
     auto operator()(A&& a) const -> decltype(hlf(a)) { return hlf(a); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X& a) const { return hlf(a); }
+    X derivative(const X& a) const { return hlf(nul(a) + 1); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X&, const D& d) const { return hlf(d); }
@@ -796,7 +804,7 @@ struct Asin : OperatorObject<Asin> {
     auto operator()(A&& a) const -> decltype(asin(a)) { return asin(a); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X& a) const { return rec(1 - sqrt(a)); }
+    X derivative(const X& a) const { return rec(sqrt(1 - sqr(a))); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X& a, const D& d) const { return derivative(a) * d; }
@@ -812,7 +820,7 @@ struct Acos : OperatorObject<Acos> {
     auto operator()(A&& a) const -> decltype(acos(a)) { return acos(a); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X>
-    X derivative(const X& a) const { return rec(1 - sqrt(a)); }
+    X derivative(const X& a) const { return neg(rec(sqrt(1 - sqr(a)))); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X& a, const D& d) const { return derivative(a) * d; }
@@ -834,6 +842,21 @@ struct Atan : OperatorObject<Atan> {
     D derivative(const X& a, const D& d) const { return derivative(a) * d; }
 };
 
+namespace OperatorDerivativeDetail {
+/** @brief Select a strict smooth branch, using only proved comparisons for validated inputs.
+ *  @details Approximate predicates are intentionally only approximate; never use their
+ *  decision rule to select a derivative for a validated or effective operand.
+ */
+template<class L>
+Bool strict_branch(const L& condition) {
+    if constexpr (std::is_same_v<L, ApproximateKleenean>) {
+        return probably(condition);
+    } else {
+        return definitely(condition);
+    }
+}
+} // namespace OperatorDerivativeDetail
+
 /** @brief Binary maximum operation. */
 struct Max : OperatorObject<Max> {
     /** @brief Return the operation or variant discriminator. */
@@ -845,7 +868,11 @@ struct Max : OperatorObject<Max> {
     auto operator()(A1&& a1, A2&& a2) const -> decltype(max(a1, a2)) { return max(a1, a2); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
-    D derivative(const X& a1, const D& d1, const X& a2, const D& d2) const { return a1 >= a2 ? d1 : d2; }
+    D derivative(const X& a1, const D& d1, const X& a2, const D& d2) const {
+        if (OperatorDerivativeDetail::strict_branch(a1 > a2)) { return d1; }
+        if (OperatorDerivativeDetail::strict_branch(a2 > a1)) { return d2; }
+        throw std::domain_error("max derivative requires a strict active branch");
+    }
 };
 
 /** @brief Binary minimum operation. */
@@ -859,7 +886,11 @@ struct Min : OperatorObject<Min> {
     auto operator()(A1&& a1, A2&& a2) const -> decltype(min(a1, a2)) { return min(a1, a2); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
-    D derivative(const X& a1, const D& d1, const X& a2, const D& d2) const { return a1 <= a2 ? d1 : d2; }
+    D derivative(const X& a1, const D& d1, const X& a2, const D& d2) const {
+        if (OperatorDerivativeDetail::strict_branch(a1 < a2)) { return d1; }
+        if (OperatorDerivativeDetail::strict_branch(a2 < a1)) { return d2; }
+        throw std::domain_error("min derivative requires a strict active branch");
+    }
 };
 
 /** @brief Unary absolute-value operation. */
@@ -873,7 +904,11 @@ struct Abs : OperatorObject<Abs> {
     auto operator()(A&& a) const -> decltype(abs(a)) { return abs(a); }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
-    D derivative(const X& a, const D&) const { return a >= 0 ? a : -a; }
+    D derivative(const X& a, const D& d) const {
+        if (OperatorDerivativeDetail::strict_branch(a > 0)) { return d; }
+        if (OperatorDerivativeDetail::strict_branch(a < 0)) { return -d; }
+        throw std::domain_error("abs derivative requires a strict sign");
+    }
 };
 
 /** @brief Unary sign operation. */
@@ -970,7 +1005,7 @@ struct UnaryArithmeticOperator : OperatorVariant<Nul, Pos, Neg, Sqr, Rec> {
     using OperatorVariant::OperatorVariant;
 };
 /** @brief Callable operation object for unary transcendental. */
-struct UnaryTranscendentalOperator : OperatorVariant<Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Sigmoid, Softplus, Atan> {
+struct UnaryTranscendentalOperator : OperatorVariant<Pos, Neg, Sqr, Hlf, Rec, Sqrt, Exp, Log, Sin, Cos, Tan, Tanh, Sigmoid, Softplus, Asin, Acos, Atan> {
     /** @brief Construct a \c OperatorVariant from code. */
     using OperatorVariant::OperatorVariant;
 };
