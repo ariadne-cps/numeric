@@ -502,13 +502,17 @@ struct Pow : OperatorObject<Pow> {
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class N>
     X derivative(const X& a, N n) const {
-        if (n == 0) { return nul(a); }
+        if (n == 0) {
+            return nul(a);
+        }
         return n * pow(a, n - 1);
     }
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D, class N>
     D derivative(const X& a, const D& d, N n) const {
-        if (n == 0) { return nul(d); }
+        if (n == 0) {
+            return nul(d);
+        }
         return derivative(a, n) * d;
     }
 };
@@ -869,8 +873,12 @@ struct Max : OperatorObject<Max> {
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X& a1, const D& d1, const X& a2, const D& d2) const {
-        if (OperatorDerivativeDetail::strict_branch(a1 > a2)) { return d1; }
-        if (OperatorDerivativeDetail::strict_branch(a2 > a1)) { return d2; }
+        if (OperatorDerivativeDetail::strict_branch(a1 > a2)) {
+            return d1;
+        }
+        if (OperatorDerivativeDetail::strict_branch(a2 > a1)) {
+            return d2;
+        }
         throw std::domain_error("max derivative requires a strict active branch");
     }
 };
@@ -887,8 +895,12 @@ struct Min : OperatorObject<Min> {
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X& a1, const D& d1, const X& a2, const D& d2) const {
-        if (OperatorDerivativeDetail::strict_branch(a1 < a2)) { return d1; }
-        if (OperatorDerivativeDetail::strict_branch(a2 < a1)) { return d2; }
+        if (OperatorDerivativeDetail::strict_branch(a1 < a2)) {
+            return d1;
+        }
+        if (OperatorDerivativeDetail::strict_branch(a2 < a1)) {
+            return d2;
+        }
         throw std::domain_error("min derivative requires a strict active branch");
     }
 };
@@ -905,8 +917,12 @@ struct Abs : OperatorObject<Abs> {
     /** @brief Return the derivative with respect to the selected argument. */
     template<class X, class D>
     D derivative(const X& a, const D& d) const {
-        if (OperatorDerivativeDetail::strict_branch(a > 0)) { return d; }
-        if (OperatorDerivativeDetail::strict_branch(a < 0)) { return -d; }
+        if (OperatorDerivativeDetail::strict_branch(a > 0)) {
+            return d;
+        }
+        if (OperatorDerivativeDetail::strict_branch(a < 0)) {
+            return -d;
+        }
         throw std::domain_error("abs derivative requires a strict sign");
     }
 };

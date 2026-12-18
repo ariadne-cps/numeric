@@ -453,7 +453,7 @@ Void TestNumbers::test_elementary_operator_derivatives() {
 
         // Independent sign and algebraic identity away from zero, at
         // both sides of the origin: 3/4*(asin'( +/-1/2 ))^2 = 1.
-        for (const B& argument : {negative_half, half}) {
+        for (const B& argument: {negative_half, half}) {
             const B asin_slope = Asin{}.derivative(argument);
             const B acos_slope = Acos{}.derivative(argument);
             ARIADNE_TESTING_PROVE(refines(asin_slope, B(1.125_x, 1.1875_x, pr)));
