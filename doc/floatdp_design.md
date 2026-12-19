@@ -1591,3 +1591,34 @@ Reopen the Numeric gate and require its maintainer format checkpoint
 before propagating Numeric through Interval back to Algebra. Preserve
 the failing Algebra EOP-31 test exactly until the repaired dependency
 has been validated; no propagation beyond Algebra.
+
+
+## Independent oracle for scalar and singleton sine (EOP-33, 19 December 2026)
+
+EOP-32 406a1dd restores the directed cosine endpoint, but the maintainer's
+Numeric test_float log reports a failure at test_float.cpp:692:
+FloatDP operations, sin(vx) same sin(FloatBounds<PR>(vx)), with vx=-3/2.
+The old assertion compares endpoint bit patterns of two different
+algorithms: the raw-point overload uses directed sin, whereas Bounds
+sine shifts by an interval for pi/2 and evaluates directed cos.
+A standalone host reproduction of the relevant branches at -3/2 with
+fenv and contraction disabled gave the scalar bracket
+[-0x1.feb7a9b2c6d8bp-1,-0x1.feb7a9b2c6d8ap-1], the old interval
+bracket identical to it, and the repaired interval bracket
+[-0x1.feb7a9b2c6d8cp-1,-0x1.feb7a9b2c6d8ap-1]. Independent exact
+rational alternating sine sums through term indices 35 and 36 prove
+that the scalar bracket is the adjacent binary64 bracket of sin(-3/2).
+Both corrected enclosures are therefore valid; the extra lower ULP
+from the interval algorithm is conservative, not a wrong rounding.
+Replace only the DP bitwise same assertion with two independent
+containment checks against this frozen exact bracket and two tightness
+checks (at most three additional binary64 steps at either endpoint).
+Keep the MP same assertion, all other comparisons, EOP-32 direct
+cosine and sin(4) regressions, and the Algebra EOP-31 test unchanged.
+No production code, Gitlink or workflow changes. This checks the actual
+validated contract, rather than reverting a correct bound or permitting
+unlimited interval growth. This isolated reproduction is not a full
+Numeric build. At preparation, EOP-32 Format passed, six Release jobs
+passed, seven Debug jobs and Ubuntu Coverage failed; four functional
+jobs were pending. Full EOP-33 CI and formatted Numeric gate required
+before Interval and Algebra dependency propagation. No apply-format.
