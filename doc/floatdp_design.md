@@ -1720,3 +1720,30 @@ No production code, existing tests, existing fixtures, Gitlinks or
 workflows changed. Generator C++ --verify remains required before
 closing Numeric. Exp grid, IEEE extremes and Bounds audit remain
 pending. No local full build or apply-format. Propagation suspended.
+
+
+## Ordinary exponential oracle grid and integrated trigonometric failures (EOP-37 / N0.3, 19 December 2026)
+
+EOP-36 CI completed: seven Release jobs passed, seven Debug C++ test
+jobs, two sanitizer jobs and two coverage jobs failed; Format failed.
+The maintainer's macOS Debug log identifies test_float_rounding as the
+only failed CTest executable (19/20 passed; 47 cases passed, 13 failed,
+7 skipped, no errors). All 4,944 oracle rows executed, with 3,360 wrong
+roundings, including 140 invalid directed bounds (sin grid 10 upward,
+cos grid 59 downward and 69 upward, original cos 1 upward, tan grid 1
+upward). No nonfinite outputs or ambient-mode leaks. The standalone
+132-input containment census remains separate; in particular, neither
+integrated log fixture has invalid directed bounds on macOS. All 13
+new general oracle cases fail; do not weaken the rounding assertions.
+
+Add the 1,020-row exp ordinary grid for k/16, -127<=k<=127, in all four
+modes. Reuse the standalone exp generator with outward Taylor bounds,
+four squarings and inversion; original fixture and CMake registration
+are unchanged. Independently certify the grid with a direct 400-term
+integer Taylor recurrence at B=2^1800 and compare with the scaled
+recurrence; all endpoints agree. 48 and 40 overlapping p=53 rows agree
+with the original exp and centered exp fixtures respectively. The
+ordinary suite now contains 5,964 references, 5,532 outside fixed85.
+Native C++ generator --verify and integrated CI remain pending; no
+production code or Gitlinks changed. Next: IEEE extremes and Bounds,
+then certified production repairs. No apply-format or propagation.

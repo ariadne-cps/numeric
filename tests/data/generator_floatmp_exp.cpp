@@ -213,12 +213,38 @@ std::string generate() {
     }
     return out;
 }
+// Ordinary binary64 grid, independent of the production fallback.
+std::string generate_binary64_grid() {
+    std::string out =
+        "# Certified binary64 exponential grid: x=k/16, k=-127..127.\n"
+        "# precision_bits mode input_num input_den expected_num expected_den\n"
+        "# Independent integer fixed-point enclosure, B=2^1800, t=abs(x)/16.\n"
+        "# Taylor N=165 for |x|<=7, N=400 otherwise; tail <= twice next term.\n"
+        "# Square four times outward; invert for negative x. Both endpoints must round identically.\n"
+        "# 255 exact dyadic arguments, 1020 rows; no Numeric or FloatMP oracle.\n";
+    for (int k = -127; k <= 127; ++k) {
+        const bool negative = k < 0;
+        const auto magnitude = static_cast<std::uint64_t>(negative ? -k : k);
+        const auto arg = fraction(Nat(magnitude), -4);
+        Interval bounds = exp_abs(magnitude, Nat(16u));
+        if (negative)
+            bounds = divpositive(integer(1u), bounds);
+        for (char mode: {'N', 'D', 'U', 'Z'}) {
+            const auto expected = certify(bounds, 53u, mode);
+            out += row({"53", std::string(1u, mode),
+                        (negative ? "-" : "") + arg.first, arg.second,
+                        expected.first, expected.second});
+        }
+    }
+    return out;
+}
 } // namespace
 int main(int argc, char** argv) {
     try {
         bool write = false;
         const auto dir = independent_oracle::data_directory(argc, argv, write);
         independent_oracle::output(dir, "floatmp_exp.tsv", generate(), write);
+        independent_oracle::output(dir, "floatdp_exp_grid.tsv", generate_binary64_grid(), write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP exp generator: " << e.what() << '\n';

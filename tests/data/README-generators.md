@@ -1392,3 +1392,13 @@ The direct alternating series remainder bound applies up to |x|<=8;
 tangent divides certified signed sine and cosine intervals, rejecting
 any denominator containing zero. Existing registrations automatically
 include the three new files in `generate-data` and `verify-data`.
+
+### EOP-37: ordinary binary64 exponential grid
+
+The existing `generator_floatmp_exp.cpp` also emits and verifies
+`floatdp_exp_grid.tsv`: 255 exact inputs k/16, -127 <= k <= 127, in all
+four modes (1,020 rows). Its original FloatMP fixture is unchanged. For
+this grid t=|x|/16<1/2, so the positive Taylor tail is bounded by twice
+the first omitted term. Outward squaring four times and reciprocal for
+negative inputs enclose exp(x); both endpoints must round identically.
+The existing generator registration covers the new file.

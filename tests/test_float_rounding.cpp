@@ -3950,6 +3950,8 @@ int main(int argc, char** argv) {
     };
     add_binary64_oracle("exp", ARIADNE_FLOATMP_EXP_ORACLE_PATH, 320u, 80u, 72u,
                         [](auto mode, FloatDP value) { return exp(mode, value); });
+    add_binary64_oracle("exp ordinary grid", ARIADNE_TEST_DATA_DIR "/floatdp_exp_grid.tsv", 1020u, 1020u, 1012u,
+                        [](auto mode, FloatDP value) { return exp(mode, value); });
     add_binary64_oracle("centered exp", ARIADNE_FLOATMP_CENTERED_EXP_ORACLE_PATH, 568u, 120u, 64u,
                         [](auto mode, FloatDP value) { return exp(mode, value); });
     add_binary64_oracle("log", ARIADNE_FLOATMP_LOG_ORACLE_PATH, 452u, 100u, 72u,
