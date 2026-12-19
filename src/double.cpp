@@ -55,8 +55,6 @@ static const double _pi_up = 3.1415926535897936;
 static const double _pi_down = 3.1415926535897931;
 
 static const double _pi_approx = 3.1415926535897931;
-static const double _sqrt2_approx = 0.70710678118654757;
-static const double _log2_approx = 0.6931471805599453094;
 
 // The floor of log_10(|x|). abslog10floor(x)+1 is the number of digits of x before the decimal point.
 // Returns the smallest representable  int  if x is zero
@@ -70,20 +68,6 @@ int abslog10floor(double x) {
     return static_cast<int>(std::floor(std::log10(std::abs(x))));
     // static const double MIN_INT=-2147483648.;
     // return std::max(std::floor(std::log10(std::abs(x))),MIN_INT);
-}
-
-static inline double next_rnd(double x) {
-    volatile double y = +x;
-    y = y + 1e-300;
-    y = y - 1e-300;
-    return +y;
-}
-
-static inline double next_opp(double x) {
-    volatile double y = -x;
-    y = y + 1e-300;
-    y = y - 1e-300;
-    return -y;
 }
 
 static inline double horner_rnd(Int n, double x, const long long int* c) {
@@ -518,54 +502,101 @@ double tanh_rnd(double x) {
     return -tanh_positive_rnd(-x, positive_mode);
 }
 
+namespace {
+
+// Enclose log((b+a)/(b-a)) = 2*atanh(a/b) for 0<=a/b<=1/3.
+// All powers and divisions are rounded outward as integer fixed-point
+// quantities. The positive tail after a term <= one unit is less than
+// two units (successive exact terms shrink by at least a factor of 9).
+TanhFixedInterval log_ratio_fixed(const BigUnsigned& numerator,
+                                  const BigUnsigned& denominator,
+                                  std::size_t work) {
+    if (numerator.is_zero())
+        return {};
+    const TanhFixedInterval argument{
+        Detail::scaled_unsigned_quotient(numerator, denominator, work, false),
+        Detail::scaled_unsigned_quotient(numerator, denominator, work, true)};
+    const auto squared = tanh_square_fixed(argument, work);
+    auto power = argument;
+    TanhFixedInterval sum{};
+    for (BigUnsigned::Limb odd = 1u;; odd += 2u) {
+        const auto lower = divrem_limb(power.lower, odd).first;
+        const auto upper = tanh_ceil_div_limb(power.upper, odd);
+        sum.lower = add(sum.lower, lower);
+        sum.upper = add(sum.upper, upper);
+        if (upper.bit_length() <= 1u) {
+            sum.upper = add(sum.upper, BigUnsigned(2u));
+            break;
+        }
+        power.lower = shift_right(mul(power.lower, squared.lower), work);
+        power.upper = tanh_ceil_shift_right(mul(power.upper, squared.upper), work);
+    }
+    return {shift_left(sum.lower, 1u), shift_left(sum.upper, 1u)};
+}
+
+double log_certified_positive(double x, rounding_mode_t mode) {
+    // frexp normalizes even subnormals exactly. Write x=2^n*y with
+    // 1<=y<2 and y=M/2^52. Then z=(M-2^52)/(M+2^52) lies in [0,1/3).
+    int exponent;
+    const double fraction = std::frexp(x, &exponent);
+    const auto significand = static_cast<BigUnsigned::Limb>(std::ldexp(fraction, 53));
+    const auto unit = BigUnsigned::Limb{1} << 52u;
+    const int n = exponent - 1;
+    const bool negative = n < 0;
+    const BigUnsigned multiplier(static_cast<BigUnsigned::Limb>(negative ? -n : n));
+    const BigUnsigned numerator(significand - unit);
+    const BigUnsigned denominator(significand + unit);
+    auto positive_mode = mode;
+    if (negative && mode == ROUND_DOWNWARD)
+        positive_mode = ROUND_UPWARD;
+    else if (negative && mode == ROUND_UPWARD)
+        positive_mode = ROUND_DOWNWARD;
+
+    for (std::size_t work = 128u;;) {
+        const auto local = log_ratio_fixed(numerator, denominator, work);
+        TanhFixedInterval magnitude = local;
+        if (n != 0) {
+            const auto log_two = log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), work);
+            const auto scaled_lower = mul(multiplier, log_two.lower);
+            const auto scaled_upper = mul(multiplier, log_two.upper);
+            if (negative) {
+                // -log(x)=|n|*log(2)-log(y)>0. Near one the
+                // subtraction may lose bits; refinement recovers them.
+                magnitude = {compare(scaled_lower, local.upper) > 0
+                                 ? sub(scaled_lower, local.upper) : BigUnsigned(),
+                             sub(scaled_upper, local.lower)};
+            } else {
+                magnitude = {add(scaled_lower, local.lower),
+                             add(scaled_upper, local.upper)};
+            }
+        }
+        const double lower = exp_round_fixed(magnitude.lower, work, positive_mode);
+        const double upper = exp_round_fixed(magnitude.upper, work, positive_mode);
+        if (lower == upper)
+            return negative ? -lower : lower;
+        // For positive dyadic x!=1, log(x) cannot be a nonzero
+        // algebraic number (Lindemann); in particular not a dyadic
+        // rounding boundary. Both rigorous endpoints converge.
+        work = Detail::checked_unsigned_add(work, std::size_t{64u},
+                                            "log certified precision overflow");
+    }
+}
+
+} // namespace
+
 double log_rnd(double x) {
-    static const long long int c[12] = {1LL, 3LL, 5LL, 7LL, 9LL, 11LL, 13LL, 15LL, 17LL, 19LL, 21LL, 23LL};
-
+    if (std::isnan(x))
+        return x;
+    // Preserve the established raw double/FloatDP negative-domain
+    // precondition, including negative infinity.
     ARIADNE_PRECONDITION(x >= 0.0);
-    // Write x=2^ny with 1/sqrt(2) <= y <= sqrt(2)
-    // Write log(y)=log(1+z)-log(1-z) where z=(y-1)/(y+1) and y=(1+z)/(1-z),
-    // Note that y is monotone increasing in z (and vice-versa)
-    // The constraints on y give |z| < 0.172.
-    // Use a Taylor expansion to compute log(1+z)-log(1-z), yielding
-    // We have log(y) = 2(z + 1/3 z^3 + 1/5 z^5+...)
-    // We obtain reasonable sufficient accuracy by taking terms up to z^19
-    // Let s=z^2 and w=(1+s/3+s^2/5+...+s^9/19), so log(y)=2*z*w
-    // Note that if z<0 (corresponding to y<1) then we need to use
-    // opposite rounding to compute s and w.
-
-    if (x == 0.0) {
+    if (x == 0.0)
         return -std::numeric_limits<double>::infinity();
-    }
-    if (x == 1.0) {
+    if (x == 1.0)
         return 0.0;
-    }
-
-    Int n;
-    volatile double y, z, s, t, w, ly;
-
-    y = frexp(x, &n);
-    if (y < _sqrt2_approx) {
-        y = y * 2;
-        --n;
-    }
-
-    if (y >= 1.0) {
-        t = -1 - y;
-        z = (y - 1) / (-t);
-        s = z * z;
-        w = horner_rnd(10, s, c);
-        ly = 2 * z * w;
-    } else {
-        t = 1 - y;
-        z = (-t) / (1 + y);
-        s = (-z) * z;
-        s = -s;
-        w = horner_opp(10, s, c);
-        ly = 2 * z * w;
-    }
-
-    volatile double log2rnd = (n >= 0) ? next_rnd(_log2_approx) : next_opp(_log2_approx);
-    return log2rnd * n + ly;
+    if (std::isinf(x))
+        return x;
+    return log_certified_positive(x, get_builtin_rounding_mode());
 }
 
 double pi_rnd() {

@@ -503,6 +503,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_function();
     Void test_floatdp_exp_extremes();
     Void test_floatdp_trig_extremes();
+    Void test_floatdp_log_extremes();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -4109,6 +4110,101 @@ Void TestFloatRounding<PR>::test_floatdp_trig_extremes() {
     }
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatdp_log_extremes() {
+    static_assert(Same<PR, DoublePrecision>);
+    const std::array modes{FloatDP::ROUND_TO_NEAREST, FloatDP::ROUND_DOWNWARD,
+                           FloatDP::ROUND_UPWARD, FloatDP::ROUND_TOWARD_ZERO};
+    struct LogCase {
+        std::uint64_t input;
+        std::uint64_t expected[4];
+    };
+    // Independent exact rational powers of (y-1)/(y+1), with
+    // outward sum and explicit tail at scale 2^256 (refine if needed).
+    const LogCase cases[] = {
+        {0x0000000000000001ULL,
+         {0xc0874385446d71c3ULL, 0xc0874385446d71c4ULL, 0xc0874385446d71c3ULL, 0xc0874385446d71c3ULL}},
+        {0x0000000000000002ULL,
+         {0xc0873df9b3adb335ULL, 0xc0873df9b3adb335ULL, 0xc0873df9b3adb334ULL, 0xc0873df9b3adb334ULL}},
+        {0x000fffffffffffffULL,
+         {0xc086232bdd7abcd2ULL, 0xc086232bdd7abcd3ULL, 0xc086232bdd7abcd2ULL, 0xc086232bdd7abcd2ULL}},
+        {0x0010000000000000ULL,
+         {0xc086232bdd7abcd2ULL, 0xc086232bdd7abcd3ULL, 0xc086232bdd7abcd2ULL, 0xc086232bdd7abcd2ULL}},
+        {0x0010000000000001ULL,
+         {0xc086232bdd7abcd2ULL, 0xc086232bdd7abcd3ULL, 0xc086232bdd7abcd2ULL, 0xc086232bdd7abcd2ULL}},
+        {0x3fdfffffffffffffULL,
+         {0xbfe62e42fefa39f0ULL, 0xbfe62e42fefa39f1ULL, 0xbfe62e42fefa39f0ULL, 0xbfe62e42fefa39f0ULL}},
+        {0x3fe0000000000000ULL,
+         {0xbfe62e42fefa39efULL, 0xbfe62e42fefa39f0ULL, 0xbfe62e42fefa39efULL, 0xbfe62e42fefa39efULL}},
+        {0x3fe0000000000001ULL,
+         {0xbfe62e42fefa39edULL, 0xbfe62e42fefa39eeULL, 0xbfe62e42fefa39edULL, 0xbfe62e42fefa39edULL}},
+        {0x3fe6a09e667f3bccULL,
+         {0xbfd62e42fefa39f1ULL, 0xbfd62e42fefa39f1ULL, 0xbfd62e42fefa39f0ULL, 0xbfd62e42fefa39f0ULL}},
+        {0x3fe6a09e667f3bcdULL,
+         {0xbfd62e42fefa39eeULL, 0xbfd62e42fefa39eeULL, 0xbfd62e42fefa39edULL, 0xbfd62e42fefa39edULL}},
+        {0x3fe6a09e667f3bceULL,
+         {0xbfd62e42fefa39ebULL, 0xbfd62e42fefa39ecULL, 0xbfd62e42fefa39ebULL, 0xbfd62e42fefa39ebULL}},
+        {0x3fefffffffffffffULL,
+         {0xbca0000000000000ULL, 0xbca0000000000001ULL, 0xbca0000000000000ULL, 0xbca0000000000000ULL}},
+        {0x3ff0000000000000ULL,
+         {0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL}},
+        {0x3ff0000000000001ULL,
+         {0x3cafffffffffffffULL, 0x3cafffffffffffffULL, 0x3cb0000000000000ULL, 0x3cafffffffffffffULL}},
+        {0x3ffc000000000000ULL,
+         {0x3fe1e85f5e7040d0ULL, 0x3fe1e85f5e7040d0ULL, 0x3fe1e85f5e7040d1ULL, 0x3fe1e85f5e7040d0ULL}},
+        {0x3fffffffffffffffULL,
+         {0x3fe62e42fefa39eeULL, 0x3fe62e42fefa39eeULL, 0x3fe62e42fefa39efULL, 0x3fe62e42fefa39eeULL}},
+        {0x4000000000000000ULL,
+         {0x3fe62e42fefa39efULL, 0x3fe62e42fefa39efULL, 0x3fe62e42fefa39f0ULL, 0x3fe62e42fefa39efULL}},
+        {0x4000000000000001ULL,
+         {0x3fe62e42fefa39f1ULL, 0x3fe62e42fefa39f1ULL, 0x3fe62e42fefa39f2ULL, 0x3fe62e42fefa39f1ULL}},
+        {0x7fefffffffffffffULL,
+         {0x40862e42fefa39efULL, 0x40862e42fefa39efULL, 0x40862e42fefa39f0ULL, 0x40862e42fefa39efULL}},
+    };
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto verify_ambient = [&]() {
+        const auto ambient = FloatDP::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            FloatDP::set_rounding_mode(original_mode);
+    };
+    for (const auto& entry: cases) {
+        const FloatDP input(ExactDouble(std::bit_cast<double>(entry.input)), dp);
+        for (std::size_t i = 0u; i < modes.size(); ++i) {
+            const FloatDP actual = log(modes[i], input);
+            verify_ambient();
+            const auto encoded = std::bit_cast<std::uint64_t>(actual.get_d());
+            if (encoded != entry.expected[i]) {
+                this->ctx().inspect("input encoding", entry.input);
+                this->ctx().inspect("rounding mode index", i);
+                this->ctx().inspect("actual encoding", encoded);
+                this->ctx().inspect("expected encoding", entry.expected[i]);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(encoded, entry.expected[i]);
+        }
+    }
+    const double positive_infinity = std::numeric_limits<double>::infinity();
+    const double quiet_nan_value = std::numeric_limits<double>::quiet_NaN();
+    for (auto mode: modes) {
+        for (double input: {0.0, -0.0}) {
+            const FloatDP actual = log(mode, FloatDP(ExactDouble(input), dp));
+            ARIADNE_TESTING_EXPECT_EQUAL(std::bit_cast<std::uint64_t>(actual.get_d()),
+                                         std::bit_cast<std::uint64_t>(-positive_infinity));
+            verify_ambient();
+        }
+        const FloatDP infinite_result = log(mode, FloatDP(ExactDouble(positive_infinity), dp));
+        ARIADNE_TESTING_EXPECT_EQUAL(std::bit_cast<std::uint64_t>(infinite_result.get_d()),
+                                     std::bit_cast<std::uint64_t>(positive_infinity));
+        verify_ambient();
+        ARIADNE_TESTING_PROVE(is_nan(log(mode, FloatDP(ExactDouble(quiet_nan_value), dp))));
+        verify_ambient();
+        for (double input: {-1.0, -std::numeric_limits<double>::denorm_min(), -positive_infinity}) {
+            ARIADNE_TESTING_EXPECT_EXCEPTION(log(mode, FloatDP(ExactDouble(input), dp)));
+            verify_ambient();
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4144,6 +4240,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / IEEE extremes / log", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_floatdp_log_extremes();
+    });
     suite.add("FloatDP / IEEE extremes / trig", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_floatdp_trig_extremes();

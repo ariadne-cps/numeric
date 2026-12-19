@@ -1883,3 +1883,50 @@ No TSV, generator, Gitlink or workflow changes. This is model-level
 validation only; native build, CI, sanitizers and performance remain
 pending. Log, inverse functions, Bounds and native generator
 verification remain open. No apply-format or propagation.
+
+
+## Certified general logarithmic fallback (EOP-42, 19 December 2026)
+
+The EOP-41 macOS Debug log confirms the native trigonometric repair:
+all 3,556 trigonometric rows and all 1,220 exponential rows pass in
+every mode. The IEEE extreme cases pass. 58 cases passed, 5 failed,
+7 skipped, no errors; 19/20 CTest binaries pass. No invalid directed
+bounds remain among the 5,964 general oracle rows. The remaining
+626 wrong roundings are log 410, atan 104, asin 59 and acos 53.
+No nonfinite or ambient failures. This verifies the supplied macOS
+run, not the complete CI matrix.
+
+Replace log_rnd's truncated, unproven Horner fallback by an exact
+dyadic normalization x=2^n*y, 1<=y<2 and outward BigUnsigned
+evaluation of log(y)=2*atanh((y-1)/(y+1)). The argument lies in
+[0,1/3). Bound each positive term with integer floor/ceil
+recurrences and the omitted tail by two fixed-point units after a
+term <= one unit. Compute log(2) with the same certified series
+at 1/3. Form n*log(2)+log(y) with outward endpoints and explicit
+sign reflection. Reuse the EOP-40 bit encoder and refine from 128
+bits by 64 until both endpoints round identically; cancellation
+near one is handled by refinement. For x>0 dyadic, x!=1,
+log(x) is transcendental and hence cannot be an exact dyadic
+rounding boundary. No FloatMP or MPFR fallback. The fixed85 path
+is preserved. Remove the now-unused private approximate constants
+and next_rnd/next_opp helpers. Handle NaN by propagation, +infinity
+by +infinity, either zero by -infinity and one by +zero. Preserve
+the existing negative-domain exception, including -infinity
+(the existing test_double_runtime explicitly requires it); do not
+silently change the established raw DP contract to the FloatMP
+negative-domain NaN policy.
+
+The exact-integer JS model of the proposed kernel agrees with all
+100+508 = 608 existing p=53 log rows. Add 19 positive finite
+inputs (including subnormal/normal boundary, neighbors of 1/2,
+the historical reduction threshold, 1, 2, 7/4 and maximum finite).
+Independent expected values are computed with exact rational
+powers instead of the production fixed-point power recurrence,
+starting at 256 bits. Model and certificates agree in all four
+modes. Also test both signed zeros, +infinity, NaN, negative one,
+negative least subnormal and -infinity in all modes with ambient
+restoration. Total 104 new mode checks. No new TSV; existing fixtures,
+generators, Gitlinks and workflows are unchanged. Model-level
+validation only; native build, CI, sanitizers, generator verification,
+inverse circular functions and Bounds remain pending. No apply-format
+or propagation.
