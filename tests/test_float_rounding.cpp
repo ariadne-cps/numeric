@@ -207,6 +207,31 @@ FloatMPGoldenTable load_floatmp_golden_rows(const char* path,
             " (expected " + std::to_string(expected_rows) + ")");
     return rows;
 }
+// Recover nearest-even binary64 input independently of FloatDP's rounded
+// constructor. Rational::get_d truncates; compare the exact midpoint and
+// resolve ties by the low bit of the adjacent binary64 significands.
+double nearest_binary64_oracle_input(const Rational& source) {
+    const double truncated = source.get_d();
+    const Rational base{ExactDouble(truncated)};
+    if (cmp(source, base) == Comparison::EQUAL)
+        return truncated;
+    const bool toward_negative = cmp(source, base) == Comparison::LESS;
+    const double adjacent = std::nextafter(truncated,
+                                           toward_negative ? -std::numeric_limits<double>::infinity()
+                                                           : std::numeric_limits<double>::infinity());
+    const Rational midpoint = (base + Rational(ExactDouble(adjacent))) / Rational(2);
+    const Comparison position = cmp(source, midpoint);
+    if (position == Comparison::EQUAL) {
+        return (std::bit_cast<std::uint64_t>(truncated) & 1u) != 0u
+                 ? adjacent
+                 : truncated;
+    }
+    const bool closer_to_adjacent = toward_negative
+                                      ? position == Comparison::LESS
+                                      : position == Comparison::GREATER;
+    return closer_to_adjacent ? adjacent : truncated;
+}
+
 const Rational& find_floatmp_golden(const FloatMPGoldenTable& rows,
                                     std::size_t bits,
                                     FloatMP::RoundingModeType mode,
@@ -476,6 +501,10 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_sigmoid_softplus();
     Void test_activation_benchmark_inputs();
     Void test_function();
+    template<class Evaluate>
+    Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
+                                            std::size_t binary64_rows, std::size_t outside_rows,
+                                            Evaluate evaluate);
 };
 
 template<class PR>
@@ -3440,27 +3469,6 @@ Void TestFloatRounding<PR>::test_short_power_and_tanh() {
         // Recover nearest-even binary64 input exactly: Rational::get_d()
         // truncates toward zero, whereas the frozen oracles were generated
         // after nearest-even source conversion.
-        const auto nearest_binary64 = [](const Rational& source) {
-            const double truncated = source.get_d();
-            const Rational base{ExactDouble(truncated)};
-            if (cmp(source, base) == Comparison::EQUAL)
-                return truncated;
-            const bool toward_negative = cmp(source, base) == Comparison::LESS;
-            const double adjacent = std::nextafter(truncated,
-                                                   toward_negative ? -std::numeric_limits<double>::infinity()
-                                                                   : std::numeric_limits<double>::infinity());
-            const Rational midpoint = (base + Rational(ExactDouble(adjacent))) / Rational(2);
-            const Comparison position = cmp(source, midpoint);
-            if (position == Comparison::EQUAL) {
-                return (std::bit_cast<std::uint64_t>(truncated) & 1u) != 0u
-                         ? adjacent
-                         : truncated;
-            }
-            const bool closer_to_adjacent = toward_negative
-                                              ? position == Comparison::LESS
-                                              : position == Comparison::GREATER;
-            return closer_to_adjacent ? adjacent : truncated;
-        };
         const auto verify = [&](const char* path, std::size_t count,
                                 auto evaluate, bool check_nearest) {
             const auto golden = load_floatmp_golden_rows(path, count);
@@ -3468,7 +3476,7 @@ Void TestFloatRounding<PR>::test_short_power_and_tanh() {
             for (const auto& [key, expected]: golden) {
                 if (key.bits != 53u || (key.mode == 'N' && !check_nearest))
                     continue;
-                const FloatDP input(ExactDouble(nearest_binary64(key.input)), dp);
+                const FloatDP input(ExactDouble(nearest_binary64_oracle_input(key.input)), dp);
                 if (abs(abs(static_cast<Rational>(input)) - Rational(1, 2)) > window)
                     continue;
                 const auto check = [&](auto mode) {
@@ -3783,6 +3791,90 @@ Void TestFloatRounding<PR>::test_activation_benchmark_inputs() {
     }
 }
 
+// General binary64 audit: the 53-bit golden entries used here have finite
+// binary64-representable inputs (after nearest-even source conversion) and
+// results. Unlike the near-half performance-kernel regression, this audit
+// must exercise every eligible row, including the legacy fallback.
+template<class PR>
+template<class Evaluate>
+Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
+    const char* path, std::size_t total_rows, std::size_t binary64_rows,
+    std::size_t outside_rows, Evaluate evaluate) {
+    static_assert(Same<PR, DoublePrecision>);
+    const auto golden = load_floatmp_golden_rows(path, total_rows);
+    const Rational window(Integer(1), pow(Integer(2), Nat(43u)));
+    std::size_t checked = 0u, outside = 0u;
+    std::array<std::size_t, 4u> modes{};
+    const auto initial_mode = FloatDP::get_rounding_mode();
+    for (const auto& [key, expected]: golden) {
+        if (key.bits != 53u)
+            continue;
+        const FloatDP input(ExactDouble(nearest_binary64_oracle_input(key.input)), dp);
+        const bool in_window = abs(abs(static_cast<Rational>(input)) - Rational(1, 2)) <= window;
+        ++checked;
+        if (!in_window)
+            ++outside;
+        const auto check = [&](auto mode, std::size_t mode_index) {
+            ++modes[mode_index];
+            const FloatDP actual = evaluate(mode, input);
+            const auto ambient = FloatDP::get_rounding_mode();
+            ARIADNE_TESTING_PROVE(ambient == initial_mode);
+            // Do not let an ambient-mode defect contaminate subsequent rows.
+            if (ambient != initial_mode)
+                FloatDP::set_rounding_mode(initial_mode);
+            const bool finite = !is_nan(actual) && !is_inf(actual);
+            if (!finite || static_cast<Rational>(actual) != expected) {
+                this->ctx().inspect("oracle source", key.input);
+                this->ctx().inspect("binary64 input", static_cast<Rational>(input));
+                this->ctx().inspect("rounding mode", std::string(1u, key.mode));
+                this->ctx().inspect("near-half window", in_window);
+                this->ctx().inspect("actual", actual);
+                this->ctx().inspect("correct rounding", expected);
+            }
+            ARIADNE_TESTING_PROVE(finite);
+            if (!finite)
+                return;
+            const Rational actual_exact = static_cast<Rational>(actual);
+            // These are independent checks of validity, not of optimality:
+            // a conservative directed result may pass even if not correctly
+            // rounded. Nearest and toward-zero have their own exact oracle.
+            if (key.mode == 'D') {
+                ARIADNE_TESTING_PROVE(actual_exact <= expected);
+            } else if (key.mode == 'U') {
+                ARIADNE_TESTING_PROVE(actual_exact >= expected);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(actual_exact, expected);
+            // Rational zero does not encode the sign of IEEE zero.
+            // Signed zero is tested separately by the existing special cases.
+            if (expected != Rational(0)) {
+                ARIADNE_TESTING_EXPECT_EQUAL(std::bit_cast<std::uint64_t>(actual.get_d()),
+                                             std::bit_cast<std::uint64_t>(expected.get_d()));
+            }
+        };
+        switch (key.mode) {
+            case 'N':
+                check(near, 0u);
+                break;
+            case 'D':
+                check(down, 1u);
+                break;
+            case 'U':
+                check(up, 2u);
+                break;
+            case 'Z':
+                check(toward_zero, 3u);
+                break;
+            default:
+                throw std::runtime_error("Invalid general binary64 oracle mode");
+        }
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(checked, binary64_rows);
+    ARIADNE_TESTING_EXPECT_EQUAL(outside, outside_rows);
+    for (const auto mode_count: modes) {
+        ARIADNE_TESTING_EXPECT_EQUAL(mode_count, binary64_rows / 4u);
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -3818,6 +3910,35 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    // Keep each oracle family a separate case so one failing operation
+    // cannot suppress the audit of another. These run in ordinary CI.
+    const auto add_binary64_oracle = [&suite](const char* name, const char* path,
+                                              std::size_t total_rows, std::size_t binary64_rows,
+                                              std::size_t outside_rows, auto evaluate) {
+        suite.add(std::string("FloatDP / general oracle / ") + name,
+                  [path, total_rows, binary64_rows, outside_rows, evaluate](Ariadne::Testing::Context& ctx) {
+            TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+            fixture.test_floatdp_general_transcendental(path, total_rows, binary64_rows, outside_rows, evaluate);
+        });
+    };
+    add_binary64_oracle("exp", ARIADNE_FLOATMP_EXP_ORACLE_PATH, 320u, 80u, 72u,
+                        [](auto mode, FloatDP value) { return exp(mode, value); });
+    add_binary64_oracle("centered exp", ARIADNE_FLOATMP_CENTERED_EXP_ORACLE_PATH, 568u, 120u, 64u,
+                        [](auto mode, FloatDP value) { return exp(mode, value); });
+    add_binary64_oracle("log", ARIADNE_FLOATMP_LOG_ORACLE_PATH, 452u, 100u, 72u,
+                        [](auto mode, FloatDP value) { return log(mode, value); });
+    add_binary64_oracle("sin", ARIADNE_FLOATMP_SIN_ORACLE_PATH, 1080u, 144u, 104u,
+                        [](auto mode, FloatDP value) { return sin(mode, value); });
+    add_binary64_oracle("cos", ARIADNE_FLOATMP_COS_ORACLE_PATH, 1080u, 144u, 104u,
+                        [](auto mode, FloatDP value) { return cos(mode, value); });
+    add_binary64_oracle("tan", ARIADNE_FLOATMP_TAN_ORACLE_PATH, 1216u, 208u, 168u,
+                        [](auto mode, FloatDP value) { return tan(mode, value); });
+    add_binary64_oracle("atan", ARIADNE_FLOATMP_ATAN_ORACLE_PATH, 1348u, 268u, 196u,
+                        [](auto mode, FloatDP value) { return atan(mode, value); });
+    add_binary64_oracle("asin", ARIADNE_FLOATMP_ASIN_ORACLE_PATH, 728u, 156u, 100u,
+                        [](auto mode, FloatDP value) { return asin(mode, value); });
+    add_binary64_oracle("acos", ARIADNE_FLOATMP_ACOS_ORACLE_PATH, 728u, 156u, 100u,
+                        [](auto mode, FloatDP value) { return acos(mode, value); });
     register_precision("FloatMP-64", MultiplePrecision(64_bits));
     register_precision("FloatMP-192", MultiplePrecision(192_bits));
     return Ariadne::Testing::run_suite(suite, argc, argv);

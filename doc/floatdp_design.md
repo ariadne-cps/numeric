@@ -1622,3 +1622,42 @@ Numeric build. At preparation, EOP-32 Format passed, six Release jobs
 passed, seven Debug jobs and Ubuntu Coverage failed; four functional
 jobs were pending. Full EOP-33 CI and formatted Numeric gate required
 before Interval and Algebra dependency propagation. No apply-format.
+
+
+## General binary64 oracle coverage (EOP-34 / N0.1, 19 December 2026)
+
+EOP-33 d31d94e completed all 18 functional jobs and Format, but the
+maintainer requested a preventive audit before propagating Numeric.
+The standalone audit found 132 directed enclosure violations on 1,464
+ordinary inputs, plus an extreme exp conversion defect. The existing
+extensive independently certified FloatMP golden tables are reused for
+FloatDP only within the fixed85 near-half window in the existing
+adapter regression (apart from the separate tanh checks). The historical
+rounded_float_directed table covers just 24 exp/log/atan source inputs.
+This was a coverage gap, not an oracle-generation defect.
+
+Add nine separate general binary64 oracle cases to test_float_rounding.
+Keep the existing fixed85-specific selection and all MP and tanh tests.
+Reuse the independent exact source-to-nearest-even binary64 conversion
+helper. Verify every 53-bit row of the existing exp, centered exp, log,
+sin, cos, tan, atan, asin and acos tables in all four rounding modes.
+An independent integer audit of the table keys and expected rationals
+confirmed all selected rounded inputs and outputs are representable in
+binary64; these tables do not cover the full IEEE exponent range.
+Freeze expected row counts and near-half/outside counts per dataset to
+prevent accidental silent filtering; 1,376 dataset rows in total, 980
+outside |abs(x)-1/2| <= 2^-43 (overlapping sources across datasets are
+counted separately). Check valid directed bounds independently of
+correct rounding; require the latter against the frozen results,
+including exact IEEE encodings for nonzero results. Verify ambient
+rounding preservation and report source, input, mode, region and oracle
+on mismatches. No signed-zero claim from rational zero.
+
+This test-first increment intentionally exposes existing failures in
+ordinary CI; no expected-failure flags or tolerance changes. Do not
+interpret a red CI as a newly introduced production regression without
+reviewing the diagnostics. Production code, fixtures, Gitlinks and
+workflows unchanged. Next extend the general suite to the independently
+certified ordinary grid, IEEE extremes and Bounds (N0.2 onward), then
+repair each mathematical defect. No local full build or apply-format;
+Numeric gate remains open and Interval/Algebra propagation suspended.
