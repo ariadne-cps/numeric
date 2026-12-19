@@ -142,7 +142,7 @@ struct SignedInterval {
     Signed lo, hi;
 };
 SignedInterval alternating_series(const Interval& x, bool cosine) {
-    // At |x|<=7/2, the alternating Taylor tails after 240 terms are
+    // At |x|<=8, the alternating Taylor tails after 240 terms are
     // bounded by the first omitted term (terms decrease beyond k=240).
     Interval term = cosine ? one() : x;
     const Interval square = mul(x, x);
@@ -326,6 +326,29 @@ struct Oracle {
         n = offset < 0 ? Nat::sub(n, adjustment) : Nat::add(n, adjustment);
         emit(p, n, Nat::power2(denominator_bits), sign);
     }
+    // Called on a fresh generator: keep the original fixtures byte-identical.
+    void generate_binary64_grid() {
+        sin_data =
+        "# Certified binary64 sin grid: x=k/16, k=-127..127.\n"
+        "# bits mode original_input_num original_input_den expected_num expected_den\n"
+        "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
+        "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
+        "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
+        "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
+        cos_data =
+        "# Certified binary64 cos grid: x=k/16, k=-127..127.\n"
+        "# bits mode original_input_num original_input_den expected_num expected_den\n"
+        "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
+        "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
+        "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
+        "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
+        emit(53u, Nat(0u), Nat(16u), false);
+        for (unsigned k = 1u; k <= 127u; ++k)
+            for (bool negative: {false, true})
+                emit(53u, Nat(k), Nat(16u), negative);
+        if (count != 1020u)
+            throw std::runtime_error("binary64 grid row count " + std::to_string(count));
+    }
     void generate() {
         for (unsigned p: {96u, 128u, 192u, 224u, 256u, 1024u, 128u}) {
             const unsigned shift = p / 2u + 16u;
@@ -392,6 +415,10 @@ int main(int argc, char** argv) {
         oracle.generate();
         independent_oracle::output(dir, "floatmp_sin.tsv", oracle.sin_data, write);
         independent_oracle::output(dir, "floatmp_cos.tsv", oracle.cos_data, write);
+        Oracle grid;
+        grid.generate_binary64_grid();
+        independent_oracle::output(dir, "floatdp_sin_grid.tsv", grid.sin_data, write);
+        independent_oracle::output(dir, "floatdp_cos_grid.tsv", grid.cos_data, write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP sin/cos generator: " << e.what() << '\n';

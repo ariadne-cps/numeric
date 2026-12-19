@@ -1691,3 +1691,32 @@ Other grids, extreme values and Bounds still pending. No production code,
 Gitlinks or workflows changed; failures intentionally visible. EOP-34
 Format failed; defer maintainer apply-format until the Numeric gate.
 No local full build or apply-format. Propagation remains suspended.
+
+
+## Ordinary trigonometric oracle grids (EOP-36 / N0.3, 19 December 2026)
+
+The maintainer's EOP-35 macOS log reports 19/20 CTest executables
+passed, with 47 passed, 10 failed and 7 skipped float_rounding cases.
+The 1,884 general oracle rows exhibit 935 finite nonoptimal roundings,
+including one invalid upward cosine bound, no nonfinite result and no
+ambient-mode leak. On this platform all 508 log grid rows have valid
+directed enclosures, although 368 are nonoptimal. This does not refute
+the earlier isolated fallback counterexamples; the executed wrapper,
+compiler and rounding semantics must be checked before interpreting
+cross-platform differences.
+
+Add ordinary exact dyadic sin/cos/tan grids, each with 255 arguments
+k/16 for -127<=k<=127 and four rounding modes. Use the existing
+independent integer generators on fresh instances to keep previous
+fixture bytes unchanged, with direct 240-term alternating series
+valid up to |x|<=8 and first omitted term remainder; tangent divides
+signed enclosures with a nonzero denominator. All 3,060 rows resolved
+by a separate integer recurrence at preparation; shared original
+53-bit oracle rows agree (80, 80, 88 for sin, cos, tan).
+Register all three in ordinary CTest. Total general references 4,944,
+of which 4,520 outside the fixed85 window; dataset overlaps counted
+separately. Rational zero does not certify signed-zero encodings.
+No production code, existing tests, existing fixtures, Gitlinks or
+workflows changed. Generator C++ --verify remains required before
+closing Numeric. Exp grid, IEEE extremes and Bounds audit remain
+pending. No local full build or apply-format. Propagation suspended.

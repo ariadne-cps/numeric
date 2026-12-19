@@ -3958,9 +3958,15 @@ int main(int argc, char** argv) {
                         [](auto mode, FloatDP value) { return log(mode, value); });
     add_binary64_oracle("sin", ARIADNE_FLOATMP_SIN_ORACLE_PATH, 1080u, 144u, 104u,
                         [](auto mode, FloatDP value) { return sin(mode, value); });
+    add_binary64_oracle("sin ordinary grid", ARIADNE_TEST_DATA_DIR "/floatdp_sin_grid.tsv", 1020u, 1020u, 1012u,
+                        [](auto mode, FloatDP value) { return sin(mode, value); });
     add_binary64_oracle("cos", ARIADNE_FLOATMP_COS_ORACLE_PATH, 1080u, 144u, 104u,
                         [](auto mode, FloatDP value) { return cos(mode, value); });
+    add_binary64_oracle("cos ordinary grid", ARIADNE_TEST_DATA_DIR "/floatdp_cos_grid.tsv", 1020u, 1020u, 1012u,
+                        [](auto mode, FloatDP value) { return cos(mode, value); });
     add_binary64_oracle("tan", ARIADNE_FLOATMP_TAN_ORACLE_PATH, 1216u, 208u, 168u,
+                        [](auto mode, FloatDP value) { return tan(mode, value); });
+    add_binary64_oracle("tan ordinary grid", ARIADNE_TEST_DATA_DIR "/floatdp_tan_grid.tsv", 1020u, 1020u, 1012u,
                         [](auto mode, FloatDP value) { return tan(mode, value); });
     add_binary64_oracle("atan", ARIADNE_FLOATMP_ATAN_ORACLE_PATH, 1348u, 268u, 196u,
                         [](auto mode, FloatDP value) { return atan(mode, value); });

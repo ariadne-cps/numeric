@@ -142,7 +142,7 @@ struct SignedInterval {
     Signed lo, hi;
 };
 SignedInterval alternating_series(const Interval& x, bool cosine) {
-    // At |x|<=7/2, the alternating Taylor tails after 240 terms are
+    // At |x|<=8, the alternating Taylor tails after 240 terms are
     // bounded by the first omitted term (terms decrease beyond k=240).
     Interval term = cosine ? one() : x;
     const Interval square = mul(x, x);
@@ -354,6 +354,23 @@ struct Generator {
         n = above ? Nat::add(n, delta) : Nat::sub(n, delta);
         emit(p, n, Nat::power2(power), negative);
     }
+    // Called on a fresh generator: keep the original fixtures byte-identical.
+    void generate_binary64_grid() {
+        out =
+        "# Certified binary64 tan grid: x=k/16, k=-127..127.\n"
+        "# bits mode original_input_num original_input_den expected_num expected_den\n"
+        "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
+        "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
+        "# Divide signed sine and cosine enclosures outward, requiring cosine excludes zero.\n"
+        "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
+        "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
+        emit(53u, Nat(0u), Nat(16u), false);
+        for (unsigned k = 1u; k <= 127u; ++k)
+            for (bool negative: {false, true})
+                emit(53u, Nat(k), Nat(16u), negative);
+        if (count != 1020u)
+            throw std::runtime_error("binary64 grid row count " + std::to_string(count));
+    }
     void generate() {
         // D92: local sin/cos/tan original visitor order.
         for (unsigned p: {53u, 7u, 128u, 192u, 224u, 256u, 384u, 1024u, 53u})
@@ -428,6 +445,9 @@ int main(int argc, char** argv) {
         Generator generator;
         generator.generate();
         independent_oracle::output(dir, "floatmp_tan.tsv", generator.out, write);
+        Generator grid;
+        grid.generate_binary64_grid();
+        independent_oracle::output(dir, "floatdp_tan_grid.tsv", grid.out, write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP tan generator: " << e.what() << '\n';

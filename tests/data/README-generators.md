@@ -1380,3 +1380,15 @@ but a separately bounded 512-term atanh sum with an explicit tail valid
 for y <= 15/17. The existing FloatMP fixture bytes are unchanged.
 The already registered generator includes this file in `generate-data`
 and `verify-data`; no new build target is required.
+
+### EOP-36: ordinary binary64 trigonometric grids
+
+The existing `generator_floatmp_sin_cos.cpp` additionally generates
+`floatdp_sin_grid.tsv` and `floatdp_cos_grid.tsv`, and
+`generator_floatmp_tan.cpp` generates `floatdp_tan_grid.tsv`.
+Each has 1,020 rows: all 255 exact dyadic inputs k/16, -127 <= k <= 127,
+in all four modes. Fresh generator instances preserve the original TSVs.
+The direct alternating series remainder bound applies up to |x|<=8;
+tangent divides certified signed sine and cosine intervals, rejecting
+any denominator containing zero. Existing registrations automatically
+include the three new files in `generate-data` and `verify-data`.
