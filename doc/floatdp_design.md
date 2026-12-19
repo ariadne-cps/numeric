@@ -1661,3 +1661,33 @@ workflows unchanged. Next extend the general suite to the independently
 certified ordinary grid, IEEE extremes and Bounds (N0.2 onward), then
 repair each mathematical defect. No local full build or apply-format;
 Numeric gate remains open and Interval/Algebra propagation suspended.
+
+
+## Ordinary logarithm oracle grid and diagnostic census (EOP-35 / N0.3, 19 December 2026)
+
+EOP-34 e8f2e61 compiled and executed: the maintainer's test_float_rounding
+log has 47 passed, 9 failed, 7 skipped, no errors. All nine new oracle
+families fail. The first displayed failure of each is exact downward
+rounding, with actual < oracle (valid but nonoptimal downward result);
+e.g. exp(-256) is 366 binary64 steps below the correct downward result.
+This truncated report cannot quantify invalid directed bounds. Retain all
+assertions and add per-mode complete counters for nonfinite outputs,
+finite wrong roundings and invalid downward/upward bounds, with separate
+ambient-mode and out-of-window mismatch counts. This distinction is
+essential for prioritizing mathematical enclosure repairs.
+
+Add the 127 positive ordinary-grid arguments k/16, k=1..127, to a new
+508-row independent logarithm TSV in all four rounding modes. Reuse the
+existing standalone integer-only log generator and its CMake registration;
+leave existing fixture data and generation paths unchanged. Bound the
+512-term atanh expansion at B=2^1800, with y<=15/17. The omitted log tail
+is bounded by 2*y^1025/(1025*(1-y^2)) <= y^1025. Both endpoints must
+round identically; all rows certified using a separate integer recurrence
+at preparation, with 28 matching shared 53-bit log fixture rows.
+The committed generator itself still requires native --verify execution.
+Register the grid in ordinary CTest via the general binary64 checker.
+Cumulative general references: 1,884 rows, 1,484 outside fixed85.
+Other grids, extreme values and Bounds still pending. No production code,
+Gitlinks or workflows changed; failures intentionally visible. EOP-34
+Format failed; defer maintainer apply-format until the Numeric gate.
+No local full build or apply-format. Propagation remains suspended.

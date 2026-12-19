@@ -303,6 +303,42 @@ std::string generate() {
         throw std::runtime_error("unexpected log oracle row count: " + std::to_string(count));
     return out;
 }
+// The ordinary DP audit needs the fallback domain, not only centered inputs.
+// For 1/16 <= x <= 127/16, y <= 15/17. After 512 terms,
+// 2/(1025*(1-y*y)) < 1, so the first omitted power bounds the log tail.
+std::string generate_binary64_grid() {
+    std::string out =
+        "# Certified binary64 logarithm grid: x=k/16, k=1..127.\n"
+        "# precision_bits mode input_num input_den expected_num expected_den\n"
+        "# Independent integer fixed-point enclosure, B=2^1800, 512 atanh terms.\n"
+        "# y=abs(x-1)/(x+1)<=15/17; omitted log tail <= y^1025.\n"
+        "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
+        "# 127 exact dyadic arguments, 508 rows; no Numeric or FloatMP oracle.\n";
+    for (unsigned k = 1u; k <= 127u; ++k) {
+        const auto arg = reduce_dyadic(Nat(k), -4);
+        const bool negative = arg.n.compare(arg.d) < 0;
+        const int order = arg.n.compare(arg.d);
+        Interval bound{{}, {}};
+        if (order != 0) {
+            const Nat diff = negative ? Nat::sub(arg.d, arg.n) : Nat::sub(arg.n, arg.d);
+            const Interval y = fixed_rational(diff, Nat::add(arg.n, arg.d));
+            const Interval y2 = mul(y, y);
+            Interval term = y, total{{}, {}};
+            for (unsigned i = 0u; i < 512u; ++i) {
+                total = add(total, divby(term, 2u * i + 1u));
+                term = mul(term, y2);
+            }
+            bound = {total.lo.shl(1u), Nat::add(total.hi.shl(1u), term.hi)};
+        }
+        for (char mode: {'N', 'D', 'U', 'Z'}) {
+            const auto answer = certify(bound, 53u, mode, negative);
+            out += row({"53", std::string(1u, mode), number(arg), arg.d.dec(),
+                        number(answer), answer.d.dec()});
+        }
+    }
+    return out;
+}
+
 std::string generate_native() {
     std::string out =
         "# Certified FloatMP logarithms at native int64 exponent limits.\n"
@@ -343,6 +379,7 @@ int main(int argc, char** argv) {
         const auto dir = independent_oracle::data_directory(argc, argv, write);
         independent_oracle::output(dir, "floatmp_log.tsv", generate(), write);
         independent_oracle::output(dir, "floatmp_log_native.tsv", generate_native(), write);
+        independent_oracle::output(dir, "floatdp_log_grid.tsv", generate_binary64_grid(), write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP log generator: " << e.what() << '\n';

@@ -3804,7 +3804,9 @@ Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
     const auto golden = load_floatmp_golden_rows(path, total_rows);
     const Rational window(Integer(1), pow(Integer(2), Nat(43u)));
     std::size_t checked = 0u, outside = 0u;
-    std::array<std::size_t, 4u> modes{};
+    std::array<std::size_t, 4u> modes{}, wrong_rounding{}, invalid_bound{}, nonfinite{};
+    std::size_t ambient_failures = 0u;
+    std::size_t outside_mismatches = 0u;
     const auto initial_mode = FloatDP::get_rounding_mode();
     for (const auto& [key, expected]: golden) {
         if (key.bits != 53u)
@@ -3820,8 +3822,10 @@ Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
             const auto ambient = FloatDP::get_rounding_mode();
             ARIADNE_TESTING_PROVE(ambient == initial_mode);
             // Do not let an ambient-mode defect contaminate subsequent rows.
-            if (ambient != initial_mode)
+            if (ambient != initial_mode) {
+                ++ambient_failures;
                 FloatDP::set_rounding_mode(initial_mode);
+            }
             const bool finite = !is_nan(actual) && !is_inf(actual);
             if (!finite || static_cast<Rational>(actual) != expected) {
                 this->ctx().inspect("oracle source", key.input);
@@ -3832,15 +3836,26 @@ Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
                 this->ctx().inspect("correct rounding", expected);
             }
             ARIADNE_TESTING_PROVE(finite);
-            if (!finite)
+            if (!finite) {
+                ++nonfinite[mode_index];
                 return;
+            }
             const Rational actual_exact = static_cast<Rational>(actual);
+            if (actual_exact != expected) {
+                ++wrong_rounding[mode_index];
+                if (!in_window)
+                    ++outside_mismatches;
+            }
             // These are independent checks of validity, not of optimality:
             // a conservative directed result may pass even if not correctly
             // rounded. Nearest and toward-zero have their own exact oracle.
             if (key.mode == 'D') {
+                if (actual_exact > expected)
+                    ++invalid_bound[mode_index];
                 ARIADNE_TESTING_PROVE(actual_exact <= expected);
             } else if (key.mode == 'U') {
+                if (actual_exact < expected)
+                    ++invalid_bound[mode_index];
                 ARIADNE_TESTING_PROVE(actual_exact >= expected);
             }
             ARIADNE_TESTING_EXPECT_EQUAL(actual_exact, expected);
@@ -3867,6 +3882,18 @@ Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
             default:
                 throw std::runtime_error("Invalid general binary64 oracle mode");
         }
+    }
+    // The test runner limits individual diagnostics; keep a complete
+    // per-mode census in the failure log without suppressing assertions.
+    std::cout << "[binary64-oracle] " << path << " rows=" << checked
+              << " outside=" << outside << " outside_rounding_mismatches=" << outside_mismatches
+              << " ambient_failures=" << ambient_failures << '\n';
+    constexpr std::array<char, 4u> labels{'N', 'D', 'U', 'Z'};
+    for (std::size_t i = 0u; i < labels.size(); ++i) {
+        std::cout << "  " << labels[i] << ": checked=" << modes[i]
+                  << " wrong_rounding=" << wrong_rounding[i]
+                  << " invalid_directed_bound=" << invalid_bound[i]
+                  << " nonfinite=" << nonfinite[i] << '\n';
     }
     ARIADNE_TESTING_EXPECT_EQUAL(checked, binary64_rows);
     ARIADNE_TESTING_EXPECT_EQUAL(outside, outside_rows);
@@ -3926,6 +3953,8 @@ int main(int argc, char** argv) {
     add_binary64_oracle("centered exp", ARIADNE_FLOATMP_CENTERED_EXP_ORACLE_PATH, 568u, 120u, 64u,
                         [](auto mode, FloatDP value) { return exp(mode, value); });
     add_binary64_oracle("log", ARIADNE_FLOATMP_LOG_ORACLE_PATH, 452u, 100u, 72u,
+                        [](auto mode, FloatDP value) { return log(mode, value); });
+    add_binary64_oracle("log ordinary grid", ARIADNE_TEST_DATA_DIR "/floatdp_log_grid.tsv", 508u, 508u, 504u,
                         [](auto mode, FloatDP value) { return log(mode, value); });
     add_binary64_oracle("sin", ARIADNE_FLOATMP_SIN_ORACLE_PATH, 1080u, 144u, 104u,
                         [](auto mode, FloatDP value) { return sin(mode, value); });
