@@ -3906,7 +3906,7 @@ Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
 template<class PR>
 Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
     static_assert(Same<PR, DoublePrecision>);
-    const double inf = std::numeric_limits<double>::infinity();
+    const double positive_infinity = std::numeric_limits<double>::infinity();
     const double largest = std::numeric_limits<double>::max();
     const double least = std::numeric_limits<double>::denorm_min();
     const double smallest_normal = std::numeric_limits<double>::min();
@@ -3948,11 +3948,11 @@ Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
         check(-t, {1.0, below_one, 1.0, below_one});
     }
     for (double t: {1024.0, 1e20, largest}) {
-        check(t, {inf, largest, inf, largest});
+        check(t, {positive_infinity, largest, positive_infinity, largest});
         check(-t, {0.0, 0.0, least, 0.0});
     }
-    check(inf, {inf, inf, inf, inf});
-    check(-inf, {0.0, 0.0, 0.0, 0.0});
+    check(positive_infinity, {positive_infinity, positive_infinity, positive_infinity, positive_infinity});
+    check(-positive_infinity, {0.0, 0.0, 0.0, 0.0});
     const double nan = std::numeric_limits<double>::quiet_NaN();
     check(nan, {nan, nan, nan, nan});
 }

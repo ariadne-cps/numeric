@@ -1792,3 +1792,17 @@ contract); no TSV or production arithmetic is used as an oracle.
 No change to the original 5,964-row test suite, existing fixtures,
 generators or Gitlinks. Build, sanitizer and native generator
 verification remain pending. No apply-format or propagation.
+
+
+## Exponential regression fixture compilation (EOP-39, 19 December 2026)
+
+The maintainer's macOS ARM64 AppleClang Debug build log for EOP-38
+reports one error in test_float_rounding.cpp:3909: the local double
+variable inf shadows Ariadne::inf (ExactDouble in numeric/builtin.hpp),
+and -Wshadow is fatal under -Werror. Rename only that local variable
+and its references to positive_infinity. All 17 input cases, all four
+rounding modes, expected bit patterns, NaN handling and ambient-mode
+checks are preserved. No production code, existing oracle fixture,
+generator, Gitlink or workflow changes. This is a compilation fix,
+not a new mathematical repair. CI and native generator verification
+remain pending; no apply-format or propagation.
