@@ -94,6 +94,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatdp_certificate_boundaries();
     void test_floatmp_certificate_boundaries();
     void test_floatdp_sine_outside_certificate();
+    void test_floatdp_displaced_trigonometric_enclosures();
     void test_floatdp_unary_wrappers();
     void test_floatmp_minmax_oracle();
     void test_floatmp_construction_oracle();
@@ -1567,6 +1568,36 @@ void TestFloatStandalone::test_floatdp_sine_outside_certificate() {
     }
 }
 
+void TestFloatStandalone::test_floatdp_displaced_trigonometric_enclosures() {
+    // Exact binary64 neighbours of the mathematical values, independently
+    // certified by the alternating rational Taylor sums of orders 35 and 36
+    // (term indices 0..35 and 0..36, including the constant/linear term).
+    // No FloatDP or FloatMP transcendental evaluation is used as the oracle.
+    const auto initial = FloatDP::get_rounding_mode();
+    const auto check_cosine = [&](ExactDouble input, ExactDouble lower, ExactDouble upper) {
+        const FloatDP x(input, dp), lo(lower, dp), hi(upper, dp);
+        for (const auto& argument: {x, neg(x)}) {
+            ARIADNE_TESTING_PROVE(cos(down, argument) <= lo);
+            ARIADNE_TESTING_PROVE(cos(up, argument) >= hi);
+            const auto enclosure = cos(FloatDPBounds(argument));
+            ARIADNE_TESTING_PROVE(enclosure.lower_raw() <= lo);
+            ARIADNE_TESTING_PROVE(enclosure.upper_raw() >= hi);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(FloatDP::get_rounding_mode(), initial);
+    };
+    check_cosine(0x1.36f0255dde974p+1_x, -0x1.837b9dddc1eafp-1_x, -0x1.837b9dddc1eaep-1_x);
+    check_cosine(0x1.36f0255dde973p+1_x, -0x1.837b9dddc1eadp-1_x, -0x1.837b9dddc1eacp-1_x);
+    check_cosine(2.5_x, -0x1.9a2f7ef858b7ep-1_x, -0x1.9a2f7ef858b7dp-1_x);
+
+    // sin(4) reduces to cos(4-pi/2); the old lower cosine endpoint
+    // was greater than the mathematical sine despite outward interval
+    // subtraction. This is the Algebra EOP-31 singleton regression.
+    const auto enclosure = sin(FloatDPBounds(4, dp));
+    ARIADNE_TESTING_PROVE(enclosure.lower_raw() <= FloatDP(-0x1.837b9dddc1eafp-1_x, dp));
+    ARIADNE_TESTING_PROVE(enclosure.upper_raw() >= FloatDP(-0x1.837b9dddc1eaep-1_x, dp));
+    ARIADNE_TESTING_EXPECT_EQUAL(FloatDP::get_rounding_mode(), initial);
+}
+
 void TestFloatStandalone::test_floatdp_unary_wrappers() {
     std::ifstream data(ARIADNE_TEST_DATA_DIR "/floatdp_wrappers.tsv");
     if (!data)
@@ -2517,6 +2548,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatdp_certificate_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_certificate_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatdp_sine_outside_certificate);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatdp_displaced_trigonometric_enclosures);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_float_literals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_directed_bound_oracles);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_builtin_runtime);

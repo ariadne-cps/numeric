@@ -1557,3 +1557,37 @@ migration and dependency gates. No local build, apply-format, Gitlink
 changes, or modifications to the EOP-01 numerical tests. The previous
 CI has six failed workflows including Format; only the supplied shadow
 error has been diagnosed, so the new functional CI remains mandatory.
+
+
+## Correct cosine reduction near pi (EOP-32, 19 December 2026)
+
+Algebra EOP-31 exposed a violated MP256 enclosure at sin(4), radius
+zero, after centring the normed Taylor polynomial correctly. At zero
+radius the normed result is its scalar constant coefficient. The
+pinned Bounds sine computes cos(x-pi/2), whose DP raw cosine reduces
+to the negative cosine of pi-y for the final quadrant. Since y is
+rounded oppositely to the requested result, pi-y must use pi and
+subtraction both rounded in the requested direction: -cos(w) is
+increasing on this quadrant. The old sub_opp(pi_opp,y) instead used
+the opposite direction for both.
+
+A standalone host reproduction of the n=0, q=3 arithmetic from
+src/double.cpp with fenv and contraction disabled confirmed that
+cos(down,0x1.36f0255dde974p+1) returned -0x1.837b9dddc1eaep-1,
+above the exact mathematical value. The corrected branch gave
+-0x1.837b9dddc1ebp-1. Independent exact rational alternating Taylor
+sums through term indices 35 and 36 prove the adjacent binary64
+bracket [-0x1.837b9dddc1eafp-1,-0x1.837b9dddc1eaep-1] for both
+that cosine and sin(4). The other two cosine brackets in the new
+regression were certified the same way. Keep the existing near-half
+certificate path, native DP arithmetic and previous tests unchanged;
+no FloatMP fallback, tolerance inflation, or MPFR dependency. Test
+raw directed cosine for both signs, Bounds cosine and Bounds sin(4),
+and ambient rounding-mode preservation. The isolated host reproduction
+is not a full Numeric build. Other legacy reduction branches and
+small-series Taylor remainder issues are not certified by this fix.
+No Gitlinks, workflows, local full build or apply-format changes.
+Reopen the Numeric gate and require its maintainer format checkpoint
+before propagating Numeric through Interval back to Algebra. Preserve
+the failing Algebra EOP-31 test exactly until the repaired dependency
+has been validated; no propagation beyond Algebra.

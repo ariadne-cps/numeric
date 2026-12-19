@@ -675,7 +675,10 @@ double cos_rnd(double x) {
         }
         return neg_sin_rnd_series(-w);
     }
-    w = sub_opp(pi_opp, y);
+    // Here cos(y) = -cos(pi-y), which increases with pi-y.
+    // y was rounded oppositely to the requested result, so subtract
+    // it from pi rounded in the requested direction, in that direction.
+    w = sub_rnd(pi_rnd, y);
     return neg_cos_rnd_series(w);
 }
 
