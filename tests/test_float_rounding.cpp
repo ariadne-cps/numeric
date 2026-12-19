@@ -501,6 +501,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_sigmoid_softplus();
     Void test_activation_benchmark_inputs();
     Void test_function();
+    Void test_floatdp_exp_extremes();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -3902,6 +3903,60 @@ Void TestFloatRounding<PR>::test_floatdp_general_transcendental(
     }
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
+    static_assert(Same<PR, DoublePrecision>);
+    const double inf = std::numeric_limits<double>::infinity();
+    const double largest = std::numeric_limits<double>::max();
+    const double least = std::numeric_limits<double>::denorm_min();
+    const double smallest_normal = std::numeric_limits<double>::min();
+    const double below_one = std::nextafter(1.0, 0.0);
+    const double above_one = std::nextafter(1.0, 2.0);
+    const std::array modes{FloatDP::ROUND_TO_NEAREST, FloatDP::ROUND_DOWNWARD,
+                           FloatDP::ROUND_UPWARD, FloatDP::ROUND_TOWARD_ZERO};
+    constexpr std::array<char, 4u> labels{'N', 'D', 'U', 'Z'};
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto check = [&](double input, const std::array<double, 4u>& expected) {
+        const FloatDP x(ExactDouble(input), dp);
+        for (std::size_t i = 0u; i < modes.size(); ++i) {
+            const FloatDP actual = exp(modes[i], x);
+            const auto ambient = FloatDP::get_rounding_mode();
+            ARIADNE_TESTING_PROVE(ambient == original_mode);
+            if (ambient != original_mode)
+                FloatDP::set_rounding_mode(original_mode);
+            const bool correct = std::isnan(expected[i])
+                                     ? is_nan(actual)
+                                     : std::bit_cast<std::uint64_t>(actual.get_d()) ==
+                                           std::bit_cast<std::uint64_t>(expected[i]);
+            if (!correct) {
+                this->ctx().inspect("exp input", input);
+                this->ctx().inspect("rounding mode", std::string(1u, labels[i]));
+                this->ctx().inspect("actual", actual.get_d());
+                this->ctx().inspect("expected", expected[i]);
+            }
+            ARIADNE_TESTING_PROVE(correct);
+        }
+    };
+
+    // Independent analytic inequalities, not std::exp or FloatMP.
+    // For 0<t<=2^-55, exp(t)-1<2*t and 1-exp(-t)<t.
+    // For t>=1024, e^t>2^1364 since e^3>16.
+    check(0.0, {1.0, 1.0, 1.0, 1.0});
+    check(-0.0, {1.0, 1.0, 1.0, 1.0});
+    for (double t: {least, smallest_normal, 0x1p-55}) {
+        check(t, {1.0, 1.0, above_one, 1.0});
+        check(-t, {1.0, below_one, 1.0, below_one});
+    }
+    for (double t: {1024.0, 1e20, largest}) {
+        check(t, {inf, largest, inf, largest});
+        check(-t, {0.0, 0.0, least, 0.0});
+    }
+    check(inf, {inf, inf, inf, inf});
+    check(-inf, {0.0, 0.0, 0.0, 0.0});
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    check(nan, {nan, nan, nan, nan});
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -3937,6 +3992,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / IEEE extremes / exp", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_floatdp_exp_extremes();
+    });
     // Keep each oracle family a separate case so one failing operation
     // cannot suppress the audit of another. These run in ordinary CI.
     const auto add_binary64_oracle = [&suite](const char* name, const char* path,

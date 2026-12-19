@@ -1747,3 +1747,48 @@ ordinary suite now contains 5,964 references, 5,532 outside fixed85.
 Native C++ generator --verify and integrated CI remain pending; no
 production code or Gitlinks changed. Next: IEEE extremes and Bounds,
 then certified production repairs. No apply-format or propagation.
+
+
+## Exponential extreme inputs and tiny arguments (EOP-38 / N1.1, 19 December 2026)
+
+The EOP-37 macOS Debug log reports 19/20 CTest executables passing,
+47 cases passed, 14 failed, 7 skipped, no errors. Of 5,964 general
+oracle rows, 4,251 are incorrectly rounded, including 140 invalid
+directed bounds (unchanged from EOP-36). The new exp grid contributes
+891 mismatches (N=172, D=240, U=241, Z=238), no invalid bound.
+All previous per-family counts are unchanged. No nonfinite or
+ambient-mode anomaly in the general grids. At the observed CI
+checkpoint 7 Release jobs passed, 10 jobs failed, TSan was running;
+Format failed. The general gate remains open.
+
+Correction to the earlier standalone log diagnosis: the original
+EOP-33 source d31d94e and current double.cpp both define
+_sqrt2_approx = 0.70710678118654757 (approximately 1/sqrt(2)),
+not sqrt(2). The frexp comparison is not always true. Withdraw the
+assertion that this comparison invalidates the reduction and do not
+attribute the 46 isolated log violations to the integrated dispatcher.
+The isolated 132-input census remains historical; its log transcription
+requires re-audit. The integrated log tests independently show 410
+wrong roundings, no invalid directed bound on macOS; the absence of an
+explicit directed tail certificate remains an open issue.
+
+Repair exp_rnd at the low-level entry point so finite arguments with
+abs(x)>=1024 never reach the unsafe quotient-to-long conversion.
+Since e>8/3, e^3>16, e^1024>2^1364: positive finite inputs in this
+region overflow to infinity for N/U and max finite for D/Z; negative
+finite inputs round to +0 for N/D/Z and least subnormal for U.
+For nonzero abs(x)<=2^-55, exp(t)-1<2*t and 1-exp(-t)<t prove
+nearest rounds to 1 while directed modes select the appropriate
+adjacent representable value. Preserve the existing exact handling
+of zero, NaN and infinities and the fixed85 dispatcher. The interval
+between these conservative cutoffs still uses the original fallback;
+the exact IEEE overflow and underflow transitions and general
+correct rounding require independent certification.
+
+Add a separately registered test with 17 input classes/values in
+all four modes (68 checks plus ambient restoration). Expected values
+are analytical and bit-exact (except NaN payload, which is not a
+contract); no TSV or production arithmetic is used as an oracle.
+No change to the original 5,964-row test suite, existing fixtures,
+generators or Gitlinks. Build, sanitizer and native generator
+verification remain pending. No apply-format or propagation.

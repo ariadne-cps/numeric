@@ -219,6 +219,35 @@ double exp_rnd(double x) {
     if (x == 0.0) {
         return 1.0;
     }
+
+    // Handle certified extremes before any conversion of the reduction
+    // quotient to an integer. These conservative cutoffs are not the
+    // exact overflow/underflow transition points.
+    const rounding_mode_t mode = get_builtin_rounding_mode();
+    if (x >= 1024.0) {
+        // e > 8/3, hence e^3 > 16 and e^1024 > 2^1364.
+        // This is beyond even the nearest overflow midpoint.
+        return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
+                   ? std::numeric_limits<double>::max()
+                   : std::numeric_limits<double>::infinity();
+    }
+    if (x <= -1024.0) {
+        // By the same inequality, 0 < e^x < 2^-1364 < 2^-1075.
+        return mode == ROUND_UPWARD ? std::numeric_limits<double>::denorm_min() : 0.0;
+    }
+
+    // For 0 < t <= 2^-55, 0 < exp(t)-1 < 2*t and
+    // 0 < 1-exp(-t) < t. Both differences are strictly below the
+    // corresponding nearest-even midpoints adjacent to 1.
+    if (std::abs(x) <= 0x1p-55) {
+        if (x > 0.0) {
+            return mode == ROUND_UPWARD ? std::nextafter(1.0, 2.0) : 1.0;
+        }
+        return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
+                   ? std::nextafter(1.0, 0.0)
+                   : 1.0;
+    }
+
     double n = std::floor(x / _log2_approx + 0.5);
     volatile double r, s, t, w, y;
     volatile double log2;
