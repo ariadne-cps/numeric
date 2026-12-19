@@ -1844,3 +1844,42 @@ C++ execution. Existing TSVs and tests preserved, no Gitlinks changed.
 Native build/CI, sanitizers, generator verification, Bounds and
 remaining elementary functions are still pending. No apply-format or
 propagation.
+
+
+## Certified trigonometric fallback (EOP-41, 19 December 2026)
+
+The EOP-40 macOS Debug log confirms the native exponential repair:
+all 1,220 exp oracle rows pass in all modes and the extreme test passes.
+51 cases passed, 11 failed, 7 skipped, no errors; 19/20 CTest binaries
+pass. Remaining general oracle mismatches: 3,277 of 5,964, including
+140 invalid directed bounds (sin 10, cos 129, tan 1), unchanged in
+non-exp families. No nonfinite or ambient failures. This verifies
+the supplied macOS run, not the entire CI matrix.
+
+Replace the uncertified sin_rnd, cos_rnd and tan_rnd dispatch bodies by
+a common BigUnsigned integer fixed-point kernel. Machin's identity
+certifies pi/2 using alternating rational arctan sums. Certify the
+quadrant by agreement of two integer quotients and retain the full
+multiprecision quotient, including for DBL_MAX. Outward reduction
+and alternating Taylor interval sums yield sin/cos magnitudes; apply
+quadrant mapping and odd symmetry. For tan use outward division only
+when the denominator lower endpoint is positive. Reuse EOP-40's
+binary64 encoding, reversing directed modes for negative values.
+Adaptive refinement starts at 128 bits plus positive input exponent,
+increments by 64 and accepts only identical rounded endpoints.
+Tiny arguments, signed zero, NaN and infinity are handled explicitly.
+Legacy externally linked series helpers are left unchanged but are
+no longer used by these entry points. Fixed85 and FloatMP untouched.
+
+The exact-integer JS model agrees with all 144+1020+144+1020+208+1020 = 3,556
+existing p=53 trigonometric rows. Add 14 finite nonzero
+inputs (including least subnormal, smallest normal, tiny cutoff,
+adjacent values around pi/2, 2^52, +/-1e20 and +/-DBL_MAX), all three
+functions and four modes. Expected encodings use an independent
+pi identity pi/2=2*(atan(1/2)+atan(1/3)) at 1800 bits and direct
+Taylor term recurrence; tiny cases follow analytic inequalities.
+Also test +/-zero, +/-infinity and NaN. Total 228 new mode checks.
+No TSV, generator, Gitlink or workflow changes. This is model-level
+validation only; native build, CI, sanitizers and performance remain
+pending. Log, inverse functions, Bounds and native generator
+verification remain open. No apply-format or propagation.

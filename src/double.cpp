@@ -54,9 +54,7 @@ Void set_default_builtin_rounding() { set_builtin_rounding_upward(); }
 static const double _pi_up = 3.1415926535897936;
 static const double _pi_down = 3.1415926535897931;
 
-static const double _quarter_pi_approx = 0.78539816339744828;
 static const double _pi_approx = 3.1415926535897931;
-static const double _two_pi_approx = 6.2831853071795862;
 static const double _sqrt2_approx = 0.70710678118654757;
 static const double _log2_approx = 0.6931471805599453094;
 
@@ -596,78 +594,180 @@ double pi_opp() {
     }
 }
 
-double sin_rnd(double x) {
-    if (!std::isfinite(x)) {
+namespace {
+
+enum class CertifiedTrig { Sine, Cosine, Tangent };
+
+rounding_mode_t trig_positive_mode(rounding_mode_t mode, bool negative) {
+    if (negative && mode == ROUND_DOWNWARD)
+        return ROUND_UPWARD;
+    if (negative && mode == ROUND_UPWARD)
+        return ROUND_DOWNWARD;
+    return mode;
+}
+
+// Alternating arctan(1/base) series: every term is an exact rational,
+// rounded outward to the common integer scale. Once its floor is zero,
+// the alternating remainder is bounded by the first omitted term.
+TanhFixedInterval trig_atan_reciprocal(unsigned base, const BigUnsigned& one) {
+    BigUnsigned power(base);
+    const BigUnsigned factor(static_cast<BigUnsigned::Limb>(base) * base);
+    BigUnsigned odd(1u);
+    BigUnsigned lower, upper;
+    bool positive = true;
+    for (;;) {
+        auto [term, remainder] = divrem(one, mul(power, odd));
+        const BigUnsigned term_upper = remainder.is_zero() ? term : add(term, BigUnsigned(1u));
+        if (term.is_zero()) {
+            if (positive)
+                upper = add(upper, term_upper);
+            else
+                lower = sub(lower, term_upper);
+            break;
+        }
+        if (positive) {
+            lower = add(lower, term);
+            upper = add(upper, term_upper);
+        } else {
+            lower = sub(lower, term_upper);
+            upper = sub(upper, term);
+        }
+        power = mul(power, factor);
+        odd = add(odd, BigUnsigned(2u));
+        positive = !positive;
+    }
+    return {std::move(lower), std::move(upper)};
+}
+
+// Machin's identity: pi/2 = 8 atan(1/5) - 2 atan(1/239).
+TanhFixedInterval trig_half_pi(const BigUnsigned& one) {
+    const auto first = trig_atan_reciprocal(5u, one);
+    const auto second = trig_atan_reciprocal(239u, one);
+    return {sub(shift_left(first.lower, 3u), shift_left(second.upper, 1u)),
+            sub(shift_left(first.upper, 3u), shift_left(second.lower, 1u))};
+}
+
+// Enclose sin or cos on the certified reduced argument in [0,pi/2].
+// Accumulate even and odd Taylor terms separately to avoid signed
+// intermediate magnitudes. The input interval may slightly exceed pi/2
+// but is below 2. Once a term is at most one unit the omitted tail is
+// bounded by two units; the terms are decreasing from that point.
+TanhFixedInterval trig_series(const TanhFixedInterval& argument,
+                              const BigUnsigned& one, std::size_t work,
+                              bool cosine) {
+    const auto argument_squared = tanh_square_fixed(argument, work);
+    TanhFixedInterval term = cosine ? TanhFixedInterval{one, one} : argument;
+    TanhFixedInterval positive{}, negative{};
+    bool plus = true;
+    BigUnsigned::Limb index = cosine ? 0u : 1u;
+    for (;;) {
+        auto& sum = plus ? positive : negative;
+        sum.lower = add(sum.lower, term.lower);
+        sum.upper = add(sum.upper, term.upper);
+        if (term.upper.bit_length() <= 1u) {
+            positive.upper = add(positive.upper, BigUnsigned(2u));
+            negative.upper = add(negative.upper, BigUnsigned(2u));
+            break;
+        }
+        term.lower = shift_right(mul(term.lower, argument_squared.lower), work);
+        term.upper = tanh_ceil_shift_right(mul(term.upper, argument_squared.upper), work);
+        for (unsigned j = 0u; j < 2u; ++j) {
+            ++index;
+            term.lower = divrem_limb(term.lower, index).first;
+            term.upper = tanh_ceil_div_limb(term.upper, index);
+        }
+        plus = !plus;
+    }
+    // Both mathematical functions are nonnegative on [0,pi/2].
+    return {compare(positive.lower, negative.upper) > 0
+                ? sub(positive.lower, negative.upper) : BigUnsigned(),
+            sub(positive.upper, negative.lower)};
+}
+
+double trig_certified(double x, CertifiedTrig function) {
+    if (!std::isfinite(x))
         return std::numeric_limits<double>::quiet_NaN();
-    }
-    volatile double two_pi_rnd = 2 * pi_rnd();
-    volatile double two_pi_opp = 2 * pi_opp();
+    if (x == 0.0)
+        return function == CertifiedTrig::Cosine ? 1.0 : x;
+    const auto mode = get_builtin_rounding_mode();
+    const bool input_negative = x < 0.0;
+    const double magnitude = std::abs(x);
 
-    volatile double half_pi_rnd = two_pi_rnd / 4;
-    volatile double half_pi_opp = two_pi_opp / 4;
-
-    Int q = (long int)(std::floor(x / _quarter_pi_approx)) % 8;
-    if (q < -4) {
-        q += 8;
-    }
-    if (q >= 4) {
-        q -= 8;
-    }
-    volatile double n = -std::floor(x / _two_pi_approx + 0.5);
-
-    volatile double y, w;
-
-    // Set to true if sin is decreasing so we want opposite rounding
-    Bool want_opposite = (q < -2 || q >= 2);
-    // if n is negative then we need to switch rounding of two_pi
-    volatile double two_pi_corr = ((n >= 0.0) ^ want_opposite) ? two_pi_rnd : two_pi_opp;
-
-    // Scale onto interval from -pi to pi
-    if (want_opposite) {
-        y = -x + (-n) * (two_pi_corr);
-        y = -y;
-    } else {
-        y = x + n * two_pi_corr;
+    // For 0<t<=2^-28, t-sin(t)<t^3/6 and tan(t)-t<t^3.
+    // These are below half of either adjacent binary64 spacing, even
+    // for subnormals. Also 0<1-cos(t)<t^2/2<2^-54.
+    if (magnitude <= 0x1p-28) {
+        if (function == CertifiedTrig::Cosine)
+            return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
+                       ? std::nextafter(1.0, 0.0) : 1.0;
+        const auto positive_mode = trig_positive_mode(mode, input_negative);
+        const double result = function == CertifiedTrig::Sine
+            ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
+                   ? std::nextafter(magnitude, 0.0) : magnitude)
+            : (positive_mode == ROUND_UPWARD
+                   ? std::nextafter(magnitude, std::numeric_limits<double>::infinity()) : magnitude);
+        return input_negative ? -result : result;
     }
 
-    if (q == -4) {
-        w = -y - 2 * half_pi_opp;
-        w = -w;
-        return neg_sin_rnd_series(w);
+    int exponent;
+    const double fraction = std::frexp(magnitude, &exponent);
+    const auto significand = static_cast<BigUnsigned::Limb>(std::ldexp(fraction, 53));
+    // Reserve exponent bits for argument reduction, leaving at least
+    // 128 bits for the reduced value. No quotient is narrowed to a
+    // machine integer, even when x is near DBL_MAX.
+    std::size_t work = 128u + static_cast<std::size_t>(exponent > 0 ? exponent : 0);
+    for (;;) {
+        const BigUnsigned one = shift_left(BigUnsigned(1u), work);
+        const BigUnsigned scaled = shift_left(BigUnsigned(significand),
+            work - static_cast<std::size_t>(exponent < 53 ? 53 - exponent : 0) +
+            static_cast<std::size_t>(exponent > 53 ? exponent - 53 : 0));
+        const auto half_pi = trig_half_pi(one);
+        const auto quadrant = quot(scaled, half_pi.upper);
+        if (compare(quadrant, quot(scaled, half_pi.lower)) == 0) {
+            const TanhFixedInterval reduced{
+                sub(scaled, mul(quadrant, half_pi.upper)),
+                sub(scaled, mul(quadrant, half_pi.lower))};
+            const unsigned sector = static_cast<unsigned>(quadrant.limb(0u) & 3u);
+            const auto sine = trig_series(reduced, one, work, false);
+            const auto cosine = trig_series(reduced, one, work, true);
+            TanhFixedInterval result;
+            bool result_negative;
+            bool ready = true;
+            if (function == CertifiedTrig::Sine) {
+                result = (sector & 1u) != 0u ? cosine : sine;
+                result_negative = (sector >= 2u) != input_negative;
+            } else if (function == CertifiedTrig::Cosine) {
+                result = (sector & 1u) != 0u ? sine : cosine;
+                result_negative = sector == 1u || sector == 2u;
+            } else {
+                const auto& numerator = (sector & 1u) != 0u ? cosine : sine;
+                const auto& denominator = (sector & 1u) != 0u ? sine : cosine;
+                result_negative = ((sector & 1u) != 0u) != input_negative;
+                ready = !denominator.lower.is_zero();
+                if (ready) {
+                    result = {Detail::scaled_unsigned_quotient(numerator.lower, denominator.upper, work, false),
+                              Detail::scaled_unsigned_quotient(numerator.upper, denominator.lower, work, true)};
+                }
+            }
+            if (ready) {
+                const auto positive_mode = trig_positive_mode(mode, result_negative);
+                const double lower = exp_round_fixed(result.lower, work, positive_mode);
+                const double upper = exp_round_fixed(result.upper, work, positive_mode);
+                if (lower == upper)
+                    return result_negative ? -lower : lower;
+            }
+        }
+        // Nonzero dyadic arguments cannot be quadrant boundaries, poles
+        // or exact dyadic trigonometric results (Lindemann-Weierstrass).
+        work = Detail::checked_unsigned_add(work, std::size_t{64u},
+                                            "trigonometric certified precision overflow");
     }
-    if (q == -3) {
-        w = -y - 1 * half_pi_rnd;
-        w = +w;
-        return neg_cos_rnd_series(w);
-    }
-    if (q == -2) {
-        w = +y + 1 * half_pi_rnd;
-        w = +w;
-        return neg_cos_rnd_series(w);
-    }
-    if (q == -1) {
-        w = +y + 0 * half_pi_opp;
-        w = -w;
-        return neg_sin_rnd_series(w);
-    }
-    if (q == 0) {
-        w = +y + 0 * half_pi_opp;
-        w = +w;
-        return pos_sin_rnd_series(w);
-    }
-    if (q == +1) {
-        w = +y - 1 * half_pi_opp;
-        w = -w;
-        return pos_cos_rnd_series(w);
-    }
-    if (q == +2) {
-        w = -y + 1 * half_pi_rnd;
-        w = -w;
-        return pos_cos_rnd_series(w);
-    }
-    w = -y + 2 * half_pi_rnd;
-    w = +w;
-    return pos_sin_rnd_series(w);
+}
+
+} // namespace
+
+double sin_rnd(double x) {
+    return trig_certified(x, CertifiedTrig::Sine);
 }
 
 double nul_rnd(double) { return 0.0; }
@@ -709,70 +809,7 @@ double neg_rec_opp(double x) {
 }
 
 double cos_rnd(double x) {
-    if (!std::isfinite(x)) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-    const double pi_rnd = Ariadne::pi_rnd();
-    const double pi_opp = Ariadne::pi_opp();
-
-    if (x == 0.0) {
-        return 1.0;
-    }
-
-    // Compute a constant n such that n*pi<x<(n+1)*pi
-    long int n_rnd = (long int)(std::floor(div_rnd(x, pi_opp)));
-    long int n_opp = (long int)(std::floor(div_opp(x, pi_rnd)));
-
-    if (n_rnd != n_opp) {
-        if (n_rnd > n_opp) {
-            // Rounding upwards
-            if (n_rnd % 2 == 0) {
-                return 1.0;
-            }
-            volatile double y1 = sub_rnd(pi_rnd * n_rnd, x);
-            volatile double y2 = sub_rnd(x, pi_opp * n_rnd);
-            volatile double w = std::max(y1, y2);
-            return neg_cos_rnd_series(w);
-        } else {
-            // Rounding downwards
-            if (n_rnd % 2 == 0) {
-                return -1.0;
-            }
-            volatile double y1 = sub_opp(pi_opp * n_opp, x);
-            volatile double y2 = sub_opp(x, pi_rnd * n_opp);
-            volatile double w = std::max(y1, y2);
-            return pos_cos_rnd_series(w);
-        }
-    }
-
-    // Set y=x-n*pi (with opposite rounding) if n is even
-    // and to (n+1)*pi-x (with opposite rounding) if n is odd
-    volatile double y;
-    if (n_rnd % 2 == 0) {
-        y = sub_opp(x, mul_rnd(n_rnd, pi_rnd));
-    } else {
-        y = sub_opp(mul_opp(n_rnd + 1, pi_opp), x);
-    }
-
-    Int q = (long int)(std::floor(y / _quarter_pi_approx)) % 8;
-
-    volatile double w;
-    if (q == 0) {
-        w = y;
-        return pos_cos_rnd_series(w);
-    }
-    if (q <= 2) {
-        w = sub_rnd(pi_rnd / 2, y);
-        if (w >= 0.0) {
-            return pos_sin_rnd_series(w);
-        }
-        return neg_sin_rnd_series(-w);
-    }
-    // Here cos(y) = -cos(pi-y), which increases with pi-y.
-    // y was rounded oppositely to the requested result, so subtract
-    // it from pi rounded in the requested direction, in that direction.
-    w = sub_rnd(pi_rnd, y);
-    return neg_cos_rnd_series(w);
+    return trig_certified(x, CertifiedTrig::Cosine);
 }
 
 double pos_sin_rnd_series(double x) {
@@ -826,38 +863,7 @@ double neg_cos_rnd_series(double x) {
 }
 
 double tan_rnd(double x) {
-    if (!std::isfinite(x)) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-
-    volatile double y, q, r, s, t, u, v;
-
-    double n = std::floor(x / _pi_approx + 0.5);
-
-    volatile double pi_corr = (n >= 0) ? next_opp(_pi_approx) : next_rnd(_pi_approx);
-    y = x - n * pi_corr;
-
-    // Use the double-angle formula tan(2x) = tan(x)/(1-tan^2(x))
-    // Note that the function y/(1-y^2) is monotone increasing for |y|<1
-    // To get enough accuracy, we use the double angle formula twice,
-    // ensuring that |x|<=pi/8.
-
-    q = y / 4;
-    r = tan_rnd_series(q);
-    if (y >= 0) {
-        u = r * r - 1;
-        s = (2 * r) / (-u);
-        v = s * s - 1;
-        t = (2 * s) / (-v);
-    } else {
-        u = (-r) * r;
-        u = 1 + u;
-        s = (2 * r) / u;
-        v = (-s) * s;
-        v = 1 + v;
-        t = (2 * s) / v;
-    }
-    return t;
+    return trig_certified(x, CertifiedTrig::Tangent);
 }
 
 double tan_rnd_series(double x) {

@@ -502,6 +502,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_activation_benchmark_inputs();
     Void test_function();
     Void test_floatdp_exp_extremes();
+    Void test_floatdp_trig_extremes();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -3987,6 +3988,127 @@ Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
           {from_bits(0x0000000000000000ULL), from_bits(0x0000000000000000ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL)});
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatdp_trig_extremes() {
+    static_assert(Same<PR, DoublePrecision>);
+    const std::array modes{FloatDP::ROUND_TO_NEAREST, FloatDP::ROUND_DOWNWARD,
+                           FloatDP::ROUND_UPWARD, FloatDP::ROUND_TOWARD_ZERO};
+    struct TrigCase {
+        std::uint64_t input;
+        std::uint64_t expected[3][4];
+    };
+    // Independent integer certificates: pi/2=2*(atan(1/2)+atan(1/3)),
+    // scale 2^1800, alternating Taylor terms and outward quotient.
+    // Tiny cases use strict analytic inequalities including signed zero.
+    const TrigCase cases[] = {
+        {0x0000000000000001ULL,
+         {{0x0000000000000001ULL, 0x0000000000000000ULL, 0x0000000000000001ULL, 0x0000000000000000ULL},
+          {0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x0000000000000001ULL, 0x0000000000000001ULL, 0x0000000000000002ULL, 0x0000000000000001ULL}}},
+        {0x8000000000000001ULL,
+         {{0x8000000000000001ULL, 0x8000000000000001ULL, 0x8000000000000000ULL, 0x8000000000000000ULL},
+          {0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x8000000000000001ULL, 0x8000000000000002ULL, 0x8000000000000001ULL, 0x8000000000000001ULL}}},
+        {0x0010000000000000ULL,
+         {{0x0010000000000000ULL, 0x000fffffffffffffULL, 0x0010000000000000ULL, 0x000fffffffffffffULL},
+          {0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x0010000000000000ULL, 0x0010000000000000ULL, 0x0010000000000001ULL, 0x0010000000000000ULL}}},
+        {0x8010000000000000ULL,
+         {{0x8010000000000000ULL, 0x8010000000000000ULL, 0x800fffffffffffffULL, 0x800fffffffffffffULL},
+          {0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x8010000000000000ULL, 0x8010000000000001ULL, 0x8010000000000000ULL, 0x8010000000000000ULL}}},
+        {0x3e30000000000000ULL,
+         {{0x3e30000000000000ULL, 0x3e2fffffffffffffULL, 0x3e30000000000000ULL, 0x3e2fffffffffffffULL},
+          {0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x3e30000000000000ULL, 0x3e30000000000000ULL, 0x3e30000000000001ULL, 0x3e30000000000000ULL}}},
+        {0xbe30000000000000ULL,
+         {{0xbe30000000000000ULL, 0xbe30000000000000ULL, 0xbe2fffffffffffffULL, 0xbe2fffffffffffffULL},
+          {0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0xbe30000000000000ULL, 0xbe30000000000001ULL, 0xbe30000000000000ULL, 0xbe30000000000000ULL}}},
+        {0x3ff921fb54442d17ULL,
+         {{0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x3cb469898cc51702ULL, 0x3cb469898cc51701ULL, 0x3cb469898cc51702ULL, 0x3cb469898cc51701ULL},
+          {0x4329153d9443ed0bULL, 0x4329153d9443ed0bULL, 0x4329153d9443ed0cULL, 0x4329153d9443ed0bULL}}},
+        {0x3ff921fb54442d18ULL,
+         {{0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0x3c91a62633145c07ULL, 0x3c91a62633145c06ULL, 0x3c91a62633145c07ULL, 0x3c91a62633145c06ULL},
+          {0x434d02967c31cdb5ULL, 0x434d02967c31cdb4ULL, 0x434d02967c31cdb5ULL, 0x434d02967c31cdb4ULL}}},
+        {0x3ff921fb54442d19ULL,
+         {{0x3ff0000000000000ULL, 0x3fefffffffffffffULL, 0x3ff0000000000000ULL, 0x3fefffffffffffffULL},
+          {0xbca72cece675d1fdULL, 0xbca72cece675d1fdULL, 0xbca72cece675d1fcULL, 0xbca72cece675d1fcULL},
+          {0xc33617a15494767aULL, 0xc33617a15494767bULL, 0xc33617a15494767aULL, 0xc33617a15494767aULL}}},
+        {0x4330000000000000ULL,
+         {{0x3febf996908bb506ULL, 0x3febf996908bb506ULL, 0x3febf996908bb507ULL, 0x3febf996908bb506ULL},
+          {0xbfdf1300d681503fULL, 0xbfdf1300d6815040ULL, 0xbfdf1300d681503fULL, 0xbfdf1300d681503fULL},
+          {0xbffccef2838da5caULL, 0xbffccef2838da5cbULL, 0xbffccef2838da5caULL, 0xbffccef2838da5caULL}}},
+        {0x4415af1d78b58c40ULL,
+         {{0xbfe4a5e605fd6450ULL, 0xbfe4a5e605fd6451ULL, 0xbfe4a5e605fd6450ULL, 0xbfe4a5e605fd6450ULL},
+          {0x3fe872720fc60d3dULL, 0x3fe872720fc60d3dULL, 0x3fe872720fc60d3eULL, 0x3fe872720fc60d3dULL},
+          {0xbfeb06fbbe995394ULL, 0xbfeb06fbbe995394ULL, 0xbfeb06fbbe995393ULL, 0xbfeb06fbbe995393ULL}}},
+        {0xc415af1d78b58c40ULL,
+         {{0x3fe4a5e605fd6450ULL, 0x3fe4a5e605fd6450ULL, 0x3fe4a5e605fd6451ULL, 0x3fe4a5e605fd6450ULL},
+          {0x3fe872720fc60d3dULL, 0x3fe872720fc60d3dULL, 0x3fe872720fc60d3eULL, 0x3fe872720fc60d3dULL},
+          {0x3feb06fbbe995394ULL, 0x3feb06fbbe995393ULL, 0x3feb06fbbe995394ULL, 0x3feb06fbbe995393ULL}}},
+        {0x7fefffffffffffffULL,
+         {{0x3f7452fc98b34e97ULL, 0x3f7452fc98b34e96ULL, 0x3f7452fc98b34e97ULL, 0x3f7452fc98b34e96ULL},
+          {0xbfefffe62ecfab75ULL, 0xbfefffe62ecfab76ULL, 0xbfefffe62ecfab75ULL, 0xbfefffe62ecfab75ULL},
+          {0xbf74530cfe729484ULL, 0xbf74530cfe729484ULL, 0xbf74530cfe729483ULL, 0xbf74530cfe729483ULL}}},
+        {0xffefffffffffffffULL,
+         {{0xbf7452fc98b34e97ULL, 0xbf7452fc98b34e97ULL, 0xbf7452fc98b34e96ULL, 0xbf7452fc98b34e96ULL},
+          {0xbfefffe62ecfab75ULL, 0xbfefffe62ecfab76ULL, 0xbfefffe62ecfab75ULL, 0xbfefffe62ecfab75ULL},
+          {0x3f74530cfe729484ULL, 0x3f74530cfe729483ULL, 0x3f74530cfe729484ULL, 0x3f74530cfe729483ULL}}},
+    };
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto evaluate = [](unsigned operation, auto mode, FloatDP x) {
+        if (operation == 0u)
+            return sin(mode, x);
+        if (operation == 1u)
+            return cos(mode, x);
+        return tan(mode, x);
+    };
+    for (const auto& entry: cases) {
+        const FloatDP input(ExactDouble(std::bit_cast<double>(entry.input)), dp);
+        for (unsigned operation = 0u; operation < 3u; ++operation) {
+            for (std::size_t i = 0u; i < modes.size(); ++i) {
+                const FloatDP actual = evaluate(operation, modes[i], input);
+                const auto ambient = FloatDP::get_rounding_mode();
+                ARIADNE_TESTING_PROVE(ambient == original_mode);
+                if (ambient != original_mode)
+                    FloatDP::set_rounding_mode(original_mode);
+                const auto encoded = std::bit_cast<std::uint64_t>(actual.get_d());
+                if (encoded != entry.expected[operation][i]) {
+                    this->ctx().inspect("input encoding", entry.input);
+                    this->ctx().inspect("operation index", operation);
+                    this->ctx().inspect("rounding mode index", i);
+                    this->ctx().inspect("actual encoding", encoded);
+                    this->ctx().inspect("expected encoding", entry.expected[operation][i]);
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(encoded, entry.expected[operation][i]);
+            }
+        }
+    }
+    for (double input: {0.0, -0.0, std::numeric_limits<double>::infinity(),
+                         -std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+        for (unsigned operation = 0u; operation < 3u; ++operation) {
+            for (auto mode: modes) {
+                const FloatDP actual = evaluate(operation, mode, FloatDP(ExactDouble(input), dp));
+                if (std::isfinite(input)) {
+                    const double expected = operation == 1u ? 1.0 : input;
+                    ARIADNE_TESTING_EXPECT_EQUAL(std::bit_cast<std::uint64_t>(actual.get_d()),
+                                                 std::bit_cast<std::uint64_t>(expected));
+                } else {
+                    ARIADNE_TESTING_PROVE(is_nan(actual));
+                }
+                const auto ambient = FloatDP::get_rounding_mode();
+                ARIADNE_TESTING_PROVE(ambient == original_mode);
+                if (ambient != original_mode)
+                    FloatDP::set_rounding_mode(original_mode);
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4022,6 +4144,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / IEEE extremes / trig", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_floatdp_trig_extremes();
+    });
     suite.add("FloatDP / IEEE extremes / exp", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_floatdp_exp_extremes();
