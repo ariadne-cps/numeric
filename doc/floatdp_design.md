@@ -1806,3 +1806,41 @@ checks are preserved. No production code, existing oracle fixture,
 generator, Gitlink or workflow changes. This is a compilation fix,
 not a new mathematical repair. CI and native generator verification
 remain pending; no apply-format or propagation.
+
+
+## Certified general exponential fallback (EOP-40, 19 December 2026)
+
+The maintainer's EOP-39 macOS Debug log confirms the EOP-38 extreme
+exponential test passes: 48 passed, 14 failed, 7 skipped, no errors;
+19/20 CTest executables pass. The original exp fixture drops from
+40 to 38 wrong roundings (D 12->11, U 14->13); all other counts
+remain unchanged. Total 4,249 wrong roundings among 5,964 references,
+including 140 invalid directed bounds. No ambient-mode or nonfinite
+anomalies in the ordinary oracle suite. The mathematical gate is open.
+
+Replace the uncertified exp_rnd Padé/Horner fallback on the remaining
+finite domain (2^-55 < |x| < 1024) with outward BigUnsigned fixed-point
+Taylor evaluation. The existing EOP-38 special cases and fixed85
+dispatcher remain intact. Exact power-of-two reduction gives t<1/2;
+the existing tanh term and square helpers bound each positive term
+and reconstruction. Once the upper term is one fixed-point unit,
+the omitted tail is less than two units. Invert endpoints for negative
+x, selecting reciprocal scale from the upper magnitude width to retain
+relative precision. Encode both dyadic endpoints directly into binary64
+using nearest-even or directed rounding, including subnormals and
+overflow. Refine by 64 bits starting at 128 until the two results
+coincide. Nonzero dyadic x has transcendental exp(x), so there is no
+exact dyadic rounding-boundary ambiguity. No FloatMP or MPFR fallback,
+no change to tanh arithmetic.
+
+Independent exact-integer model of the proposed algorithm agrees with
+all 80+120+1020 = 1,220 existing p=53 exponential rows. Add 12
+adjacent input cases (48 mode checks) near IEEE transitions; expected
+bit patterns independently certified using 4,200 positive Taylor
+terms at fixed scale 2^2600, with outward reciprocal for negative
+inputs. All 48 agree with the model. The exp extreme test now checks
+29 inputs in four modes. This is model-level validation, not native
+C++ execution. Existing TSVs and tests preserved, no Gitlinks changed.
+Native build/CI, sanitizers, generator verification, Bounds and
+remaining elementary functions are still pending. No apply-format or
+propagation.

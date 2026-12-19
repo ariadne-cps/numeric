@@ -22,6 +22,7 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -193,20 +194,12 @@ double texp(double x) {
     return r;
 }
 
+namespace {
+double exp_certified_finite(double x, rounding_mode_t mode);
+}
+
 // Correctly rounded exponential function
 double exp_rnd(double x) {
-    static const long long int c[7] = {1LL, 6LL, -360LL, 15120LL, -604800LL, 23950080LL, -946218790LL};
-
-    // Set w=r(exp(r)+1)/(exp(r)-1).
-    // Then w=2 + s/c1 + s^2/c2 + ...
-    // where s=r^2, and
-    // and exp(r) = y = (w+r)/(w-r)
-    // The first six terms are sufficient to compute w
-    // Note that we always have w>0 and y>0
-
-    // Note that dy/dr = 2w/(w-e)^2 > 0
-    // and dy/dw = -2r/(w-r)^2, so if r<0 we need to under-approximate w
-
     if (std::isnan(x)) {
         return x;
     }
@@ -248,36 +241,7 @@ double exp_rnd(double x) {
                    : 1.0;
     }
 
-    double n = std::floor(x / _log2_approx + 0.5);
-    volatile double r, s, t, w, y;
-    volatile double log2;
-    log2 = (n > 0.0) ? next_opp(_log2_approx) : next_rnd(_log2_approx);
-    r = x + (-n) * log2;
-
-    if (r < 0) {
-        // Compute w by standard Horner's rule gives correct rounding since w is monotone increasing in s
-        s = r * r;
-        w = 1 + horner_rnd(6, s, c);
-        // c[0] + s * (1./c[1] + s * (1./c[2] + s * (1./c[3] + s * (1./c[4] + s * (1./c[5] + s * (1./c[6]) ) ) ) ) );
-    } else {
-        // Compute -w by standard Horner's rule gives opposite rounding since w is monotone increasing in s
-        s = (-r) * r;
-        s = -s;
-        w = horner_opp(6, s, c);
-        w = -1 - w;
-        w = -w;
-        // w = -c[0] + s * (-1./c[1] + s * (-1./c[2] + s * (-1./c[3] + s * (-1./c[4] + s * (-1./c[5] + s * (-1./c[6]) ) ) ) ) );
-        // w=-w;
-    }
-
-    t = r - w;
-    y = (w + r) / (-t);
-
-    long int m = static_cast<long int>(n);
-    Int e;
-    volatile double z = frexp(y, &e);
-    z = ldexp(z, m + e);
-    return z;
+    return exp_certified_finite(x, mode);
 }
 
 namespace {
@@ -321,6 +285,106 @@ TanhFixedInterval tanh_square_fixed(const TanhFixedInterval& value,
                                     std::size_t work) {
     return {shift_right(square(value.lower), work),
             tanh_ceil_shift_right(square(value.upper), work)};
+}
+
+// Round an exact nonnegative dyadic endpoint to binary64 by encoding
+// its integer significand. No arithmetic under the ambient floating mode
+// is used for the final conversion, including subnormal and overflow cases.
+double exp_round_fixed(const BigUnsigned& value, std::size_t work,
+                       rounding_mode_t mode) {
+    constexpr std::uint64_t fraction_mask = (std::uint64_t{1} << 52u) - 1u;
+    const auto overflow = [mode]() {
+        return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
+                   ? std::numeric_limits<double>::max()
+                   : std::numeric_limits<double>::infinity();
+    };
+    if (value.is_zero())
+        return 0.0;
+    const std::size_t width = value.bit_length();
+    if (width > work && width - work > 1024u)
+        return overflow();
+    if (work > width && work - width > 1075u)
+        return mode == ROUND_UPWARD ? std::numeric_limits<double>::denorm_min() : 0.0;
+    int exponent = width >= work ? static_cast<int>(width - work) - 1
+                                 : -static_cast<int>(work - width) - 1;
+    const bool normal = exponent >= -1022;
+    const std::size_t target = normal ? 53u : 1074u;
+    const std::size_t scale = normal ? width : work;
+    const std::size_t dropped = scale > target ? scale - target : 0u;
+    const BigUnsigned retained = scale >= target
+                                     ? shift_right(value, dropped)
+                                     : shift_left(value, target - scale);
+    std::uint64_t significand = retained.limb(0u);
+    if (dropped != 0u) {
+        const bool increment =
+            mode == ROUND_UPWARD ? BigUnsigned::any_bits_below(value.limbs(), dropped)
+            : mode == ROUND_TO_NEAREST && dropped <= width &&
+                  Detail::nearest_even_binary_increment(value.limbs(), dropped,
+                                                        (significand & 1u) != 0u);
+        if (increment)
+            ++significand;
+    }
+    // A subnormal significand of 2^52 encodes the smallest normal.
+    if (!normal)
+        return std::bit_cast<double>(significand);
+    if (significand == (std::uint64_t{1} << 53u)) {
+        significand >>= 1u;
+        ++exponent;
+    }
+    if (exponent > 1023)
+        return overflow();
+    const auto encoded = (static_cast<std::uint64_t>(exponent + 1023) << 52u) |
+                         (significand & fraction_mask);
+    return std::bit_cast<double>(encoded);
+}
+
+// Certified fallback for 2^-55 < |x| < 1024. Reduce |x| by an exact
+// power of two until t<1/2. Reuse the positive outward Taylor recurrence
+// and outward squaring already used by the independent tanh kernel.
+double exp_certified_finite(double x, rounding_mode_t mode) {
+    int exponent;
+    const double fraction = std::frexp(std::abs(x), &exponent);
+    const auto significand = static_cast<BigUnsigned::Limb>(std::ldexp(fraction, 53));
+    const int halvings = exponent >= 0 ? exponent + 1 : 0;
+    // 53+halvings-exponent <= 107 in this input range.
+    const std::size_t denominator_bits = static_cast<std::size_t>(53 + halvings - exponent);
+    for (std::size_t work = 128u;;) {
+        const BigUnsigned one = shift_left(BigUnsigned(1u), work);
+        const BigUnsigned argument = shift_left(BigUnsigned(significand), work - denominator_bits);
+        TanhFixedInterval term{one, one};
+        TanhFixedInterval exponential{one, one};
+        for (BigUnsigned::Limb k = 1u;; ++k) {
+            term = tanh_next_exp_term(term, argument, work, k);
+            exponential.lower = add(exponential.lower, term.lower);
+            exponential.upper = add(exponential.upper, term.upper);
+            // Once the upper term is at most one fixed-point unit,
+            // the remaining positive series is less than two units.
+            if (term.upper.bit_length() <= 1u) {
+                exponential.upper = add(exponential.upper, BigUnsigned(2u));
+                break;
+            }
+        }
+        for (int i = 0; i < halvings; ++i)
+            exponential = tanh_square_fixed(exponential, work);
+
+        // Choose a reciprocal scale that preserves relative precision
+        // even when exp(x) is subnormal. This is roughly work+log2(exp(|x|)).
+        std::size_t result_work = work;
+        if (x < 0.0) {
+            result_work = exponential.upper.bit_length();
+            exponential = {
+                Detail::scaled_unsigned_quotient(one, exponential.upper, result_work, false),
+                Detail::scaled_unsigned_quotient(one, exponential.lower, result_work, true)};
+        }
+        const double lower = exp_round_fixed(exponential.lower, result_work, mode);
+        const double upper = exp_round_fixed(exponential.upper, result_work, mode);
+        if (lower == upper)
+            return lower;
+        // For nonzero dyadic x, exp(x) is transcendental, so it cannot
+        // coincide with a dyadic rounding boundary. Enclosures converge.
+        work = Detail::checked_unsigned_add(work, std::size_t{64u},
+                                            "exp certified precision overflow");
+    }
 }
 
 BigUnsigned tanh_ceil_div_scaled(const BigUnsigned& numerator,

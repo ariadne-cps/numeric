@@ -3955,6 +3955,36 @@ Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
     check(-positive_infinity, {0.0, 0.0, 0.0, 0.0});
     const double nan = std::numeric_limits<double>::quiet_NaN();
     check(nan, {nan, nan, nan, nan});
+
+    // Adjacent binary64 inputs around the overflow, normal/subnormal,
+    // least-subnormal and zero/least-subnormal transitions.
+    // Certified independently by the direct positive Taylor series
+    // (4,200 terms at scale 2^2600, outward reciprocal for x<0).
+    const auto from_bits = [](std::uint64_t encoding) { return std::bit_cast<double>(encoding); };
+    check(from_bits(0x40862e42fefa39eeULL),
+          {from_bits(0x7feffffffffffb2aULL), from_bits(0x7feffffffffffb2aULL), from_bits(0x7feffffffffffb2bULL), from_bits(0x7feffffffffffb2aULL)});
+    check(from_bits(0x40862e42fefa39efULL),
+          {from_bits(0x7fefffffffffff2aULL), from_bits(0x7fefffffffffff2aULL), from_bits(0x7fefffffffffff2bULL), from_bits(0x7fefffffffffff2aULL)});
+    check(from_bits(0x40862e42fefa39f0ULL),
+          {from_bits(0x7ff0000000000000ULL), from_bits(0x7fefffffffffffffULL), from_bits(0x7ff0000000000000ULL), from_bits(0x7fefffffffffffffULL)});
+    check(from_bits(0xc086232bdd7abcd1ULL),
+          {from_bits(0x001000000000027cULL), from_bits(0x001000000000027bULL), from_bits(0x001000000000027cULL), from_bits(0x001000000000027bULL)});
+    check(from_bits(0xc086232bdd7abcd2ULL),
+          {from_bits(0x001000000000007cULL), from_bits(0x001000000000007bULL), from_bits(0x001000000000007cULL), from_bits(0x001000000000007bULL)});
+    check(from_bits(0xc086232bdd7abcd3ULL),
+          {from_bits(0x000ffffffffffe7cULL), from_bits(0x000ffffffffffe7bULL), from_bits(0x000ffffffffffe7cULL), from_bits(0x000ffffffffffe7bULL)});
+    check(from_bits(0xc0874385446d71c2ULL),
+          {from_bits(0x0000000000000001ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000002ULL), from_bits(0x0000000000000001ULL)});
+    check(from_bits(0xc0874385446d71c3ULL),
+          {from_bits(0x0000000000000001ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000002ULL), from_bits(0x0000000000000001ULL)});
+    check(from_bits(0xc0874385446d71c4ULL),
+          {from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL)});
+    check(from_bits(0xc0874910d52d3050ULL),
+          {from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL)});
+    check(from_bits(0xc0874910d52d3051ULL),
+          {from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL)});
+    check(from_bits(0xc0874910d52d3052ULL),
+          {from_bits(0x0000000000000000ULL), from_bits(0x0000000000000000ULL), from_bits(0x0000000000000001ULL), from_bits(0x0000000000000000ULL)});
 }
 
 int main(int argc, char** argv) {
