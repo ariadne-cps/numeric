@@ -2685,3 +2685,33 @@ than (n*d)^2<2^-254, below half an ulp. This determines all four
 roundings without enormous exact powers. CI pending. No apply-format,
 propagation or Gitlink changes. Next: mixed exact arithmetic,
 explicit Rational conversion and performance.
+
+
+## EOP-70: Native mixed exact comparisons (20 December 2026)
+
+The mixed FloatMP/Rational comparison previously exported the FloatMP
+to Rational even for comparisons with small exact values, potentially
+allocating an enormous numerator or denominator. Compare signs and
+special values first. For positive magnitudes s*2^e and n/d compare
+(s*d)*2^e with n. The native cross product needs at most p+width(d)
+bits. Compare leading bit positions by subtracting existing widths
+and comparing the unsigned magnitude of e to the gap, without signed
+overflow even at INT64_MIN. Shift only when the leading positions
+coincide; the shifted object then has the same width as the other
+already-materialized operand. No allocation proportional to e alone.
+Reverse the resulting ordering for two negative operands, and use one
+shared implementation for the reverse public overload, retaining
+incomparability. Zero/infinity conversion is bounded and retains
+Rational's established ordering. Mixed FloatDP comparisons already
+delegate to this overload. No approximate conversion or rounding.
+
+Tests exercise native min/max, both signs and operand orders, zero,
+infinities and NaN, FloatDP comparisons, and ordinary exact Rational
+oracle comparisons including equality, unequal equal-width cross
+products and 257-bit numerator/denominator ratios, p=2,53,65,128.
+No prior test removed. This is the comparison portion of the mixed
+exact arithmetic audit, not a claim that mixed arithmetic is fixed:
+add/sub/mul/div with FloatDP and ExactDouble still materialize Rational.
+Explicit Rational export and set_precision also remain open, as do
+performance and the residual exp carry boundary. No apply-format,
+propagation or Gitlink changes. Native CI pending.

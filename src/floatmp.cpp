@@ -823,14 +823,68 @@ Comparison cmp(const FloatMP& a, const Rational& b) {
     if (a.is_nan() || is_nan(b)) {
         return Comparison::INCOMPARABLE;
     }
-    return cmp(static_cast<Rational>(a), b);
+    // Conversions of zero and infinity are bounded and preserve the
+    // existing Rational ordering of special values and signed zeros.
+    if (a.is_inf() || a.is_zero())
+        return cmp(static_cast<Rational>(a), b);
+    if (is_inf(b))
+        return cmp(Rational(0), b);
+
+    const auto& numerator = b.numerator_reference();
+    if (numerator.magnitude().is_zero())
+        return a.negative() ? Comparison::LESS : Comparison::GREATER;
+    if (a.negative() != numerator.negative())
+        return a.negative() ? Comparison::LESS : Comparison::GREATER;
+
+    // Compare |a|=s*2^e with |b|=n/d via (s*d)*2^e and n.
+    // The cross product occupies at most p+bit_length(d) bits.
+    const auto left = mul_big_unsigned(a.significand(), b.denominator_reference());
+    const auto& right = numerator.magnitude();
+    const auto left_width = left.bit_length();
+    const auto right_width = right.bit_length();
+    const auto exponent = a.exponent();
+    int order = 0;
+    if (exponent >= 0) {
+        const auto scale = static_cast<std::uint64_t>(exponent);
+        if (left_width > right_width)
+            order = 1;
+        else {
+            const auto gap = right_width - left_width;
+            if (std::cmp_greater(scale, gap))
+                order = 1;
+            else if (std::cmp_less(scale, gap))
+                order = -1;
+            else
+                order = compare(shift_left(left, gap), right);
+        }
+    } else {
+        // Unsigned magnitude handles INT64_MIN without negating it.
+        const auto scale = static_cast<std::uint64_t>(-(exponent + 1)) + 1u;
+        if (left_width < right_width)
+            order = -1;
+        else {
+            const auto gap = left_width - right_width;
+            if (std::cmp_greater(scale, gap))
+                order = -1;
+            else if (std::cmp_less(scale, gap))
+                order = 1;
+            else
+                order = compare(left, shift_left(right, gap));
+        }
+    }
+    // An actual shift occurs only at equal resulting bit widths.
+    // Its allocation is bounded by the existing cross-product widths,
+    // never by the independent native exponent.
+    if (a.negative())
+        order = -order;
+    return order < 0 ? Comparison::LESS :
+           order > 0 ? Comparison::GREATER : Comparison::EQUAL;
 }
 
 Comparison cmp(const Rational& a, const FloatMP& b) {
-    if (b.is_nan() || is_nan(a)) {
-        return Comparison::INCOMPARABLE;
-    }
-    return cmp(a, static_cast<Rational>(b));
+    const auto order = cmp(b, a);
+    return order == Comparison::LESS ? Comparison::GREATER :
+           order == Comparison::GREATER ? Comparison::LESS : order;
 }
 
 FloatMP::Float(const ExactDouble& value, PrecisionType precision)

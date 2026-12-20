@@ -102,6 +102,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_exponent_limit_oracle();
     void test_floatmp_special_arithmetic();
     void test_floatmp_mixed_precision_arithmetic();
+    void test_floatmp_mixed_exact_comparisons();
     void test_floatmp_neighbor_limits();
     void test_floatmp_ratio_ties_and_carry();
     void test_floatmp_negative_power_specials();
@@ -1936,6 +1937,62 @@ Void TestFloatStandalone::test_floatmp_mixed_precision_arithmetic() {
     ARIADNE_TESTING_PROVE(!(FloatMP::nan(8u) >= Rational(2)));
 }
 
+void TestFloatStandalone::test_floatmp_mixed_exact_comparisons() {
+    const Rational third(1, 3);
+    const Rational exact_zero(0);
+    const Rational positive_unbounded = Rational::inf(Sign::POSITIVE);
+    const Rational negative_unbounded = Rational::inf(Sign::NEGATIVE);
+    const Rational unordered = Rational::nan();
+    const auto check = [&](const FloatMP& x, const Rational& q, Comparison expected) {
+        ARIADNE_TESTING_EXPECT_EQUAL(cmp(x, q), expected);
+        const auto reversed = expected == Comparison::LESS ? Comparison::GREATER :
+                              expected == Comparison::GREATER ? Comparison::LESS : expected;
+        ARIADNE_TESTING_EXPECT_EQUAL(cmp(q, x), reversed);
+    };
+    for (unsigned bits: {2u, 53u, 65u, 128u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const auto smallest = FloatMP::min(p);
+        const auto largest = FloatMP::max(p);
+        check(smallest, third, Comparison::LESS);
+        check(-smallest, -third, Comparison::GREATER);
+        check(largest, third, Comparison::GREATER);
+        check(-largest, -third, Comparison::LESS);
+        check(smallest, -third, Comparison::GREATER);
+        check(-smallest, third, Comparison::LESS);
+        check(smallest, exact_zero, Comparison::GREATER);
+        check(-largest, exact_zero, Comparison::LESS);
+        check(largest, positive_unbounded, Comparison::LESS);
+        check(-largest, negative_unbounded, Comparison::GREATER);
+        check(smallest, unordered, Comparison::INCOMPARABLE);
+        check(FloatMP::nan(p), third, Comparison::INCOMPARABLE);
+        check(FloatMP::inf(p), positive_unbounded, Comparison::EQUAL);
+        check(-FloatMP::inf(p), negative_unbounded, Comparison::EQUAL);
+        check(FloatMP::zero(bits, true), exact_zero, Comparison::EQUAL);
+        // FloatDP comparisons already delegate to the Rational overload.
+        const FloatDP binary64_third(ExactDouble(1.0 / 3.0), dp);
+        ARIADNE_TESTING_EXPECT_EQUAL(cmp(smallest, binary64_third), Comparison::LESS);
+        ARIADNE_TESTING_EXPECT_EQUAL(cmp(binary64_third, largest), Comparison::LESS);
+        // Exact finite Rational oracle, including equality, opposing
+        // signs and close unequal cross products with equal bit widths.
+        for (auto x: {FloatMP(Dyadic(3, 1u), p), FloatMP(Dyadic(3, 2u), p),
+                      FloatMP(TwoExp(200), p), FloatMP(TwoExp(-200), p)}) {
+            const Rational exact = static_cast<Rational>(x);
+            for (const auto& q: {third, -third, exact, exact * Rational(3, 2),
+                                  exact * Rational(2, 3), -exact}) {
+                check(x, q, cmp(exact, q));
+                check(-x, q, cmp(-exact, q));
+            }
+        }
+        // Force nontrivial shifts on both sides at equal widths.
+        const Integer large_integer = pow(Integer(2), Nat(257)) + Integer(1);
+        const Rational wide_ratio(large_integer, large_integer - Integer(2));
+        const FloatMP one(1, p);
+        check(one, wide_ratio, Comparison::LESS);
+        check(one, rec(wide_ratio), Comparison::GREATER);
+        check(-one, -wide_ratio, Comparison::GREATER);
+    }
+}
+
 // Exponent limits are scalar metadata: these neighbors need no huge allocation.
 void TestFloatStandalone::test_floatmp_neighbor_limits() {
     for (unsigned bits: {2u, 65u}) {
@@ -2978,6 +3035,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_negative_powers);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_positive_powers);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_precision_arithmetic);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_exact_comparisons);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponent_limit_oracle);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_precision_contracts);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_construction_oracle);
