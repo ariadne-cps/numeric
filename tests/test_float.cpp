@@ -110,6 +110,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_transcendental_specials();
     void test_floatmp_tiny_transcendentals();
     void test_floatmp_native_tiny_transcendentals();
+    void test_floatmp_native_half_pi_limits();
     void test_floatmp_ieee_conversion_boundaries();
     void test_floatmp_scalar_ratio_limits();
     void test_floatmp_computational_limits();
@@ -2311,6 +2312,56 @@ void TestFloatStandalone::test_floatmp_native_tiny_transcendentals() {
     }
 }
 
+// The frozen independent 384-bit pi bracket in floatmp_pi.tsv, divided
+// by two and widened on each side by 2^-4096, lies strictly between
+// the two adjacent p-bit values and strictly on one side of their midpoint.
+void TestFloatStandalone::test_floatmp_native_half_pi_limits() {
+    struct Reference {
+        unsigned bits;
+        BigUnsigned::Limb low_word, high_word;
+        bool nearest_up;
+    };
+    const std::array<Reference, 4u> references = {{
+        {2u, 0x3ULL, 0x0ULL, false},
+        {53u, 0x1921fb54442d18ULL, 0x0ULL, false},
+        {65u, 0x921fb54442d18469ULL, 0x1ULL, true},
+        {128u, 0xc4c6628b80dc1cd1ULL, 0xc90fdaa22168c234ULL, false}
+    }};
+    for (const auto& reference: references) {
+        const MultiplePrecision p(std::size_t{reference.bits});
+        const BigUnsigned significand(std::array<BigUnsigned::Limb, 2u>{
+            reference.low_word, reference.high_word});
+        const FloatMP lower(Dyadic(Integer::from_magnitude(significand, false),
+                                  reference.bits - 1u), p);
+        const auto upper = next(up, lower);
+        const auto minimum = FloatMP::min(p);
+        const auto maximum = FloatMP::max(p);
+        for (bool negative: {false, true}) {
+            for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                             FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                const auto nearest = reference.nearest_up ? upper : lower;
+                const auto positive_expected = mode == FloatMP::ROUND_TO_NEAREST ? nearest :
+                                               mode == FloatMP::ROUND_UPWARD ? upper : lower;
+                const auto atan_expected = !negative ? positive_expected :
+                                           mode == FloatMP::ROUND_TO_NEAREST ? -nearest :
+                                           mode == FloatMP::ROUND_DOWNWARD ? -upper : -lower;
+                for (auto magnitude: {minimum, next(up, minimum), FloatMP(TwoExp(-8192), p)}) {
+                    const auto result = acos(mode, negative ? -magnitude : magnitude);
+                    ARIADNE_TESTING_PROVE(result == positive_expected);
+                    ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
+                    ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+                }
+                for (auto magnitude: {maximum, next(down, maximum), FloatMP(TwoExp(8192), p)}) {
+                    const auto result = atan(mode, negative ? -magnitude : magnitude);
+                    ARIADNE_TESTING_PROVE(result == atan_expected);
+                    ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), negative);
+                    ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+                }
+            }
+        }
+    }
+}
+
 void TestFloatStandalone::test_floatmp_ieee_conversion_boundaries() {
     const MultiplePrecision precision(128_bits);
     const auto largest = FloatMP::max(precision);
@@ -2624,6 +2675,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_transcendental_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_tiny_transcendentals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_tiny_transcendentals);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_half_pi_limits);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_elementary_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_log_native_exponents);

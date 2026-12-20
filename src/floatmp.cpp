@@ -4134,6 +4134,41 @@ static FloatMP native_neighbor_away_from_zero(const FloatMP& x) {
     return x.negative() ? next(down, x) : next(up, x);
 }
 
+// Enclose a signed perturbation of pi/2 without constructing the input's
+// potentially enormous Rational. The caller proves |delta| <= 2^-correction_bits.
+// A radius of 2^-work is therefore safe while work <= correction_bits.
+// If more precision is necessary, resume the general kernel: by then the
+// input's binary scale is bounded by the requested working precision (and p).
+static std::optional<FloatMP> native_near_half_pi(FloatMP::RoundingModeType mode,
+                                                FloatMP::PrecisionType precision,
+                                                std::uint64_t correction_bits,
+                                                bool above, bool negate_result) {
+    const auto bits = static_cast<unsigned long>(precision.bits());
+    unsigned long extra = 32ul;
+    for (;;) {
+        constexpr char precision_error[] = "FloatMP trigonometric precision too large";
+        const auto guarded_work = Detail::checked_unsigned_add(
+            Detail::checked_unsigned_add(bits, extra, precision_error), 32ul, precision_error);
+        const auto work = guarded_work - 32ul;
+        if (work > correction_bits)
+            return std::nullopt;
+        auto bounds = divide(pi_interval(work), point(Fraction(2L)));
+        const Fraction radius(BigUnsigned(1u), work);
+        if (above)
+            bounds.upper = bounds.upper + radius;
+        else
+            bounds.lower = bounds.lower - radius;
+        if (negate_result)
+            bounds = negative(bounds);
+        const auto low = bounds.lower.rounded(bits, mode);
+        const auto high = bounds.upper.rounded(bits, mode);
+        if (low == high)
+            return low;
+        extra = Detail::checked_unsigned_add(extra, extra,
+                                             "FloatMP trigonometric refinement overflow");
+    }
+}
+
 // The six public unary wrappers fix their operation at compile time.
 // Pi constants and the separately handled exp/log/tanh APIs never enter here.
 template<Function OperationKind>
@@ -4187,7 +4222,18 @@ FloatMP unary(FloatMP::RoundingModeType mode, const FloatMP& x) {
         if (cmp(abs(x), limit) == Comparison::GREATER)
             throw std::overflow_error("FloatMP trigonometric argument too large");
     }
-    if constexpr (OperationKind != Function::arccosine) {
+    if constexpr (OperationKind == Function::arccosine) {
+        if (tiny_native_argument(x)) {
+            // |asin(x)| < 2*|x| < 2^(e+p+1), with sign(x).
+            // The tiny predicate makes the unsigned subtraction safe,
+            // including at INT64_MIN.
+            const auto scale = static_cast<std::uint64_t>(-(x.exponent() + 1)) + 1u;
+            const auto correction_bits = scale - bits - 1u;
+            if (auto result = native_near_half_pi(mode, x.precision(), correction_bits,
+                                                  x.negative(), false))
+                return std::move(*result);
+        }
+    } else {
         if (tiny_native_argument(x)) {
             // For 0<y<1/2, sin and atan are strictly below y,
             // tan and asin strictly above y, with error <2*y^3.
@@ -4206,6 +4252,16 @@ FloatMP unary(FloatMP::RoundingModeType mode, const FloatMP& x) {
                 const FloatMP one(1, x.precision());
                 return toward_zero_direction(mode, false) ? next(down, one) : one;
             }
+        }
+    }
+    if constexpr (OperationKind == Function::arctangent) {
+        if (x.exponent() > 4096) {
+            // For y=|x|=s*2^e, s>=1, the positive angle is
+            // pi/2-atan(1/y), with 0<atan(1/y)<1/y<=2^-e.
+            if (auto result = native_near_half_pi(mode, x.precision(),
+                                                  static_cast<std::uint64_t>(x.exponent()),
+                                                  false, x.negative()))
+                return std::move(*result);
         }
     }
     if (auto short_result = FloatMPShortTranscendentals::evaluate<OperationKind>(mode, x))

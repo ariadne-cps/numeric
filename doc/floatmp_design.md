@@ -10920,3 +10920,36 @@ Sanitizers still running; Format failed. EOP-62 native tests pending.
 Tiny acos, huge atan/exp, Bounds quadrant resource handling, negative
 powers, mixed exact arithmetic, explicit Rational conversion and
 performance remain open. No apply-format or propagation.
+
+
+## EOP-63: Native perturbations of half pi (20 December 2026)
+
+EOP-62: all five functional workflows completed successfully; Format failed.
+For nonzero tiny acos inputs in the EOP-62 native window, x=s*2^e
+with p-bit significand, |asin(x)|<2|x|<2^(e+p+1), and asin has the
+sign of x. Enclose acos(x)=pi/2-asin(x) by extending the certified
+half-pi enclosure on the appropriate side. Compute k=-(e+1)+1-p-1
+with unsigned magnitude arithmetic, valid even at INT64_MIN.
+For finite atan inputs with e>4096, atan(|x|)=pi/2-atan(1/|x|),
+and 0<atan(1/|x|)<1/|x|<=2^-e; use k=e and reflect the entire
+enclosure for negative x before rounding.
+
+At each working precision w=p+extra, if w<=k, enlarge the half-pi
+interval by the one-sided dyadic radius 2^-w. Return only if both
+endpoints round identically in the requested mode. Otherwise refine
+with checked arithmetic. If w>k, fall back to the existing general
+kernel rather than assuming an unproved separation from a rounding
+boundary. At that point the input scale is bounded by working
+precision plus p. The fast path does not allocate in proportion to
+the native exponent; no universal resource or termination guarantee
+is asserted. Ordinary inputs and previous tests remain unchanged.
+
+New regression: p=2,53,65,128, both signs, four modes, native minimum
+and successor, native maximum and predecessor, plus 2^(-8192) and
+2^8192 (192 evaluations). Expected values are independently derived
+by halving the existing frozen 384-bit pi bracket and widening by
+2^-4096; exact rational comparisons certify the neighboring values
+and midpoint side for each precision. No new fixture or generator.
+Native CI pending. Huge exp, Bounds quadrant resources, negative
+powers, mixed exact arithmetic, explicit Rational conversion and
+performance remain open. No apply-format or propagation.
