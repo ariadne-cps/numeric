@@ -505,6 +505,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_floatdp_trig_extremes();
     Void test_floatdp_log_extremes();
     Void test_floatdp_inverse_trig_extremes();
+    Void test_floatdp_bounds_oracles();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -4381,6 +4382,152 @@ Void TestFloatRounding<PR>::test_floatdp_inverse_trig_extremes() {
     }
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatdp_bounds_oracles() {
+    static_assert(Same<PR, DoublePrecision>);
+    using B = Bounds<FloatDP>;
+    struct Family {
+        const char* path;
+        std::size_t rows;
+        unsigned operation;
+    };
+    const Family families[] = {
+        {ARIADNE_TEST_DATA_DIR "/floatmp_exp.tsv", 320u, 0u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_exp_grid.tsv", 1020u, 0u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_centered_exp.tsv", 568u, 0u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_log.tsv", 452u, 1u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_log_grid.tsv", 508u, 1u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_sin.tsv", 1080u, 2u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_sin_grid.tsv", 1020u, 2u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_cos.tsv", 1080u, 3u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_cos_grid.tsv", 1020u, 3u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_tan.tsv", 1216u, 4u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_tan_grid.tsv", 1020u, 4u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_atan.tsv", 1348u, 5u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_asin.tsv", 728u, 6u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_acos.tsv", 728u, 7u}
+    };
+    const auto evaluate = [](unsigned operation, const B& argument) {
+        switch (operation) {
+            case 0u: return exp(argument);
+            case 1u: return log(argument);
+            case 2u: return sin(argument);
+            case 3u: return cos(argument);
+            case 4u: return tan(argument);
+            case 5u: return atan(argument);
+            case 6u: return asin(argument);
+            case 7u: return acos(argument);
+            default: throw std::logic_error("Unknown Bounds oracle operation");
+        }
+    };
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto verify_ambient = [&]() {
+        const auto ambient = FloatDP::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            FloatDP::set_rounding_mode(original_mode);
+    };
+    std::size_t singleton_checks = 0u;
+    for (const auto& family: families) {
+        const auto golden = load_floatmp_golden_rows(family.path, family.rows);
+        for (const auto& [key, expected]: golden) {
+            if (key.bits != 53u || (key.mode != 'D' && key.mode != 'U'))
+                continue;
+            const FloatDP input(ExactDouble(nearest_binary64_oracle_input(key.input)), dp);
+            const B image = evaluate(family.operation, B(input));
+            verify_ambient();
+            const auto endpoint = key.mode == 'D' ? image.lower_raw() : image.upper_raw();
+            if (static_cast<Rational>(endpoint) != expected) {
+                this->ctx().inspect("fixture", std::string(family.path));
+                this->ctx().inspect("input", key.input);
+                this->ctx().inspect("mode", std::string(1u, key.mode));
+                this->ctx().inspect("actual", endpoint);
+                this->ctx().inspect("expected", expected);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(endpoint), expected);
+            ++singleton_checks;
+        }
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(singleton_checks, 2982u);
+
+    // Independent critical-point oracle on the ordinary dyadic grid.
+    // 3.14159265358979323846264338327950288 < pi <
+    // 3.14159265358979323846264338327950289; endpoints are exact rationals.
+    const Rational pi_lower(Integer(String("314159265358979323846264338327950288")),
+                            Integer(String("100000000000000000000000000000000000")));
+    const Rational pi_upper(Integer(String("314159265358979323846264338327950289")),
+                            Integer(String("100000000000000000000000000000000000")));
+    const auto critical_mask = [&](const Rational& a, const Rational& b) {
+        unsigned mask = 0u;
+        for (int j = -5; j <= 5; ++j) {
+            const Rational first = Rational(j, 2) * pi_lower;
+            const Rational last = Rational(j, 2) * pi_upper;
+            const Rational lo = min(first, last), hi = max(first, last);
+            if (a <= lo && hi <= b)
+                mask |= 1u << static_cast<unsigned>((j + 8) % 4);
+            else
+                ARIADNE_TESTING_PROVE(hi < a || b < lo);
+        }
+        return mask;
+    };
+    const std::array<const char*, 3u> grids{
+        ARIADNE_TEST_DATA_DIR "/floatdp_sin_grid.tsv",
+        ARIADNE_TEST_DATA_DIR "/floatdp_cos_grid.tsv",
+        ARIADNE_TEST_DATA_DIR "/floatdp_tan_grid.tsv"};
+    const FloatDP infinity_value = FloatDP::inf(dp);
+    std::size_t interval_checks = 0u;
+    for (unsigned operation = 0u; operation < grids.size(); ++operation) {
+        const auto golden = load_floatmp_golden_rows(grids[operation], 1020u);
+        const auto check = [&](int i, int j) {
+            const Rational a(i, 16), b(j, 16);
+            const unsigned mask = critical_mask(a, b);
+            const B argument(FloatDP(ExactDouble(a.get_d()), dp),
+                             FloatDP(ExactDouble(b.get_d()), dp));
+            const B image = evaluate(operation + 2u, argument);
+            verify_ambient();
+            if (operation == 2u && (mask & 10u) != 0u) {
+                ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw(), -infinity_value);
+                ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw(), infinity_value);
+            } else {
+                const Rational& ad = golden.at(FloatMPGoldenKey{53u, 'D', a});
+                const Rational& bd = golden.at(FloatMPGoldenKey{53u, 'D', b});
+                const Rational& au = golden.at(FloatMPGoldenKey{53u, 'U', a});
+                const Rational& bu = golden.at(FloatMPGoldenKey{53u, 'U', b});
+                const bool minimum = operation == 0u ? (mask & 8u) != 0u :
+                                     operation == 1u && (mask & 4u) != 0u;
+                const bool maximum = operation == 0u ? (mask & 2u) != 0u :
+                                     operation == 1u && (mask & 1u) != 0u;
+                const Rational expected_lower = minimum ? Rational(-1) : min(ad, bd);
+                const Rational expected_upper = maximum ? Rational(1) : max(au, bu);
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
+            }
+            ++interval_checks;
+        };
+        for (int k = -127; k < 127; ++k)
+            check(k, k + 1);
+        // Wide intervals, including multiple periods and translated extrema.
+        check(-127, 127);
+        check(-127, -1);
+        check(1, 127);
+        check(-60, 60);
+        check(-127, -40);
+        check(40, 127);
+        const FloatDP huge(ExactDouble(std::numeric_limits<double>::max()), dp);
+        const FloatDP huge_predecessor(ExactDouble(std::nextafter(huge.get_d(), 0.0)), dp);
+        const B huge_interval(huge_predecessor, huge);
+        const B huge_image = evaluate(operation + 2u, huge_interval);
+        const B unbounded_image = evaluate(operation + 2u, B(-infinity_value, infinity_value));
+        const FloatDP limit = operation == 2u ? infinity_value : FloatDP(1, dp);
+        ARIADNE_TESTING_EXPECT_EQUAL(huge_image.lower_raw(), -limit);
+        ARIADNE_TESTING_EXPECT_EQUAL(huge_image.upper_raw(), limit);
+        ARIADNE_TESTING_EXPECT_EQUAL(unbounded_image.lower_raw(), -limit);
+        ARIADNE_TESTING_EXPECT_EQUAL(unbounded_image.upper_raw(), limit);
+        verify_ambient();
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(interval_checks, 780u);
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4416,6 +4563,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / Bounds / independent elementary oracles", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_floatdp_bounds_oracles();
+    });
     suite.add("FloatDP / IEEE extremes / inverse trig", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_floatdp_inverse_trig_extremes();

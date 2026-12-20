@@ -37,6 +37,7 @@
 #include "numeric/decimal.hpp"
 #include "numeric/detail/checked_arithmetic.hpp"
 #include "numeric/detail/fixed_point.hpp"
+#include "numeric/double.hpp"
 #include "numeric/dyadic.hpp"
 #include "numeric/floatdp.hpp"
 #include "numeric/rational.hpp"
@@ -715,6 +716,48 @@ TanhFixedInterval trig_series(const TanhFixedInterval& argument,
             sub(positive.upper, negative.lower)};
 }
 
+// Exact floor(x/(pi/2)) for finite nonnegative binary64 x.
+// No narrowing of the quadrant index, even for maximum finite x.
+BigUnsigned trig_quadrant_index(double x) {
+    if (x < 1.0)
+        return BigUnsigned();
+    int exponent;
+    const double fraction = std::frexp(x, &exponent);
+    const auto significand = static_cast<BigUnsigned::Limb>(std::ldexp(fraction, 53));
+    std::size_t work = 128u + static_cast<std::size_t>(exponent);
+    for (;;) {
+        const auto scale = shift_left(BigUnsigned(1u), work);
+        const auto argument = shift_left(BigUnsigned(significand),
+            work - 53u + static_cast<std::size_t>(exponent));
+        const auto half_pi = trig_half_pi(scale);
+        const auto lower = quot(argument, half_pi.upper);
+        const auto upper = quot(argument, half_pi.lower);
+        if (compare(lower, upper) == 0)
+            return lower;
+        work = Detail::checked_unsigned_add(work, std::size_t{64u},
+                                            "quadrant index precision overflow");
+    }
+}
+
+// Positive finite interval: all strictly positive critical points are
+// indexed by floor(a/(pi/2))+1 through floor(b/(pi/2)). A nonzero
+// binary64 endpoint cannot equal a nonzero integral multiple of pi/2.
+unsigned trig_positive_critical_mask(double a, double b) {
+    if (a == b)
+        return a == 0.0 ? 1u : 0u;
+    const auto first = trig_quadrant_index(a);
+    const auto last = trig_quadrant_index(b);
+    const auto count = sub(last, first);
+    if (count.bit_length() > 2u)
+        return 15u;
+    unsigned mask = a == 0.0 ? 1u : 0u;
+    const auto sector = static_cast<unsigned>(first.limb(0u) & 3u);
+    const auto steps = static_cast<unsigned>(count.limb(0u));
+    for (unsigned j = 1u; j <= steps; ++j)
+        mask |= 1u << ((sector + j) & 3u);
+    return mask;
+}
+
 double trig_certified(double x, CertifiedTrig function) {
     if (!std::isfinite(x))
         return std::numeric_limits<double>::quiet_NaN();
@@ -796,6 +839,17 @@ double trig_certified(double x, CertifiedTrig function) {
 }
 
 } // namespace
+
+unsigned Detail::binary64_trig_critical_mask(double lower, double upper) {
+    ARIADNE_PRECONDITION(std::isfinite(lower) && std::isfinite(upper) && lower <= upper);
+    if (lower >= 0.0)
+        return trig_positive_critical_mask(lower, upper);
+    const unsigned negative = trig_positive_critical_mask(upper < 0.0 ? -upper : 0.0, -lower);
+    // Reflect sector j to -j modulo four.
+    const unsigned reflected = (negative & 5u) | ((negative & 2u) << 2u) |
+                               ((negative & 8u) >> 2u);
+    return upper <= 0.0 ? reflected : reflected | trig_positive_critical_mask(0.0, upper);
+}
 
 double sin_rnd(double x) {
     return trig_certified(x, CertifiedTrig::Sine);

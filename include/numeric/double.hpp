@@ -108,6 +108,11 @@ double div_opp(double x, double y);
 /** @brief Compute the negated reciprocal with opposite directed rounding. */
 double neg_rec_opp(double x);
 
+namespace Detail {
+/** @brief Mask of sectors j mod 4 for critical points j*pi/2 in a finite ordered binary64 interval. */
+unsigned binary64_trig_critical_mask(double lower, double upper);
+} // namespace Detail
+
 } // namespace Ariadne
 
 #endif

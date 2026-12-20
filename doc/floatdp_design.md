@@ -1984,3 +1984,45 @@ No numerical expression, branch, expected result, test, fixture,
 Gitlink or workflow changes. This is a compilation fix, not a new
 mathematical repair. EOP-43/44 native correctness and complete CI
 remain pending. No apply-format or propagation.
+
+
+## Certified FloatDP trigonometric interval hulls (EOP-46, 20 December 2026)
+
+EOP-44 Numeric Ubuntu workflow 50604456501 succeeded (four Release
+builds and four Debug jobs including C++ and Python tests). This
+confirms the scalar oracle suite on Linux ARM/x86 GCC/Clang, including
+the inverse circular repair; other workflows remain pending at this
+checkpoint. EOP-45 Interval Ubuntu and Sanitizers workflows succeeded,
+Windows running and macOS/Coverage/Format queued.
+
+The Bounds layer still reduced cosine with a binary64 approximate
+period, shifted sine through a rounded pi/2 interval and computed
+tangent as independent sine and cosine interval division. The latter
+is unnecessarily wide even on an ordinary pole-free interval; the
+cosine reduction also assumes the reduced interval lies near a
+single period although uncertainty can span many periods at huge
+arguments. Scalar correctness alone does not establish interval
+correctness.
+
+For Bounds<FloatDP>, classify critical points j*pi/2 by exact
+BigUnsigned floor quotients certified with outward Machin pi/2
+bounds. A nonzero finite dyadic cannot equal a nonzero critical point;
+zero is included explicitly, and negative sectors are reflected.
+Only sector masks are narrowed, never the quotient. Use original
+directed endpoint values and insert exact extrema +/-1 when present.
+For tangent return the whole-real hull if any odd sector occurs,
+otherwise use the monotone directed endpoint hull. Unbounded input
+intervals receive conservative full-range hulls. Preserve the existing
+ordered-input precondition, scalar kernels and FloatMP Bounds path.
+
+Reuse the 14 independent existing TSV fixtures for all eight
+functions: 2,982 singleton D/U endpoint comparisons. For ordinary
+trig intervals use the certified rational pi bracket and existing
+endpoint oracles to check 254 adjacent dyadic intervals plus six
+wide intervals per function (780 interval images), also huge
+adjacent binary64 endpoints and unbounded hulls. No new TSV or
+generator, no weakening of existing tests, no Gitlinks/workflows
+changed. C++ execution and additional independent extreme singleton
+and monotone interval tests remain pending. The FloatMP interval
+range reduction and domain policy remain separate audit items.
+No apply-format or propagation.
