@@ -506,6 +506,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_floatdp_log_extremes();
     Void test_floatdp_inverse_trig_extremes();
     Void test_floatdp_bounds_oracles();
+    Void test_floatdp_monotone_bounds_oracles();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -3940,6 +3941,16 @@ Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
             }
             ARIADNE_TESTING_PROVE(correct);
         }
+        // Bounds are real enclosures: compare values, not the sign of zero.
+        if (!std::isnan(input)) {
+            const auto image = exp(Bounds<FloatDP>(x));
+            ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw().get_d(), expected[1]);
+            ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw().get_d(), expected[2]);
+            const auto ambient = FloatDP::get_rounding_mode();
+            ARIADNE_TESTING_PROVE(ambient == original_mode);
+            if (ambient != original_mode)
+                FloatDP::set_rounding_mode(original_mode);
+        }
     };
 
     // Independent analytic inequalities, not std::exp or FloatMP.
@@ -4088,6 +4099,17 @@ Void TestFloatRounding<PR>::test_floatdp_trig_extremes() {
                 }
                 ARIADNE_TESTING_EXPECT_EQUAL(encoded, entry.expected[operation][i]);
             }
+            const Bounds<FloatDP> argument(input);
+            const auto image = operation == 0u ? sin(argument) :
+                               operation == 1u ? cos(argument) : tan(argument);
+            ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw().get_d(),
+                                         std::bit_cast<double>(entry.expected[operation][1]));
+            ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw().get_d(),
+                                         std::bit_cast<double>(entry.expected[operation][2]));
+            const auto ambient = FloatDP::get_rounding_mode();
+            ARIADNE_TESTING_PROVE(ambient == original_mode);
+            if (ambient != original_mode)
+                FloatDP::set_rounding_mode(original_mode);
         }
     }
     for (double input: {0.0, -0.0, std::numeric_limits<double>::infinity(),
@@ -4184,6 +4206,10 @@ Void TestFloatRounding<PR>::test_floatdp_log_extremes() {
             }
             ARIADNE_TESTING_EXPECT_EQUAL(encoded, entry.expected[i]);
         }
+        const auto image = log(Bounds<FloatDP>(input));
+        ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw().get_d(), std::bit_cast<double>(entry.expected[1]));
+        ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw().get_d(), std::bit_cast<double>(entry.expected[2]));
+        verify_ambient();
     }
     const double positive_infinity = std::numeric_limits<double>::infinity();
     const double quiet_nan_value = std::numeric_limits<double>::quiet_NaN();
@@ -4354,15 +4380,26 @@ Void TestFloatRounding<PR>::test_floatdp_inverse_trig_extremes() {
         }
         ARIADNE_TESTING_EXPECT_EQUAL(encoded, expected);
     };
+    const auto check_bounds = [&](std::uint64_t input_bits, unsigned operation,
+                                  const std::uint64_t (&expected)[4]) {
+        const Bounds<FloatDP> argument(FloatDP(ExactDouble(std::bit_cast<double>(input_bits)), dp));
+        const auto image = operation == 0u ? atan(argument) :
+                           operation == 1u ? asin(argument) : acos(argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw().get_d(), std::bit_cast<double>(expected[1]));
+        ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw().get_d(), std::bit_cast<double>(expected[2]));
+        verify_ambient();
+    };
     for (const auto& entry: cases) {
         for (unsigned operation = 0u; operation < 3u; ++operation) {
             for (std::size_t i = 0u; i < modes.size(); ++i)
                 check(entry.input, operation, i, entry.expected[operation][i]);
+            check_bounds(entry.input, operation, entry.expected[operation]);
         }
     }
     for (const auto& entry: atan_cases) {
         for (std::size_t i = 0u; i < modes.size(); ++i)
             check(entry.input, 0u, i, entry.expected[i]);
+        check_bounds(entry.input, 0u, entry.expected);
     }
     const double quiet_nan_value = std::numeric_limits<double>::quiet_NaN();
     const double positive_infinity = std::numeric_limits<double>::infinity();
@@ -4528,6 +4565,130 @@ Void TestFloatRounding<PR>::test_floatdp_bounds_oracles() {
     ARIADNE_TESTING_EXPECT_EQUAL(interval_checks, 780u);
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatdp_monotone_bounds_oracles() {
+    static_assert(Same<PR, DoublePrecision>);
+    using B = Bounds<FloatDP>;
+    struct Family {
+        const char* path;
+        std::size_t rows;
+        std::size_t inputs;
+        unsigned operation;
+    };
+    const Family families[] = {
+        {ARIADNE_TEST_DATA_DIR "/floatmp_exp.tsv", 320u, 20u, 0u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_exp_grid.tsv", 1020u, 255u, 0u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_centered_exp.tsv", 568u, 30u, 0u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_log.tsv", 452u, 25u, 1u},
+        {ARIADNE_TEST_DATA_DIR "/floatdp_log_grid.tsv", 508u, 127u, 1u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_atan.tsv", 1348u, 67u, 2u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_asin.tsv", 728u, 39u, 3u},
+        {ARIADNE_TEST_DATA_DIR "/floatmp_acos.tsv", 728u, 39u, 4u}
+    };
+    const auto evaluate = [](unsigned operation, const B& argument) {
+        switch (operation) {
+            case 0u: return exp(argument);
+            case 1u: return log(argument);
+            case 2u: return atan(argument);
+            case 3u: return asin(argument);
+            case 4u: return acos(argument);
+            default: throw std::logic_error("Unknown monotone Bounds oracle operation");
+        }
+    };
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto verify_ambient = [&]() {
+        const auto ambient = FloatDP::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            FloatDP::set_rounding_mode(original_mode);
+    };
+    const auto raw_input = [](const Rational& source) {
+        return FloatDP(ExactDouble(nearest_binary64_oracle_input(source)), dp);
+    };
+    std::size_t interval_checks = 0u;
+    for (const auto& family: families) {
+        const auto golden = load_floatmp_golden_rows(family.path, family.rows);
+        std::vector<Rational> inputs;
+        // The golden map orders a fixed precision and mode by exact source.
+        for (const auto& [key, expected]: golden) {
+            if (key.bits == 53u && key.mode == 'D') {
+                inputs.push_back(key.input);
+                // Require the matching upward oracle, even for coincident
+                // nearest-binary64 images of distinct rational sources.
+                static_cast<void>(golden.at(FloatMPGoldenKey{53u, 'U', key.input}));
+                static_cast<void>(expected);
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(inputs.size(), family.inputs);
+        if (inputs.size() != family.inputs)
+            throw std::runtime_error("Incomplete monotone Bounds oracle");
+        const auto check = [&](const Rational& a, const Rational& b) {
+            const B argument(raw_input(a), raw_input(b));
+            const B image = evaluate(family.operation, argument);
+            verify_ambient();
+            // acos is decreasing; the other four functions are increasing.
+            const bool decreasing = family.operation == 4u;
+            const auto& expected_lower = golden.at(FloatMPGoldenKey{53u, 'D', decreasing ? b : a});
+            const auto& expected_upper = golden.at(FloatMPGoldenKey{53u, 'U', decreasing ? a : b});
+            if (static_cast<Rational>(image.lower_raw()) != expected_lower ||
+                static_cast<Rational>(image.upper_raw()) != expected_upper) {
+                this->ctx().inspect("fixture", std::string(family.path));
+                this->ctx().inspect("lower source", a);
+                this->ctx().inspect("upper source", b);
+                this->ctx().inspect("image", image);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
+            ++interval_checks;
+        };
+        for (std::size_t i = 1u; i < inputs.size(); ++i)
+            check(inputs[i - 1u], inputs[i]);
+        check(inputs.front(), inputs.back());
+
+        if (family.operation == 3u || family.operation == 4u) {
+            // Preserve the established domain-intersection contract.
+            for (int side: {-1, 0, 1}) {
+                const Rational a(side <= 0 ? -1 : 0);
+                const Rational b(side >= 0 ? 1 : 0);
+                const B argument(FloatDP(side <= 0 ? -2 : 0, dp),
+                                 FloatDP(side >= 0 ? 2 : 0, dp));
+                const B image = evaluate(family.operation, argument);
+                verify_ambient();
+                const bool decreasing = family.operation == 4u;
+                const auto& expected_lower = golden.at(FloatMPGoldenKey{53u, 'D', decreasing ? b : a});
+                const auto& expected_upper = golden.at(FloatMPGoldenKey{53u, 'U', decreasing ? a : b});
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
+            }
+            for (int side: {-1, 1}) {
+                const B argument(FloatDP(side < 0 ? -3 : 2, dp),
+                                 FloatDP(side < 0 ? -2 : 3, dp));
+                const B image = evaluate(family.operation, argument);
+                verify_ambient();
+                ARIADNE_TESTING_PROVE(image.lower_raw() > image.upper_raw());
+            }
+        }
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(interval_checks, 602u);
+
+    // Extended endpoint conventions, independent of the scalar results.
+    const FloatDP infinity_value = FloatDP::inf(dp);
+    const FloatDP zero_value(0, dp);
+    const B exp_image = exp(B(-infinity_value, infinity_value));
+    ARIADNE_TESTING_EXPECT_EQUAL(exp_image.lower_raw(), zero_value);
+    ARIADNE_TESTING_EXPECT_EQUAL(exp_image.upper_raw(), infinity_value);
+    verify_ambient();
+    const B log_image = log(B(zero_value, infinity_value));
+    ARIADNE_TESTING_EXPECT_EQUAL(log_image.lower_raw(), -infinity_value);
+    ARIADNE_TESTING_EXPECT_EQUAL(log_image.upper_raw(), infinity_value);
+    verify_ambient();
+    const B atan_image = atan(B(-infinity_value, infinity_value));
+    const FloatDP half_pi_upper(ExactDouble(std::bit_cast<double>(std::uint64_t{0x3ff921fb54442d19ULL})), dp);
+    ARIADNE_TESTING_EXPECT_EQUAL(atan_image.lower_raw(), -half_pi_upper);
+    ARIADNE_TESTING_EXPECT_EQUAL(atan_image.upper_raw(), half_pi_upper);
+    verify_ambient();
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4563,6 +4724,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / Bounds / independent monotone interval oracles", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_floatdp_monotone_bounds_oracles();
+    });
     suite.add("FloatDP / Bounds / independent elementary oracles", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_floatdp_bounds_oracles();

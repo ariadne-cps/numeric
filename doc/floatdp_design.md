@@ -2044,3 +2044,40 @@ source of all three functions. No mathematical expression,
 precondition, test, oracle, Gitlink or workflow changes.
 Native MSVC compilation and EOP-46 Bounds tests remain pending.
 No apply-format or propagation.
+
+
+## Independent monotone and extreme FloatDP Bounds audit (EOP-48, 20 December 2026)
+
+EOP-47 CI is complete: all 18 functional jobs succeeded (Ubuntu 8,
+Windows 4, macOS 2, Sanitizers 2, Coverage 2). The seven platform
+Debug jobs passed C++ and Python tests, including the 5,964 scalar
+oracle rows and EOP-46 Bounds tests. Format alone failed and remains
+the maintainer's responsibility. Interval EOP-45 all six workflows
+succeeded, including Windows and Format; its Numeric pin is EOP-44,
+not EOP-47.
+
+Extend independent Bounds coverage without changing production
+arithmetic. Reuse eight existing monotone oracle families (602
+p=53 downward input keys, with matching upward keys). Test each
+adjacent pair in exact source order and the full span of each
+family: 594 adjacent and eight wide interval images. Distinct
+rational source keys may map to the same binary64 input; retain
+those pairs as singleton checks. For decreasing acos reverse
+endpoint selection. Expected bounds come directly from the
+independent fixtures, not from scalar production evaluations.
+Also check six partially/fully clipped inverse circular intervals,
+four empty images outside the domain, and three extended monotone
+hulls (exp, log, atan). Preserve the existing domain policies.
+
+Reuse the certified extreme encodings already in the scalar
+fixtures to check 163 additional singleton images: 28 exp
+(excluding NaN), 42 circular trig, 19 positive log and 74 inverse
+circular images. Compare real endpoint values rather than requiring
+a particular sign of zero for Bounds. Check ambient rounding
+restoration throughout. Existing scalar checks and prior Bounds
+checks are preserved. No production source, TSV, generator,
+Gitlink or workflow changes. Native execution of the new tests
+is pending. FloatMP interval reduction, log/sqrt domain policy,
+historical standalone audit reconciliation, native generator
+verification and performance remain open. No apply-format or
+propagation.
