@@ -4109,6 +4109,31 @@ FloatMP certified(IntervalEvaluator evaluator, const Fraction& x,
     }
 }
 
+// A deliberately conservative window: for a normalized p-bit x with
+// exponent e, e <= -2*p-4 implies 0 < |x| < 2^(-p-4).
+// Restrict this resource shortcut to exponents below -4096 as well,
+// keeping ordinary tiny arguments on the existing certified kernel.
+// Compare metadata without negating INT64_MIN or overflowing 2*p.
+static bool tiny_native_argument(const FloatMP& x) {
+    const auto exponent = x.exponent();
+    return exponent < -4096 &&
+           x.precision().bits() <= (static_cast<std::uint64_t>(-(exponent + 1)) + 1u - 4u) / 2u;
+}
+
+static bool toward_zero_direction(FloatMP::RoundingModeType mode, bool negative) {
+    return mode == FloatMP::ROUND_TOWARD_ZERO ||
+           (mode == FloatMP::ROUND_DOWNWARD && !negative) ||
+           (mode == FloatMP::ROUND_UPWARD && negative);
+}
+
+static FloatMP native_neighbor_toward_zero(const FloatMP& x) {
+    return x.negative() ? next(up, x) : next(down, x);
+}
+
+static FloatMP native_neighbor_away_from_zero(const FloatMP& x) {
+    return x.negative() ? next(down, x) : next(up, x);
+}
+
 // The six public unary wrappers fix their operation at compile time.
 // Pi constants and the separately handled exp/log/tanh APIs never enter here.
 template<Function OperationKind>
@@ -4162,6 +4187,27 @@ FloatMP unary(FloatMP::RoundingModeType mode, const FloatMP& x) {
         if (cmp(abs(x), limit) == Comparison::GREATER)
             throw std::overflow_error("FloatMP trigonometric argument too large");
     }
+    if constexpr (OperationKind != Function::arccosine) {
+        if (tiny_native_argument(x)) {
+            // For 0<y<1/2, sin and atan are strictly below y,
+            // tan and asin strictly above y, with error <2*y^3.
+            // In this window the error is below half even the smaller
+            // adjacent spacing, y*2^(-p-1), including powers of two.
+            // At the minimum finite magnitude the gap to zero is larger.
+            if constexpr (OperationKind == Function::sine || OperationKind == Function::arctangent) {
+                return toward_zero_direction(mode, x.negative()) ? native_neighbor_toward_zero(x) : x;
+            } else if constexpr (OperationKind == Function::tangent || OperationKind == Function::arcsine) {
+                const bool away = (mode == FloatMP::ROUND_UPWARD && !x.negative()) ||
+                                  (mode == FloatMP::ROUND_DOWNWARD && x.negative());
+                return away ? native_neighbor_away_from_zero(x) : x;
+            } else {
+                static_assert(OperationKind == Function::cosine);
+                // 0<1-cos(x)<y^2/2, strictly below half an ulp below 1.
+                const FloatMP one(1, x.precision());
+                return toward_zero_direction(mode, false) ? next(down, one) : one;
+            }
+        }
+    }
     if (auto short_result = FloatMPShortTranscendentals::evaluate<OperationKind>(mode, x))
         return std::move(*short_result);
     const Fraction argument = rational_argument(x);
@@ -4187,6 +4233,14 @@ FloatMP exp(FloatMP::RoundingModeType mode, const FloatMP& x) {
     }
     if (x.is_zero()) {
         return FloatMP(std::int64_t{1}, x.precision());
+    }
+    if (tiny_native_argument(x)) {
+        // For 0<|x|<1/2, 0<|exp(x)-1|<2*|x|, below half
+        // the spacing below 1 in the conservative native window.
+        const FloatMP one(1, x.precision());
+        if (x.negative())
+            return toward_zero_direction(mode, false) ? next(down, one) : one;
+        return mode == FloatMP::ROUND_UPWARD ? next(up, one) : one;
     }
     if (auto short_result = FloatMPShortTranscendentals::evaluate<Function::exponential>(mode, x))
         return std::move(*short_result);
@@ -4373,13 +4427,9 @@ FloatMP tanh(FloatMP::RoundingModeType mode, const FloatMP& x) {
     if (highest <= -static_cast<FloatMP::Exponent>(bits / 2u + 4u)) {
         if (!directed_toward_zero)
             return x;
-        FloatMP result = x;
-        if (floatmp_popcount(x._significand) == 1u) {
-            result._exponent = FloatMP::checked_sub(x._exponent, 1);
-            result._significand = sub_big_unsigned(shift_left(BigUnsigned(1u), bits), BigUnsigned(1u));
-        } else
-            result._significand = sub_big_unsigned(x._significand, BigUnsigned(1u));
-        return result;
+        // next also handles the transition from the native minimum to
+        // signed zero; decrementing INT64_MIN would throw instead.
+        return native_neighbor_toward_zero(x);
     }
     return certified(evaluate<Function::hyperbolic_tangent>, rational_argument(x), mode, x.precision());
 }

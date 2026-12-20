@@ -109,6 +109,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_checked_precision_arithmetic();
     void test_floatmp_transcendental_specials();
     void test_floatmp_tiny_transcendentals();
+    void test_floatmp_native_tiny_transcendentals();
     void test_floatmp_ieee_conversion_boundaries();
     void test_floatmp_scalar_ratio_limits();
     void test_floatmp_computational_limits();
@@ -2252,6 +2253,64 @@ void TestFloatStandalone::test_floatmp_tiny_transcendentals() {
     }
 }
 
+// Taylor inequalities determine the exact adjacent result without
+// materializing the native exponent or using the transcendental kernels.
+void TestFloatStandalone::test_floatmp_native_tiny_transcendentals() {
+    using Unary = FloatMP (*)(FloatMP::RoundingModeType, const FloatMP&);
+    const std::array<Unary, 3u> below_magnitude = {
+        +[](FloatMP::RoundingModeType mode, const FloatMP& x) { return sin(mode, x); },
+        +[](FloatMP::RoundingModeType mode, const FloatMP& x) { return atan(mode, x); },
+        +[](FloatMP::RoundingModeType mode, const FloatMP& x) { return tanh(mode, x); }};
+    const std::array<Unary, 2u> above_magnitude = {
+        +[](FloatMP::RoundingModeType mode, const FloatMP& x) { return tan(mode, x); },
+        +[](FloatMP::RoundingModeType mode, const FloatMP& x) { return asin(mode, x); }};
+    for (unsigned bits: {2u, 53u, 65u, 128u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const FloatMP minimum = FloatMP::min(p);
+        const FloatMP first_above = next(up, minimum);
+        const FloatMP one(1, p);
+        for (bool negative: {false, true}) {
+            const auto signed_zero = FloatMP::zero(bits, negative);
+            for (auto magnitude: {minimum, first_above, FloatMP(TwoExp(-8192), p)}) {
+                const auto x = negative ? -magnitude : magnitude;
+                const auto closer = magnitude == minimum ? signed_zero :
+                                    magnitude == first_above ? (negative ? -minimum : minimum) :
+                                    (negative ? next(up, x) : next(down, x));
+                const auto farther = negative ? next(down, x) : next(up, x);
+                for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                 FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                    const bool toward_zero_result = mode == FloatMP::ROUND_TOWARD_ZERO ||
+                                             (mode == FloatMP::ROUND_DOWNWARD && !negative) ||
+                                             (mode == FloatMP::ROUND_UPWARD && negative);
+                    const bool away = (mode == FloatMP::ROUND_UPWARD && !negative) ||
+                                      (mode == FloatMP::ROUND_DOWNWARD && negative);
+                    for (auto operation: below_magnitude) {
+                        const auto result = operation(mode, x);
+                        ARIADNE_TESTING_PROVE(result == (toward_zero_result ? closer : x));
+                        ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), negative);
+                        ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+                    }
+                    for (auto operation: above_magnitude) {
+                        const auto result = operation(mode, x);
+                        ARIADNE_TESTING_PROVE(result == (away ? farther : x));
+                        ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), negative);
+                        ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+                    }
+                    const bool below_one = mode == FloatMP::ROUND_DOWNWARD ||
+                                           mode == FloatMP::ROUND_TOWARD_ZERO;
+                    const auto cosine = cos(mode, x);
+                    const auto exponential = exp(mode, x);
+                    ARIADNE_TESTING_PROVE(cosine == (below_one ? next(down, one) : one));
+                    ARIADNE_TESTING_PROVE(exponential == (negative && below_one ? next(down, one) :
+                                                         !negative && mode == FloatMP::ROUND_UPWARD ? next(up, one) : one));
+                    ARIADNE_TESTING_EXPECT_EQUAL(cosine.precision(), p);
+                    ARIADNE_TESTING_EXPECT_EQUAL(exponential.precision(), p);
+                }
+            }
+        }
+    }
+}
+
 void TestFloatStandalone::test_floatmp_ieee_conversion_boundaries() {
     const MultiplePrecision precision(128_bits);
     const auto largest = FloatMP::max(precision);
@@ -2564,6 +2623,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_neighbor_limits);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_transcendental_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_tiny_transcendentals);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_tiny_transcendentals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_elementary_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_log_native_exponents);

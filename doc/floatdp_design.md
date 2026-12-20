@@ -2403,3 +2403,36 @@ and mixed exact arithmetic; explicit Rational conversion (output size is
 inherently exponent-dependent). Log already normalizes the significand.
 Do not claim universal termination or full resource safety. Native
 regression execution pending; no apply-format, propagation or Gitlinks.
+
+
+## EOP-62: Native tiny transcendental arguments (20 December 2026)
+
+For normalized nonzero FloatMP x=s*2^e with p-bit s, use the conservative
+metadata predicate e<=-2p-4, i.e. y=|x|<2^(-p-4), additionally requiring
+e<-4096 to retain the existing kernel on ordinary tiny inputs, including
+the fixed-point threshold regressions. This is a shortcut threshold,
+not an input-domain limit. The unsigned comparison
+avoids INT64_MIN negation and multiplication overflow. For 0<y<1/2,
+0<y-sin(y)<y^3, 0<y-atan(y)<y^3, 0<tan(y)-y<2y^3
+(tan(t)<2t on [0,1/2], integrate tan(t)^2), and
+0<asin(y)-y<2y^3 (integrate 1/sqrt(1-t^2)-1<2t^2).
+The smallest ordinary adjacent spacing at y is >= y*2^(-p-1),
+including a binade boundary; 2y^3 is strictly below half that spacing
+in the chosen window. The minimum positive value has a larger gap to zero.
+Thus nearest returns x and directed modes return x or its appropriate
+native neighbor, respecting odd symmetry and signed zero. For cosine,
+0<1-cos(y)<y^2/2; for exp, 0<|exp(x)-1|<2y, both below half the smaller
+spacing at 1. No Rational import, no new approximation without proof.
+The existing tanh tiny branch now uses next toward zero, which handles
+INT64_MIN rather than decrementing the exponent below its range.
+
+Tests cover native min, its next positive neighbor and 2^-8192, both signs,
+all four modes, p=2,53,65,128, for seven functions; existing moderate
+tiny and full independent fixtures are unchanged. Expectations follow
+the inequalities and already-tested native adjacency contract, not
+another transcendental implementation. No new TSV required.
+EOP-61 Ubuntu, macOS, Windows and Coverage successful at inspection;
+Sanitizers still running; Format failed. EOP-62 native tests pending.
+Tiny acos, huge atan/exp, Bounds quadrant resource handling, negative
+powers, mixed exact arithmetic, explicit Rational conversion and
+performance remain open. No apply-format or propagation.
