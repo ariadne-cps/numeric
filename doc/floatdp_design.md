@@ -2250,3 +2250,33 @@ fixture, generator, Gitlink or workflow changed. This is a
 test registration correction, not a numerical repair.
 Native EOP-52 CI and generator verification remain pending.
 No apply-format or propagation.
+
+
+## Native independent generator verification in CI (EOP-53, 20 December 2026)
+
+EOP-52 macOS, Ubuntu and Windows workflows completed successfully
+(14/14 platform jobs, including seven Debug C++ and Python test
+jobs). This confirms all eight historical audit cases on those
+platforms. At this checkpoint ASan+UBSan and macOS Coverage also
+passed; TSan and Ubuntu Coverage were running (16/18 functional
+jobs passed). Format failed, as expected until maintainer formatting.
+
+Ordinary CTest does not execute the independent generators.
+The existing tests/CMakeLists.txt registers 45 standalone C++20
+generator executables, excluded from the default build, and the
+non-destructive verify-data target runs every generator with
+--verify --data-dir tests/data. The local execution environment
+cannot clone GitHub (DNS/network unavailable), so do not claim
+native reproducibility from the integer model or the ordinary CI.
+
+Add a single required verification step to the existing Ubuntu
+24.04 x86 GCC 13 Release job, after the release tutorial and
+uninstallation checks. Build and execute the existing verify-data
+target, then require no tracked tests/data diff. Use the optimized
+configuration to avoid duplicating expensive generator work across
+the eight Ubuntu matrix jobs. No changes to the existing generator
+implementations, fixtures, target definitions, production arithmetic,
+Gitlinks or other CI steps. No generate-data/--write. The new
+verification must complete successfully before the reproducibility
+gate is closed. Native result pending; resource limits and
+performance remain open. No apply-format or propagation.

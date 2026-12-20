@@ -1412,3 +1412,19 @@ exp/sin/cos/tan, and the complete historical inverse grids
 k/16 excluding +/-1/2. Existing generator targets cover the
 new files. The historical regression uses these and the
 ordinary grids, requiring all 1,464 operation/input pairs.
+
+
+### EOP-53: native reproducibility in CI
+
+The Ubuntu 24.04 x86 GCC 13 Release job runs the existing
+`verify-data` target after the release library/tutorial checks.
+It builds all 45 registered standalone C++20 generators and executes
+their non-destructive `--verify` commands against the committed TSVs.
+A mismatch fails the job; the final Git diff check also rejects
+changes to tracked fixture files. No `generate-data` or `--write`
+is used in CI. The other platform/compiler configurations do not
+repeat this verification. Local equivalent:
+
+```sh
+cmake --build build --parallel --target verify-data
+```

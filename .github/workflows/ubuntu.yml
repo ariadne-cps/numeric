@@ -113,6 +113,14 @@ jobs:
         if: matrix.build_type == 'Release'
         run: cmake --build "${{ runner.workspace }}/build" --target uninstall
 
+      # One optimized native build is sufficient for byte-for-byte oracle
+      # reproducibility; do not repeat the expensive generators in the matrix.
+      - name: Verify independent oracle fixtures
+        if: matrix.build_type == 'Release' && matrix.config.cxx == 'g++-13' && matrix.config.os == 'ubuntu-24.04'
+        run: |
+          cmake --build "${{ runner.workspace }}/build" --parallel "$NPROC" --target verify-data
+          git diff --exit-code -- tests/data
+
       - name: Build Debug tests and bindings
         if: matrix.build_type == 'Debug'
         run: cmake --build "${{ runner.workspace }}/build" --parallel "$NPROC" --target tests
