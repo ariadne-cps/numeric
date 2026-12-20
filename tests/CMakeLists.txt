@@ -104,14 +104,13 @@ set(ORACLE_GENERATORS
     generator_big_unsigned_sqrt
 )
 set(ORACLE_GENERATOR_COMMANDS)
-set(ORACLE_VERIFY_COMMANDS)
+set(ORACLE_VERIFY_EXECUTABLES)
 foreach(GENERATOR IN LISTS ORACLE_GENERATORS)
     add_executable(${GENERATOR} EXCLUDE_FROM_ALL "data/${GENERATOR}.cpp")
     target_compile_features(${GENERATOR} PRIVATE cxx_std_20)
     list(APPEND ORACLE_GENERATOR_COMMANDS
         COMMAND "$<TARGET_FILE:${GENERATOR}>" --write --data-dir "${CMAKE_CURRENT_SOURCE_DIR}/data")
-    list(APPEND ORACLE_VERIFY_COMMANDS
-        COMMAND "$<TARGET_FILE:${GENERATOR}>" --verify --data-dir "${CMAKE_CURRENT_SOURCE_DIR}/data")
+    list(APPEND ORACLE_VERIFY_EXECUTABLES "$<TARGET_FILE:${GENERATOR}>")
 endforeach()
 
 # Build only the independent generator executables.
@@ -129,7 +128,9 @@ add_dependencies(generate-data generators)
 
 # Non-destructive byte-for-byte checks of every versioned generator fixture.
 add_custom_target(verify-data
-    ${ORACLE_VERIFY_COMMANDS}
+    COMMAND "${CMAKE_COMMAND}" "-DGENERATORS=${ORACLE_VERIFY_EXECUTABLES}"
+        "-DDATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}/data"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/verify-data.cmake"
     COMMENT "Verifying independent source-tree test data"
     VERBATIM
 )

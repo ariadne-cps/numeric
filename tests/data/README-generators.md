@@ -1428,3 +1428,8 @@ repeat this verification. Local equivalent:
 ```sh
 cmake --build build --parallel --target verify-data
 ```
+
+
+### Aggregate verification (EOP-58)
+
+`verify-data` runs every registered generator even if earlier generators fail, prints a summary and fails if any generator fails. `generate-data` remains fail-fast. The script is local to Numeric tests.

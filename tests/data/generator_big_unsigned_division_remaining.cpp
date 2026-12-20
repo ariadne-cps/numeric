@@ -63,7 +63,7 @@ std::pair<Nat, Nat> divide(Nat remainder, const Nat& divisor) {
 std::array<std::string, 6u> b140_general() {
     std::array<std::string, 6u> out;
     for (std::size_t part = 0u; part < out.size(); ++part) {
-        out[part] = "# B140 general division oracle part " + std::to_string(part) +
+        out[part] = "# A29 general division oracle part " + std::to_string(part) +
                     ": visits " + std::to_string(part * 1000u) + ".." +
                     std::to_string(part * 1000u + 999u) + ".\n"
                                                           "# repetition n m dividend_hex divisor_hex quotient_hex remainder_hex\n"
@@ -114,7 +114,7 @@ std::array<std::string, 6u> b140_general() {
 std::array<std::string, 2u> b141_b28() {
     std::array<std::string, 2u> out;
     for (std::size_t part = 0u; part < out.size(); ++part) {
-        out[part] = "# B141 B28 equal-high division oracle part " +
+        out[part] = "# A30 B28 equal-high division oracle part " +
                     std::to_string(part) + ": visits " + std::to_string(part * 1024u) +
                     ".." + std::to_string(part * 1024u + 1023u) + ".\n"
                                                                   "# repetition count numerator_hex denominator_hex quotient_hex remainder_hex\n"
@@ -154,11 +154,11 @@ std::array<std::string, 2u> b141_b28() {
 
 std::array<std::string, 2u> b142_b36() {
     std::array<std::string, 2u> out{
-        "# B142 B36 high-ratio division oracle part 0.\n"
+        "# A31 B36 high-ratio division oracle part 0.\n"
         "# ordinal count repetition numerator_hex denominator_hex quotient_hex remainder_hex\n"
         "# Exact mt19937_64(0xB360A11) stream and high-ratio classifications preserved.\n"
         "# No Numeric/GMP/Boost dependency.\n",
-        "# B142 B36 high-ratio division oracle part 1.\n"
+        "# A31 B36 high-ratio division oracle part 1.\n"
         "# ordinal count repetition numerator_hex denominator_hex quotient_hex remainder_hex\n"
         "# Exact mt19937_64(0xB360A11) stream and high-ratio classifications preserved.\n"
         "# No Numeric/GMP/Boost dependency.\n"};
@@ -230,11 +230,11 @@ std::array<std::string, 2u> b142_b36() {
 
 std::array<std::string, 2u> b143_b29() {
     std::array<std::string, 2u> out{
-        "# B143 B29 sparse division oracle part 0: visits 0..511.\n"
+        "# A32 B29 sparse division oracle part 0: visits 0..511.\n"
         "# repetition n m numerator_hex denominator_hex quotient_hex remainder_hex\n"
         "# Exact mt19937_64(0xB290D1F5) conditional source stream preserved.\n"
         "# No Numeric/GMP/Boost dependency.\n",
-        "# B143 B29 sparse division oracle part 1: visits 512..1023.\n"
+        "# A32 B29 sparse division oracle part 1: visits 512..1023.\n"
         "# repetition n m numerator_hex denominator_hex quotient_hex remainder_hex\n"
         "# Exact mt19937_64(0xB290D1F5) conditional source stream preserved.\n"
         "# No Numeric/GMP/Boost dependency.\n"};
@@ -277,7 +277,7 @@ Nat parse_decimal(const std::string& digits) {
 
 std::string b144_b45() {
     std::string out =
-        "# B144 B45 zero-low-limb and decimal-power division oracle.\n"
+        "# A33 B45 zero-low-limb and decimal-power division oracle.\n"
         "# kind key1 key2 key3 numerator_hex denominator_hex quotient_hex remainder_hex\n"
         "# S: m zeros repetition; D: digits bits offset. Exact original sources; no GMP/Numeric/Boost.\n";
     const auto max = UINT64_MAX;
@@ -337,7 +337,7 @@ std::string b144_b45() {
 
 std::string b145_normalization() {
     std::string out =
-        "# B145 divisor-normalization division oracle.\n"
+        "# A34 divisor-normalization division oracle.\n"
         "# shift mode dividend_hex divisor_hex quotient_hex remainder_hex\n"
         "# All 64 normalization shifts x 10 modes; no GMP/Numeric/Boost.\n";
     const auto max = UINT64_MAX;

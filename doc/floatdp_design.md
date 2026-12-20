@@ -2326,3 +2326,8 @@ EOP-55 verify-data reached the views generator and failed at byte 2 of big_unsig
 ## Historical power/division fixture headers (EOP-57, 20 December 2026)
 
 EOP-56 verify-data reached power/division and reported a byte-2 mismatch with two extra bytes in div128by64. Restore historical A-series header labels in the power/division generator, based on nine representative committed headers and the sequential randomized family numbering. No data rows or fixture changes. Full verification remains pending; remove temporary CI step only after success.
+
+
+## Aggregate native oracle verification (EOP-58, 20 December 2026)
+
+EOP-57 reached remaining division; byte-2 mismatch in b140. Restore historical A29--A34 header labels after checking one committed header per family. Replace fail-fast verify-data orchestration with a Numeric-local CMake script executing every generator, reporting each failure and returning failure if any generator fails. Preserve --verify, dependencies, generate-data and all fixtures. Keep this aggregate target permanently; remove its temporary CI invocation only after full success. No changes outside Numeric, no Gitlinks or production arithmetic changes. Native verification pending.
