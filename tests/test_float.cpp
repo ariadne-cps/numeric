@@ -2111,6 +2111,12 @@ void TestFloatStandalone::test_floatmp_native_exact_conversions() {
                     ARIADNE_TESTING_EXPECT_EQUAL(exact.denominator_exponent(),
                         static_cast<std::size_t>(expected_distance));
                     ARIADNE_TESTING_EXPECT_EQUAL(exact.coefficient().negative(), negative);
+                    // Both public conversion routes must use the compact
+                    // representation, not an intermediate Rational.
+                    const auto via_operator = source.operator Dyadic();
+                    const Dyadic via_constructor(source);
+                    ARIADNE_TESTING_PROVE(via_operator == exact);
+                    ARIADNE_TESTING_PROVE(via_constructor == exact);
                     ARIADNE_TESTING_PROVE(FloatMP(exact, p) == source);
                     for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
                                      FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO})

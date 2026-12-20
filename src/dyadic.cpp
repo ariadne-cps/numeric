@@ -45,7 +45,7 @@ namespace Ariadne {
 const Dyadic infty = Dyadic::inf();
 Rational::Rational(const Dyadic& x) { *this = x.to_rational(); }
 Dyadic::Dyadic(const FloatDP& x) : Dyadic(Rational(x)) {}
-Dyadic::Dyadic(const FloatMP& x) : Dyadic(Rational(x)) {}
+Dyadic::Dyadic(const FloatMP& x) : Dyadic(x.operator Dyadic()) {}
 
 Dyadic operator+(TwoExp y) { return Dyadic(y); }
 Dyadic operator-(TwoExp y) { return -Dyadic(y); }
