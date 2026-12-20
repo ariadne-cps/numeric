@@ -504,6 +504,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_floatdp_exp_extremes();
     Void test_floatdp_trig_extremes();
     Void test_floatdp_log_extremes();
+    Void test_floatdp_inverse_trig_extremes();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -4205,6 +4206,181 @@ Void TestFloatRounding<PR>::test_floatdp_log_extremes() {
     }
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatdp_inverse_trig_extremes() {
+    static_assert(Same<PR, DoublePrecision>);
+    const std::array modes{FloatDP::ROUND_TO_NEAREST, FloatDP::ROUND_DOWNWARD,
+                           FloatDP::ROUND_UPWARD, FloatDP::ROUND_TOWARD_ZERO};
+    struct InverseCase {
+        std::uint64_t input;
+        std::uint64_t expected[3][4];
+    };
+    struct AtanCase {
+        std::uint64_t input;
+        std::uint64_t expected[4];
+    };
+    // Independent integer model at scale 2^256 (refined if needed):
+    // pi/2=2*(atan(1/2)+atan(1/3)); for 1/2<t<=1 use
+    // atan(t)=atan(1/2)+atan((2*t-1)/(2+t)). Exact rational
+    // power multipliers, outward integer square-root brackets.
+    // Tiny cases use strict analytic inequalities.
+    const InverseCase cases[] = {
+        {0x0000000000000000ULL,
+         {{0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL},
+          {0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x8000000000000000ULL,
+         {{0x8000000000000000ULL, 0x8000000000000000ULL, 0x8000000000000000ULL, 0x8000000000000000ULL},
+          {0x8000000000000000ULL, 0x8000000000000000ULL, 0x8000000000000000ULL, 0x8000000000000000ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x0000000000000001ULL,
+         {{0x0000000000000001ULL, 0x0000000000000000ULL, 0x0000000000000001ULL, 0x0000000000000000ULL},
+          {0x0000000000000001ULL, 0x0000000000000001ULL, 0x0000000000000002ULL, 0x0000000000000001ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x8000000000000001ULL,
+         {{0x8000000000000001ULL, 0x8000000000000001ULL, 0x8000000000000000ULL, 0x8000000000000000ULL},
+          {0x8000000000000001ULL, 0x8000000000000002ULL, 0x8000000000000001ULL, 0x8000000000000001ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x000fffffffffffffULL,
+         {{0x000fffffffffffffULL, 0x000ffffffffffffeULL, 0x000fffffffffffffULL, 0x000ffffffffffffeULL},
+          {0x000fffffffffffffULL, 0x000fffffffffffffULL, 0x0010000000000000ULL, 0x000fffffffffffffULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x800fffffffffffffULL,
+         {{0x800fffffffffffffULL, 0x800fffffffffffffULL, 0x800ffffffffffffeULL, 0x800ffffffffffffeULL},
+          {0x800fffffffffffffULL, 0x8010000000000000ULL, 0x800fffffffffffffULL, 0x800fffffffffffffULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x0010000000000000ULL,
+         {{0x0010000000000000ULL, 0x000fffffffffffffULL, 0x0010000000000000ULL, 0x000fffffffffffffULL},
+          {0x0010000000000000ULL, 0x0010000000000000ULL, 0x0010000000000001ULL, 0x0010000000000000ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x8010000000000000ULL,
+         {{0x8010000000000000ULL, 0x8010000000000000ULL, 0x800fffffffffffffULL, 0x800fffffffffffffULL},
+          {0x8010000000000000ULL, 0x8010000000000001ULL, 0x8010000000000000ULL, 0x8010000000000000ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}}},
+        {0x3e30000000000000ULL,
+         {{0x3e30000000000000ULL, 0x3e2fffffffffffffULL, 0x3e30000000000000ULL, 0x3e2fffffffffffffULL},
+          {0x3e30000000000000ULL, 0x3e30000000000000ULL, 0x3e30000000000001ULL, 0x3e30000000000000ULL},
+          {0x3ff921fb53442d18ULL, 0x3ff921fb53442d18ULL, 0x3ff921fb53442d19ULL, 0x3ff921fb53442d18ULL}}},
+        {0xbe30000000000000ULL,
+         {{0xbe30000000000000ULL, 0xbe30000000000000ULL, 0xbe2fffffffffffffULL, 0xbe2fffffffffffffULL},
+          {0xbe30000000000000ULL, 0xbe30000000000001ULL, 0xbe30000000000000ULL, 0xbe30000000000000ULL},
+          {0x3ff921fb55442d18ULL, 0x3ff921fb55442d18ULL, 0x3ff921fb55442d19ULL, 0x3ff921fb55442d18ULL}}},
+        {0x3e30000000000001ULL,
+         {{0x3e30000000000001ULL, 0x3e30000000000000ULL, 0x3e30000000000001ULL, 0x3e30000000000000ULL},
+          {0x3e30000000000001ULL, 0x3e30000000000001ULL, 0x3e30000000000002ULL, 0x3e30000000000001ULL},
+          {0x3ff921fb53442d18ULL, 0x3ff921fb53442d18ULL, 0x3ff921fb53442d19ULL, 0x3ff921fb53442d18ULL}}},
+        {0xbe30000000000001ULL,
+         {{0xbe30000000000001ULL, 0xbe30000000000001ULL, 0xbe30000000000000ULL, 0xbe30000000000000ULL},
+          {0xbe30000000000001ULL, 0xbe30000000000002ULL, 0xbe30000000000001ULL, 0xbe30000000000001ULL},
+          {0x3ff921fb55442d18ULL, 0x3ff921fb55442d18ULL, 0x3ff921fb55442d19ULL, 0x3ff921fb55442d18ULL}}},
+        {0x3fdfffffffffffffULL,
+         {{0x3fddac670561bb4fULL, 0x3fddac670561bb4eULL, 0x3fddac670561bb4fULL, 0x3fddac670561bb4eULL},
+          {0x3fe0c152382d7365ULL, 0x3fe0c152382d7364ULL, 0x3fe0c152382d7365ULL, 0x3fe0c152382d7364ULL},
+          {0x3ff0c152382d7366ULL, 0x3ff0c152382d7365ULL, 0x3ff0c152382d7366ULL, 0x3ff0c152382d7365ULL}}},
+        {0xbfdfffffffffffffULL,
+         {{0xbfddac670561bb4fULL, 0xbfddac670561bb4fULL, 0xbfddac670561bb4eULL, 0xbfddac670561bb4eULL},
+          {0xbfe0c152382d7365ULL, 0xbfe0c152382d7365ULL, 0xbfe0c152382d7364ULL, 0xbfe0c152382d7364ULL},
+          {0x4000c152382d7365ULL, 0x4000c152382d7365ULL, 0x4000c152382d7366ULL, 0x4000c152382d7365ULL}}},
+        {0x3fe0000000000000ULL,
+         {{0x3fddac670561bb4fULL, 0x3fddac670561bb4fULL, 0x3fddac670561bb50ULL, 0x3fddac670561bb4fULL},
+          {0x3fe0c152382d7366ULL, 0x3fe0c152382d7365ULL, 0x3fe0c152382d7366ULL, 0x3fe0c152382d7365ULL},
+          {0x3ff0c152382d7366ULL, 0x3ff0c152382d7365ULL, 0x3ff0c152382d7366ULL, 0x3ff0c152382d7365ULL}}},
+        {0xbfe0000000000000ULL,
+         {{0xbfddac670561bb4fULL, 0xbfddac670561bb50ULL, 0xbfddac670561bb4fULL, 0xbfddac670561bb4fULL},
+          {0xbfe0c152382d7366ULL, 0xbfe0c152382d7366ULL, 0xbfe0c152382d7365ULL, 0xbfe0c152382d7365ULL},
+          {0x4000c152382d7366ULL, 0x4000c152382d7365ULL, 0x4000c152382d7366ULL, 0x4000c152382d7365ULL}}},
+        {0x3fe0000000000001ULL,
+         {{0x3fddac670561bb51ULL, 0x3fddac670561bb51ULL, 0x3fddac670561bb52ULL, 0x3fddac670561bb51ULL},
+          {0x3fe0c152382d7367ULL, 0x3fe0c152382d7366ULL, 0x3fe0c152382d7367ULL, 0x3fe0c152382d7366ULL},
+          {0x3ff0c152382d7365ULL, 0x3ff0c152382d7364ULL, 0x3ff0c152382d7365ULL, 0x3ff0c152382d7364ULL}}},
+        {0xbfe0000000000001ULL,
+         {{0xbfddac670561bb51ULL, 0xbfddac670561bb52ULL, 0xbfddac670561bb51ULL, 0xbfddac670561bb51ULL},
+          {0xbfe0c152382d7367ULL, 0xbfe0c152382d7367ULL, 0xbfe0c152382d7366ULL, 0xbfe0c152382d7366ULL},
+          {0x4000c152382d7366ULL, 0x4000c152382d7365ULL, 0x4000c152382d7366ULL, 0x4000c152382d7365ULL}}},
+        {0x3fefffffffffffffULL,
+         {{0x3fe921fb54442d18ULL, 0x3fe921fb54442d17ULL, 0x3fe921fb54442d18ULL, 0x3fe921fb54442d17ULL},
+          {0x3ff921fb50442d18ULL, 0x3ff921fb50442d18ULL, 0x3ff921fb50442d19ULL, 0x3ff921fb50442d18ULL},
+          {0x3e50000000000000ULL, 0x3e50000000000000ULL, 0x3e50000000000001ULL, 0x3e50000000000000ULL}}},
+        {0xbfefffffffffffffULL,
+         {{0xbfe921fb54442d18ULL, 0xbfe921fb54442d18ULL, 0xbfe921fb54442d17ULL, 0xbfe921fb54442d17ULL},
+          {0xbff921fb50442d18ULL, 0xbff921fb50442d19ULL, 0xbff921fb50442d18ULL, 0xbff921fb50442d18ULL},
+          {0x400921fb52442d18ULL, 0x400921fb52442d18ULL, 0x400921fb52442d19ULL, 0x400921fb52442d18ULL}}},
+        {0x3ff0000000000000ULL,
+         {{0x3fe921fb54442d18ULL, 0x3fe921fb54442d18ULL, 0x3fe921fb54442d19ULL, 0x3fe921fb54442d18ULL},
+          {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL},
+          {0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL}}},
+        {0xbff0000000000000ULL,
+         {{0xbfe921fb54442d18ULL, 0xbfe921fb54442d19ULL, 0xbfe921fb54442d18ULL, 0xbfe921fb54442d18ULL},
+          {0xbff921fb54442d18ULL, 0xbff921fb54442d19ULL, 0xbff921fb54442d18ULL, 0xbff921fb54442d18ULL},
+          {0x400921fb54442d18ULL, 0x400921fb54442d18ULL, 0x400921fb54442d19ULL, 0x400921fb54442d18ULL}}},
+    };
+    const AtanCase atan_cases[] = {
+        {0x3ff0000000000001ULL, {0x3fe921fb54442d19ULL, 0x3fe921fb54442d19ULL, 0x3fe921fb54442d1aULL, 0x3fe921fb54442d19ULL}},
+        {0xbff0000000000001ULL, {0xbfe921fb54442d19ULL, 0xbfe921fb54442d1aULL, 0xbfe921fb54442d19ULL, 0xbfe921fb54442d19ULL}},
+        {0x4415af1d78b58c40ULL, {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}},
+        {0xc415af1d78b58c40ULL, {0xbff921fb54442d18ULL, 0xbff921fb54442d19ULL, 0xbff921fb54442d18ULL, 0xbff921fb54442d18ULL}},
+        {0x7fefffffffffffffULL, {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}},
+        {0xffefffffffffffffULL, {0xbff921fb54442d18ULL, 0xbff921fb54442d19ULL, 0xbff921fb54442d18ULL, 0xbff921fb54442d18ULL}},
+        {0x7ff0000000000000ULL, {0x3ff921fb54442d18ULL, 0x3ff921fb54442d18ULL, 0x3ff921fb54442d19ULL, 0x3ff921fb54442d18ULL}},
+        {0xfff0000000000000ULL, {0xbff921fb54442d18ULL, 0xbff921fb54442d19ULL, 0xbff921fb54442d18ULL, 0xbff921fb54442d18ULL}},
+    };
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto evaluate = [](unsigned operation, auto mode, FloatDP x) {
+        if (operation == 0u)
+            return atan(mode, x);
+        if (operation == 1u)
+            return asin(mode, x);
+        return acos(mode, x);
+    };
+    const auto verify_ambient = [&]() {
+        const auto ambient = FloatDP::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            FloatDP::set_rounding_mode(original_mode);
+    };
+    const auto check = [&](std::uint64_t input_bits, unsigned operation,
+                           std::size_t mode_index, std::uint64_t expected) {
+        const FloatDP input(ExactDouble(std::bit_cast<double>(input_bits)), dp);
+        const FloatDP actual = evaluate(operation, modes[mode_index], input);
+        verify_ambient();
+        const auto encoded = std::bit_cast<std::uint64_t>(actual.get_d());
+        if (encoded != expected) {
+            this->ctx().inspect("input encoding", input_bits);
+            this->ctx().inspect("operation index", operation);
+            this->ctx().inspect("rounding mode index", mode_index);
+            this->ctx().inspect("actual encoding", encoded);
+            this->ctx().inspect("expected encoding", expected);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(encoded, expected);
+    };
+    for (const auto& entry: cases) {
+        for (unsigned operation = 0u; operation < 3u; ++operation) {
+            for (std::size_t i = 0u; i < modes.size(); ++i)
+                check(entry.input, operation, i, entry.expected[operation][i]);
+        }
+    }
+    for (const auto& entry: atan_cases) {
+        for (std::size_t i = 0u; i < modes.size(); ++i)
+            check(entry.input, 0u, i, entry.expected[i]);
+    }
+    const double quiet_nan_value = std::numeric_limits<double>::quiet_NaN();
+    const double positive_infinity = std::numeric_limits<double>::infinity();
+    for (auto mode: modes) {
+        for (unsigned operation = 0u; operation < 3u; ++operation) {
+            ARIADNE_TESTING_PROVE(is_nan(evaluate(operation, mode, FloatDP(ExactDouble(quiet_nan_value), dp))));
+            verify_ambient();
+        }
+        for (double input: {std::nextafter(1.0, 2.0), -std::nextafter(1.0, 2.0),
+                            positive_infinity, -positive_infinity}) {
+            const FloatDP argument(ExactDouble(input), dp);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(asin(mode, argument));
+            verify_ambient();
+            ARIADNE_TESTING_EXPECT_EXCEPTION(acos(mode, argument));
+            verify_ambient();
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4240,6 +4416,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / IEEE extremes / inverse trig", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_floatdp_inverse_trig_extremes();
+    });
     suite.add("FloatDP / IEEE extremes / log", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_floatdp_log_extremes();

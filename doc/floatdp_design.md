@@ -1930,3 +1930,44 @@ generators, Gitlinks and workflows are unchanged. Model-level
 validation only; native build, CI, sanitizers, generator verification,
 inverse circular functions and Bounds remain pending. No apply-format
 or propagation.
+
+
+## Certified inverse circular fallback (EOP-43, 19 December 2026)
+
+The EOP-42 macOS Debug log confirms the native logarithmic repair:
+608/608 log references and the extreme case pass; all previously
+repaired exp/sin/cos/tan families remain correct. 61 cases passed,
+3 failed, 7 skipped, no errors; 19/20 CTest binaries pass. Only 216
+general mismatches remain (atan 104, asin 59, acos 53), no invalid
+directed bounds, nonfinite results or ambient-mode failures among
+5,964 references. This verifies the supplied run, not the full matrix.
+
+Replace atan_rnd, asin_rnd, acos_rnd and the restricted atan_rnd_series
+helper with a shared certified BigUnsigned kernel. Preserve the latter
+helper's strict abs(x)<0.5 precondition. Exact rational reduction by
+reciprocal and the pi/4 subtraction identity bounds atan series
+arguments by 1/2; outward alternating sums and remainder bounds.
+Reuse certified pi/2 and binary64 encoding from EOP-40/41.
+For asin, bracket sqrt(1-x^2) with integer square root of the scaled
+exact rational and its successor, evaluate atan at both ratio
+endpoints, and use monotonicity. For acos use pi/2 minus signed asin
+before rounding, with no intermediate binary64 rounding. Refine
+by 64 bits starting at 128 until both endpoints round identically.
+Tiny signed arguments, zero, +/-infinity for atan, and +/-1 endpoints
+are handled explicitly. NaN propagates; preserve the raw DP
+exception for asin/acos outside [-1,1], which previously arose in
+sqrt_rnd. FloatMP and fixed85 are unchanged.
+
+Exact-integer JS model agrees with all 268+156+156 = 580 existing
+p=53 inverse circular rows. Add 22 shared inputs and
+8 atan-only inputs including signed zero/subnormals,
+normal boundary, tiny cutoff neighbors, 1/2 and 1 neighbors, huge
+finite inputs and infinities. Alternate certificates use
+pi/2=2*(atan(1/2)+atan(1/3)), atan(1/2) addition reduction and exact
+rational power multipliers at 256 bits (refine as needed); both
+models agree on all finite/special encodings. Also check NaN and
+out-of-domain exceptions with ambient restoration: 340 new
+mode checks. No new TSV, existing fixtures, generators, Gitlinks
+or workflows unchanged. Native build, full CI, sanitizer, generator
+verification, performance, Bounds audit and the prior standalone
+audit reconciliation remain pending. No apply-format or propagation.

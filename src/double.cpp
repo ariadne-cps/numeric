@@ -937,120 +937,188 @@ double tan_rnd_series(double x) {
     return r;
 }
 
-double atan_rnd_series(double x) {
-    // atan(x) = \sum_{n=0}^{\infty} (-1)^n/(2n+1) x^{2n+1}
-    // Relative trunctation error less than machine epsilon if |x|<=0.375 (this is not a tight bound)
-    ARIADNE_PRECONDITION(std::abs(x) < 0.5);
-    static const long long int c[19] = {1LL, -3LL, 5LL, -7LL, 9LL, -11LL, 13LL, -15LL, 17LL, -19LL, 21LL, -23LL, 25LL, -27LL, 29LL, -31LL, 33LL, -35LL, 37LL};
+namespace {
 
-    volatile double s, w, r;
-    if (x >= 0) {
-        s = mul_rnd(x, x);
-        w = horner_rnd(18, s, c);
-        r = x * w;
-    } else {
-        s = mul_opp(x, x);
-        w = horner_opp(17, s, c);
-        r = x * w;
+enum class CertifiedInverseTrig { Arctangent, Arcsine, Arccosine };
+
+// Exact dyadic ratio, including subnormal inputs.
+TanhFixedInterval inverse_input_ratio(double magnitude) {
+    int exponent;
+    const double fraction = std::frexp(magnitude, &exponent);
+    const auto significand = static_cast<BigUnsigned::Limb>(std::ldexp(fraction, 53));
+    const int shift = exponent - 53;
+    if (shift >= 0)
+        return {shift_left(BigUnsigned(significand), static_cast<std::size_t>(shift)),
+                BigUnsigned(1u)};
+    return {BigUnsigned(significand),
+            shift_left(BigUnsigned(1u), static_cast<std::size_t>(-shift))};
+}
+
+TanhFixedInterval inverse_subtract(const TanhFixedInterval& a,
+                                   const TanhFixedInterval& b) {
+    // All callers know the exact difference is nonnegative.
+    return {compare(a.lower, b.upper) > 0 ? sub(a.lower, b.upper) : BigUnsigned(),
+            sub(a.upper, b.lower)};
+}
+
+// atan(a/b), 0<=a/b<=1/2. Outward fixed-point powers and alternating
+// series. When the upper term is <= one unit, the alternating remainder
+// has magnitude <= one unit.
+TanhFixedInterval inverse_atan_series(const BigUnsigned& numerator,
+                                     const BigUnsigned& denominator,
+                                     std::size_t work) {
+    if (numerator.is_zero())
+        return {};
+    TanhFixedInterval power{
+        Detail::scaled_unsigned_quotient(numerator, denominator, work, false),
+        Detail::scaled_unsigned_quotient(numerator, denominator, work, true)};
+    const auto squared = tanh_square_fixed(power, work);
+    TanhFixedInterval positive{}, negative{};
+    bool plus = true;
+    for (BigUnsigned::Limb odd = 1u;; odd += 2u) {
+        const auto term_lower = divrem_limb(power.lower, odd).first;
+        const auto term_upper = tanh_ceil_div_limb(power.upper, odd);
+        auto& sum = plus ? positive : negative;
+        sum.lower = add(sum.lower, term_lower);
+        sum.upper = add(sum.upper, term_upper);
+        if (term_upper.bit_length() <= 1u) {
+            positive.upper = add(positive.upper, BigUnsigned(1u));
+            negative.upper = add(negative.upper, BigUnsigned(1u));
+            break;
+        }
+        power.lower = shift_right(mul(power.lower, squared.lower), work);
+        power.upper = tanh_ceil_shift_right(mul(power.upper, squared.upper), work);
+        plus = !plus;
     }
-    return r;
+    return inverse_subtract(positive, negative);
+}
+
+// Arbitrary nonnegative rational: reciprocal reflection first, then
+// atan(t)=pi/4-atan((1-t)/(1+t)) for 1/2<t<=1.
+TanhFixedInterval inverse_atan_ratio(const BigUnsigned& numerator,
+                                    const BigUnsigned& denominator,
+                                    const TanhFixedInterval& half_pi,
+                                    std::size_t work) {
+    if (numerator.is_zero())
+        return {};
+    const bool reciprocal = compare(numerator, denominator) > 0;
+    const auto& a = reciprocal ? denominator : numerator;
+    const auto& b = reciprocal ? numerator : denominator;
+    TanhFixedInterval result;
+    if (compare(shift_left(a, 1u), b) <= 0) {
+        result = inverse_atan_series(a, b, work);
+    } else {
+        const TanhFixedInterval quarter_pi{shift_right(half_pi.lower, 1u),
+                                            tanh_ceil_shift_right(half_pi.upper, 1u)};
+        result = inverse_subtract(quarter_pi,
+            inverse_atan_series(sub(b, a), add(b, a), work));
+    }
+    return reciprocal ? inverse_subtract(half_pi, result) : result;
+}
+
+double inverse_trig_certified(double x, CertifiedInverseTrig function) {
+    if (std::isnan(x))
+        return x;
+    const bool arctangent = function == CertifiedInverseTrig::Arctangent;
+    const bool arccosine = function == CertifiedInverseTrig::Arccosine;
+    const double magnitude = std::abs(x);
+    if (!arctangent)
+        ARIADNE_PRECONDITION(magnitude <= 1.0);
+    if (x == 0.0 && !arccosine)
+        return x;
+    if (arccosine && x == 1.0)
+        return 0.0;
+
+    const auto mode = get_builtin_rounding_mode();
+    const bool input_negative = x < 0.0;
+    const bool result_negative = !arccosine && input_negative;
+    const auto positive_mode = trig_positive_mode(mode, result_negative);
+    // For 0<t<=2^-28, both 0<t-atan(t)<t^3 and
+    // 0<asin(t)-t<t^3 are below half either adjacent spacing.
+    if (!arccosine && magnitude <= 0x1p-28) {
+        const double rounded = arctangent
+            ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
+                   ? std::nextafter(magnitude, 0.0) : magnitude)
+            : (positive_mode == ROUND_UPWARD
+                   ? std::nextafter(magnitude, std::numeric_limits<double>::infinity()) : magnitude);
+        return result_negative ? -rounded : rounded;
+    }
+
+    const bool endpoint = arctangent ? std::isinf(x) : magnitude == 1.0;
+    const auto input_ratio = (endpoint || x == 0.0)
+                                 ? TanhFixedInterval{}
+                                 : inverse_input_ratio(magnitude);
+    // For asin/acos, sqrt(1-x^2) is bracketed at the integer scale
+    // by isqrt(floor((d^2-n^2)*2^(2*work)/d^2)) and its successor.
+    // These are exact integer operations, not a rounded FloatDP sqrt.
+    BigUnsigned denominator_squared, radicand;
+    if (!arctangent && !endpoint && x != 0.0) {
+        denominator_squared = square(input_ratio.upper);
+        radicand = sub(denominator_squared, square(input_ratio.lower));
+    }
+
+    for (std::size_t work = 128u;;) {
+        const BigUnsigned scale = shift_left(BigUnsigned(1u), work);
+        const auto half_pi = trig_half_pi(scale);
+        TanhFixedInterval result{};
+        bool ready = true;
+        if (endpoint) {
+            result = half_pi;
+        } else if (arctangent) {
+            result = inverse_atan_ratio(input_ratio.lower, input_ratio.upper, half_pi, work);
+        } else if (x != 0.0) {
+            const auto double_work = Detail::checked_unsigned_add(work, work,
+                                                                 "inverse trig square scale overflow");
+            const auto root_lower = isqrt(quot(shift_left(radicand, double_work), denominator_squared));
+            ready = !root_lower.is_zero();
+            if (ready) {
+                const auto root_upper = add(root_lower, BigUnsigned(1u));
+                const auto scaled_numerator = shift_left(input_ratio.lower, work);
+                // asin(t)=atan(t/sqrt(1-t^2)), with monotone atan.
+                const auto lower = inverse_atan_ratio(scaled_numerator,
+                    mul(input_ratio.upper, root_upper), half_pi, work);
+                const auto upper = inverse_atan_ratio(scaled_numerator,
+                    mul(input_ratio.upper, root_lower), half_pi, work);
+                result = {lower.lower, upper.upper};
+            }
+        }
+        if (ready) {
+            if (arccosine) {
+                result = input_negative
+                    ? TanhFixedInterval{add(half_pi.lower, result.lower),
+                                        add(half_pi.upper, result.upper)}
+                    : inverse_subtract(half_pi, result);
+            }
+            const double lower = exp_round_fixed(result.lower, work, positive_mode);
+            const double upper = exp_round_fixed(result.upper, work, positive_mode);
+            if (lower == upper)
+                return result_negative ? -lower : lower;
+        }
+        // Except for explicitly handled zeros, inverse trig values of
+        // algebraic arguments are transcendental; pi endpoints also
+        // cannot be dyadic rounding boundaries.
+        work = Detail::checked_unsigned_add(work, std::size_t{64u},
+                                            "inverse trig certified precision overflow");
+    }
+}
+
+} // namespace
+
+double atan_rnd_series(double x) {
+    ARIADNE_PRECONDITION(std::abs(x) < 0.5);
+    return inverse_trig_certified(x, CertifiedInverseTrig::Arctangent);
 }
 
 double atan_rnd(double x) {
-    // Use odd symmetry for negative arguments.  Directed rounding reverses
-    // under exact negation: an upper bound for atan(-x) is the negation of
-    // a lower bound for atan(x), and conversely.
-    if (x < 0.0) {
-        rounding_mode_t rnd = get_builtin_rounding_mode();
-        rounding_mode_t positive_rnd = rnd;
-        if (rnd == ROUND_UPWARD || rnd == ROUND_TOWARD_ZERO) {
-            positive_rnd = ROUND_DOWNWARD;
-        } else if (rnd == ROUND_DOWNWARD) {
-            positive_rnd = ROUND_UPWARD;
-        }
-        set_builtin_rounding_mode(positive_rnd);
-        double r = -atan_rnd(-x);
-        set_builtin_rounding_mode(rnd);
-        return r;
-    }
-    // use range reduction
-    // atan(-x) = -atan(x)
-    // atan(1/x) = pi/2 - atan(x) for x>0
-    // atan(1/x) = -pi/2 - atan(x) for x<0
-    //
-    // atan(x) = sgn(x)*pi/2 + atan(-1/x)
-    // atan(x) = atan(c) + atan((x-c)/(1+x*c))
-    // atan(x) = 2*atan(c) where c = x/(1+sqrt(1+x^2))
-
-    // Find c,d such that atan(1)=atan(c)+atan(d), and atan(d)=atan(c)+atan(-d)
-    // Obtain c=1/sqrt(3), d=2-sqrt(3), with atan(c)=pi/6
-    // Take atan(x) = atan(c) + atan(x-c)/(1+x*c)
-    // In practice, take c to be an exact value, and d rounded upward
-
-    // Value to add to final series expansion
-    volatile double a = 0.0;
-
-    // 1<x<2+sqrt(3)  c=sqrt(3)
-    // (x-c)/(1+c*x)
-
-    // Change x to range [-1:+1]
-    if (x > 1.0) {
-        x = -1.0 / x;
-        a = pi_rnd() / 2;
-    }
-
-    // Scale x to have |x|<pi/6~=0.26795 by shifting around c=1/sqrt(3)~=0.57735
-    // Note that the exact value of atan(c) lies in the range pi_rnd()/6
-    volatile double c = 0.577350269189625731058868041145615279674530029296875;
-    volatile double d = 0.267949192431122751312244645305327139794826507568359375;
-
-    if (x > d) {
-        x = (x - c) / (-(-1.0 + (-c) * x));
-        a = a + pi_rnd() / 6;
-    } else if (x < -d) {
-        x = (x + c) / (1.0 + (-c) * x); // Check rounding
-        a = a + (-pi_opp()) / 6;
-    }
-    return a + atan_rnd_series(x);
+    return inverse_trig_certified(x, CertifiedInverseTrig::Arctangent);
 }
 
 double asin_rnd(double x) {
-    // WARNING: Correctness of rounding has not been properly checked
-    // asin(x)=atan(x/sqrt(1-x*x))=atan(x*sqrt(1/(1-x*x)))
-    // Handle the endpoints explicitly to avoid division by zero in the
-    // transformation below.
-    if (x == 1.0) {
-        return pi_rnd() / 2.0;
-    }
-    if (x == -1.0) {
-        return -pi_opp() / 2.0;
-    }
-    if (x >= 0) {
-        // y=atan(x*sqrt(v)), w=sqrt(v), v=-1/u, u=x^2-1
-        volatile double u = x * x - 1.0;
-        volatile double v = (-1.0) / u;
-        volatile double w = sqrt_rnd(v);
-        return atan_rnd(x * w);
-    } else {
-        // y=atan(x/w), w=sqrt(v), v=1+x*u, u=-x
-        volatile double u = -x;
-        volatile double v = 1.0 + x * u;
-        volatile double w = sqrt_rnd(v);
-        return atan_rnd(x / w);
-    }
-    // Alternatively, use Newton iteration
-    // y=asin(x), sin(y)-x=0, y' = y-(sin(y)-x)/cos(y)=y+(sin(y)-x)/-cos(y)
-    // For x>0, starting with y=x gives increasing sequence
+    return inverse_trig_certified(x, CertifiedInverseTrig::Arcsine);
 }
 
 double acos_rnd(double x) {
-    if (x == 1.0) {
-        return 0.0;
-    }
-    if (x == -1.0) {
-        return pi_rnd();
-    }
-    return pi_rnd() / 2.0 + asin_rnd(-x);
+    return inverse_trig_certified(x, CertifiedInverseTrig::Arccosine);
 }
 
 } // namespace Ariadne
