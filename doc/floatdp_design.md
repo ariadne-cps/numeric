@@ -2219,3 +2219,34 @@ EOP-51 CI and generator verification remain pending. The
 original standalone ZIP was unavailable; no claim of recovering
 its per-input trig list. Resource limits and performance remain
 open. No apply-format or propagation.
+
+
+## Historical logarithm oracle registration fix (EOP-52, 20 December 2026)
+
+The maintainer's EOP-51 macOS Debug log reports 19/20 CTest
+executables passing; float_rounding has 81 passed, zero failed,
+seven skipped and one error in historical EOP-33 audit / log:
+map::at key not found. All 5,964 existing general scalar rows
+remain correct, with no invalid directed bounds, nonfinite
+results or ambient-mode failures. The other seven historical
+audit cases passed.
+
+Root cause: the EOP-51 coverage inventory correctly counted
+log(8) in floatmp_log.tsv, but the historical test registration
+loaded only floatdp_log_grid.tsv (k=1..127). The historical
+grid requires k=128 as well and excludes k=8 (x=1/2).
+Load the existing 452-row FloatMP log fixture as a supplement.
+Allow overlapping keys only when their exact rational expected
+values agree; reject conflicts. Add a preflight for all required
+keys with a diagnostic naming the fixture, k/16 and mode.
+
+An independent exact-rational inventory of the actual committed
+TSVs verifies all 5,856 required mode keys across the eight
+historical cases (1,464 operation/input pairs). The 28 overlapping
+log keys agree, including all modes of each overlapping input.
+The four log(8) references are present in the existing fixture.
+No test point, assertion, expected value, production code,
+fixture, generator, Gitlink or workflow changed. This is a
+test registration correction, not a numerical repair.
+Native EOP-52 CI and generator verification remain pending.
+No apply-format or propagation.

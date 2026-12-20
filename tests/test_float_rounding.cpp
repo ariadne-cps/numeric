@@ -4976,8 +4976,9 @@ Void TestFloatRounding<PR>::test_historical_binary64_audit(
     if (supplement_path != nullptr) {
         const auto extra = load_floatmp_golden_rows(supplement_path, supplement_rows);
         for (const auto& [key, expected]: extra) {
-            if (!golden.emplace(key, expected).second)
-                throw std::runtime_error("Duplicate historical audit reference");
+            const auto [entry, inserted] = golden.emplace(key, expected);
+            if (!inserted && entry->second != expected)
+                throw std::runtime_error("Conflicting historical audit references");
         }
     }
     const std::array modes{FloatDP::ROUND_TO_NEAREST, FloatDP::ROUND_DOWNWARD,
@@ -4990,6 +4991,20 @@ Void TestFloatRounding<PR>::test_historical_binary64_audit(
         if (ambient != original_mode)
             FloatDP::set_rounding_mode(original_mode);
     };
+    const auto reference = [&](int k, char mode) -> const Rational& {
+        const auto entry = golden.find(FloatMPGoldenKey{53u, mode, Rational(k, 16)});
+        if (entry == golden.end())
+            throw std::runtime_error(std::string("Missing historical audit reference in ") +
+                primary_path + ": k=" + std::to_string(k) + "/16, mode=" + mode);
+        return entry->second;
+    };
+    // Validate the entire requested key set before evaluating any kernel.
+    for (int k = first; k <= last; ++k) {
+        if (k == -8 || k == 8)
+            continue;
+        for (char mode: labels)
+            static_cast<void>(reference(k, mode));
+    }
     std::size_t points = 0u;
     for (int k = first; k <= last; ++k) {
         if (k == -8 || k == 8)
@@ -4997,7 +5012,7 @@ Void TestFloatRounding<PR>::test_historical_binary64_audit(
         const Rational source_value(k, 16);
         const FloatDP input(ExactDouble(static_cast<double>(k) / 16.0), dp);
         for (std::size_t i = 0u; i < modes.size(); ++i) {
-            const auto& expected = golden.at(FloatMPGoldenKey{53u, labels[i], source_value});
+            const auto& expected = reference(k, labels[i]);
             double raw_value;
             {
                 RoundingSession<FloatDP> session;
@@ -5023,8 +5038,8 @@ Void TestFloatRounding<PR>::test_historical_binary64_audit(
         }
         const auto image = hull(Bounds<FloatDP>(input));
         verify_ambient();
-        const auto& expected_lower = golden.at(FloatMPGoldenKey{53u, 'D', source_value});
-        const auto& expected_upper = golden.at(FloatMPGoldenKey{53u, 'U', source_value});
+        const auto& expected_lower = reference(k, 'D');
+        const auto& expected_upper = reference(k, 'U');
         ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
         ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
         ++points;
@@ -5082,7 +5097,7 @@ int main(int argc, char** argv) {
         [](auto mode, FloatDP value) { return exp(mode, value); },
         [](const Bounds<FloatDP>& value) { return exp(value); });
     add_historical_audit("log", ARIADNE_TEST_DATA_DIR "/floatdp_log_grid.tsv", 508u,
-        nullptr, 0u, 1, 128, 127u, &Ariadne::log_rnd,
+        ARIADNE_FLOATMP_LOG_ORACLE_PATH, 452u, 1, 128, 127u, &Ariadne::log_rnd,
         [](auto mode, FloatDP value) { return log(mode, value); },
         [](const Bounds<FloatDP>& value) { return log(value); });
     add_historical_audit("sin", ARIADNE_TEST_DATA_DIR "/floatdp_sin_grid.tsv", 1020u,
