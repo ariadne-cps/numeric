@@ -2127,8 +2127,8 @@ void scaled_fixed_product(BigUnsigned::LimbView left, BigUnsigned::LimbView righ
 // rounded recurrence without relying on unproved negligible errors.
 // For negative x take the reciprocal, reversing endpoints.
 Interval exp_series(const Fraction& x, unsigned long work) {
-    // Only exp_interval calls this kernel: exp/tanh dispatch zero before
-    // exact argument reduction, and all cached centers are nonzero.
+    // Both exponential reconstruction paths reduce the argument first.
+    // Exp/tanh dispatch zero before reduction; cached centers are nonzero.
     const Fraction magnitude = absolute(x);
     const unsigned long max_terms = work / 2ul + 64ul;
     const unsigned long guard =
@@ -2222,9 +2222,9 @@ static unsigned long exp_reduction_bits(unsigned long work) {
     return std::min(16ul, std::max(6ul, work / 32ul));
 }
 
-Interval exp_interval(Fraction x, unsigned long work) {
-    // Preserve argument reduction, Taylor enclosure, and the exact
-    // outward-directed repeated-squaring reconstruction.
+// Share the exact argument reduction and resource cap between the
+// unscaled and normalized exponential reconstruction paths.
+static unsigned reduce_exponential_argument(Fraction& x, unsigned long work) {
     const unsigned long reduction_bits = exp_reduction_bits(work);
     const Fraction reduction_limit =
         Fraction(1L) / Fraction(static_cast<long>(1ul << reduction_bits));
@@ -2236,6 +2236,11 @@ Interval exp_interval(Fraction x, unsigned long work) {
         }
         x.halve();
     }
+    return halvings;
+}
+
+Interval exp_interval(Fraction x, unsigned long work) {
+    const unsigned halvings = reduce_exponential_argument(x, work);
     constexpr char reconstruction_error[] = "FloatMP exponential reconstruction precision overflow";
     const auto fixed_bits = Detail::checked_unsigned_add(
         Detail::checked_unsigned_add(work, static_cast<unsigned long>(halvings), reconstruction_error),
@@ -2290,6 +2295,52 @@ Interval exp_interval(Fraction x, unsigned long work) {
         Fraction(BigUnsigned(BigUnsigned::LimbView(
                      upper.data(), upper.size())),
                  fixed_bits)};
+}
+
+// Each positive endpoint is mantissa*2^scale, with an exactly
+// normalized mantissa in [1,2). The unbounded Integer scale grows
+// only O(halvings) bits, independently of the result's magnitude.
+struct ScaledExponentialEndpoint {
+    FloatMP mantissa;
+    Integer scale;
+};
+
+static std::pair<ScaledExponentialEndpoint, ScaledExponentialEndpoint>
+exp_scaled_interval(Fraction x, unsigned long work) {
+    const unsigned halvings = reduce_exponential_argument(x, work);
+    constexpr char error[] = "FloatMP exponential reconstruction precision overflow";
+    const auto fixed_bits = Detail::checked_unsigned_add(
+        Detail::checked_unsigned_add(work, static_cast<unsigned long>(halvings), error),
+        64ul, error);
+    const auto bounds = exp_series(x, fixed_bits - 56ul);
+    const auto precision = FloatMP::PrecisionType(
+        Detail::checked_unsigned_cast<std::size_t>(fixed_bits, error));
+    const FloatMP one(1, precision);
+    const FloatMP two(2, precision);
+    const auto normalize = [&](ScaledExponentialEndpoint& endpoint) {
+        // Initially the reduced exp is close to 1; after a square
+        // the rounded mantissa lies in [1,4]. These shifts are exact.
+        while (cmp(endpoint.mantissa, one) == Comparison::LESS) {
+            endpoint.mantissa = shft(endpoint.mantissa, Int(1));
+            endpoint.scale = endpoint.scale - Integer(1);
+        }
+        while (cmp(endpoint.mantissa, two) != Comparison::LESS) {
+            endpoint.mantissa = shft(endpoint.mantissa, Int(-1));
+            endpoint.scale = endpoint.scale + Integer(1);
+        }
+    };
+    const auto reconstruct = [&](const Fraction& bound, FloatMP::RoundingModeType direction) {
+        ScaledExponentialEndpoint endpoint{bound.rounded(fixed_bits, direction), Integer(0)};
+        normalize(endpoint);
+        for (unsigned i = 0u; i < halvings; ++i) {
+            endpoint.mantissa = mul(direction, endpoint.mantissa, endpoint.mantissa);
+            endpoint.scale = endpoint.scale + endpoint.scale;
+            normalize(endpoint);
+        }
+        return endpoint;
+    };
+    return {reconstruct(bounds.lower, FloatMP::ROUND_DOWNWARD),
+            reconstruct(bounds.upper, FloatMP::ROUND_UPWARD)};
 }
 
 // For |z| <= 1/3, log((1+z)/(1-z)) = 2 sum z^(2n+1)/(2n+1).
@@ -4320,6 +4371,57 @@ FloatMP exp(FloatMP::RoundingModeType mode, const FloatMP& x) {
             throw std::overflow_error("FloatMP exp argument range");
     }
     const Fraction input = rational_argument(x);
+    if (cmp(abs(x), FloatMP(1024, x.precision())) != Comparison::LESS) {
+        // Keep the existing ordinary and centered kernels. For large
+        // arguments, round normalized outward endpoints and add their
+        // exact binary scale only at the destination precision.
+        using Exponent = FloatMP::Exponent;
+        constexpr auto min_exponent = std::numeric_limits<Exponent>::min();
+        constexpr auto max_exponent = std::numeric_limits<Exponent>::max();
+        const Integer min_scale(min_exponent);
+        const Integer max_scale(max_exponent);
+        const auto round_endpoint = [&](const ScaledExponentialEndpoint& endpoint)
+            -> std::pair<int, FloatMP> {
+            const Integer base_exponent = endpoint.scale - Integer(bits - 1ul);
+            // Match the native ratio contract: an out-of-range normalized
+            // exponent is a checked error; a rounding carry at max is inf.
+            if (cmp(base_exponent, min_scale) == Comparison::LESS)
+                return {-1, FloatMP::zero(bits)};
+            if (cmp(base_exponent, max_scale) == Comparison::GREATER)
+                return {1, FloatMP::zero(bits)};
+            FloatMP result(endpoint.mantissa, mode, x.precision());
+            const Integer exponent = endpoint.scale + Integer(result.exponent());
+            if (cmp(exponent, max_scale) == Comparison::GREATER)
+                return {0, FloatMP::infinity(bits)};
+            // The exponent can only increase on a rounding carry.
+            // Convert its checked magnitude directly, also on LLP64.
+            const auto magnitude = exponent.magnitude().is_zero()
+                                     ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+            if (exponent.negative())
+                result._exponent = magnitude == (std::uint64_t{1} << 63u)
+                                     ? min_exponent : -static_cast<Exponent>(magnitude);
+            else
+                result._exponent = static_cast<Exponent>(magnitude);
+            return {0, std::move(result)};
+        };
+        unsigned long extra = 32ul;
+        for (;;) {
+            constexpr char error[] = "FloatMP certified precision overflow";
+            const auto guarded_work = Detail::checked_unsigned_add(
+                Detail::checked_unsigned_add(bits, extra, error), 16ul, error);
+            const auto bounds = exp_scaled_interval(input, guarded_work - 16ul);
+            auto lower = round_endpoint(bounds.first);
+            auto upper = round_endpoint(bounds.second);
+            if (lower.first == upper.first) {
+                if (lower.first != 0)
+                    throw std::overflow_error("FloatMP exponent overflow");
+                if (lower.second == upper.second)
+                    return std::move(lower.second);
+            }
+            extra = Detail::checked_unsigned_add(extra, extra,
+                                                 "FloatMP certified refinement overflow");
+        }
+    }
     return certified([&](unsigned long work) {
         return exp_half_centered_or_general(input, work);
     },

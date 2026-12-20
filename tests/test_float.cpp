@@ -111,6 +111,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_tiny_transcendentals();
     void test_floatmp_native_tiny_transcendentals();
     void test_floatmp_native_half_pi_limits();
+    void test_floatmp_scaled_exponential();
     void test_floatmp_ieee_conversion_boundaries();
     void test_floatmp_scalar_ratio_limits();
     void test_floatmp_computational_limits();
@@ -2362,6 +2363,58 @@ void TestFloatStandalone::test_floatmp_native_half_pi_limits() {
     }
 }
 
+// Independent references use 400-bit integer outward bounds on log(2)
+// (180 atanh terms), exact quotient binade selection, and 150 outward
+// Taylor terms for exp of the residual in [0,log(2)]. Both interval
+// endpoints determine the same floor significand and midpoint side.
+void TestFloatStandalone::test_floatmp_scaled_exponential() {
+    struct Reference {
+        int power;
+        bool negative;
+        unsigned bits;
+        BigUnsigned::Limb low_word, high_word;
+        FloatMP::Exponent exponent;
+        bool nearest_up;
+    };
+    const std::array<Reference, 12u> references = {{
+        {20, false, 2u, 0x2ULL, 0u, 1512774, true},
+        {20, false, 53u, 0x150abbf9d35028ULL, 0u, 1512723, true},
+        {20, false, 128u, 0xf22d9b27b1e8b695ULL, 0xa855dfce9a814783ULL, 1512648, true},
+        {20, true, 2u, 0x3ULL, 0u, -1512777, false},
+        {20, true, 53u, 0x1855160f1de291ULL, 0u, -1512828, true},
+        {20, true, 128u, 0x77ae3edbdac3b9eeULL, 0xc2a8b078ef148dcdULL, -1512903, true},
+        {40, false, 2u, 0x2ULL, 0u, 1586259972791LL, false},
+        {40, false, 53u, 0x1236f8df379d8dULL, 0u, 1586259972740LL, true},
+        {40, false, 128u, 0x0afb06db97b42fd8ULL, 0x91b7c6f9bcec6dafULL, 1586259972665LL, false},
+        {40, true, 2u, 0x3ULL, 0u, -1586259972794LL, true},
+        {40, true, 53u, 0x1c1beeabe4d55dULL, 0u, -1586259972845LL, true},
+        {40, true, 128u, 0x6257adb9c144a951ULL, 0xe0df755f26aaefc5ULL, -1586259972920LL, true}
+    }};
+    for (const auto& reference: references) {
+        const MultiplePrecision p(std::size_t{reference.bits});
+        const BigUnsigned significand(std::array<BigUnsigned::Limb, 2u>{
+            reference.low_word, reference.high_word});
+        const FloatMP lower(Dyadic(Integer::from_magnitude(significand, false),
+                                  reference.bits - 1u), p);
+        const auto upper = next(up, lower);
+        const FloatMP magnitude(TwoExp(reference.power), p);
+        const auto input = reference.negative ? -magnitude : magnitude;
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
+                                      (mode == FloatMP::ROUND_TO_NEAREST && reference.nearest_up);
+            const auto& expected = round_upward ? upper : lower;
+            const auto result = exp(mode, input);
+            ARIADNE_TESTING_PROVE(result.is_finite() && !result.is_zero());
+            ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+            ARIADNE_TESTING_PROVE(compare(result.significand(), expected.significand()) == 0);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.exponent(),
+                reference.exponent + (expected.exponent() - lower.exponent()));
+        }
+    }
+}
+
 void TestFloatStandalone::test_floatmp_ieee_conversion_boundaries() {
     const MultiplePrecision precision(128_bits);
     const auto largest = FloatMP::max(precision);
@@ -2457,6 +2510,17 @@ void TestFloatStandalone::test_floatmp_computational_limits() {
                     expect_overflow([&] { return exp(mode, x); });
                 }
             }
+        }
+    }
+    // These arguments are inside the reduction cap but their exact exp
+    // is outside the native exponent range (e>2 implies exp(2^64)>2^(2^64)).
+    for (auto p: {MultiplePrecision(53_bits), precision}) {
+        for (bool negative: {false, true}) {
+            const FloatMP magnitude(TwoExp(64), p);
+            const auto x = negative ? -magnitude : magnitude;
+            for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                             FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO})
+                expect_overflow([&] { return exp(mode, x); });
         }
     }
     expect_overflow([&] { return sin(near, FloatMP(TwoExp(4097), precision)); });
@@ -2695,6 +2759,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_tiny_transcendentals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_tiny_transcendentals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_half_pi_limits);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_exponential);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_elementary_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_log_native_exponents);

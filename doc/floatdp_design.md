@@ -2495,3 +2495,37 @@ binary scale, and a distinct audit of the native exponent range
 and rounding contract. Do not claim that all huge exp inputs
 are now supported. Native CI for EOP-64 pending. No new fixture,
 apply-format, dependency changes or propagation.
+
+
+## EOP-65: Scaled exponential reconstruction (20 December 2026)
+
+For |x|>=1024 use the same exact argument reduction and certified Taylor
+enclosure as exp_interval, with the original 2048-halving cap. Each
+outward endpoint is represented by a fixed-working-precision native
+FloatMP mantissa in [1,2) and an exact signed Integer binary scale.
+Normalize by exact shifts; at every square round lower downward and
+upper upward, double the scale, and normalize again. Positivity and
+monotonicity preserve the enclosure. The mantissa stays bounded by
+working precision plus the halving count and guard bits; the scale
+requires O(halvings) bits rather than space proportional to exp's
+exponent. The adaptive work loop returns only when both outward endpoints
+have the same target rounding or both prove the same checked exponent
+range failure. An exponent already out of range retains the checked
+native ratio error; a rounding carry at the upper limit retains infinity.
+Different endpoint classifications cause refinement. The existing
+resource cap, centered paths and ordinary |x|<1024 kernel are unchanged.
+No universal termination or resource guarantee is asserted.
+
+Tests: 48 independently certified target roundings for x=+/-2^20
+and +/-2^40 at p=2,53,128; exact lower significand, exponent, midpoint
+side and rounding carry are checked without materializing huge Rational
+results. Independent 400-bit integer log(2) enclosure (180 terms of
+the atanh(1/3) series, outward term divisions and tail), exact quotient
+binade selection, and 150 outward Taylor terms on the reduced residual
+plus tail <2^-400 determine these references. Sixteen additional checks
+for +/-2^64, p=53,128 and four modes assert the checked native exponent
+range error rather than a reconstruction allocation. No test removed.
+CI pending; no apply-format, propagation, or Gitlink changes. The
+native exponent boundary deserves further targeted independent fixtures.
+Bounds quadrants, negative powers, mixed exact arithmetic, explicit
+Rational conversion and performance remain open.
