@@ -2311,3 +2311,8 @@ or a reproduction under GCC 13; CI must confirm the warning is
 gone and all 45 generators reproduce the existing fixtures.
 No apply-format or propagation. Resource/performance audits remain
 open.
+
+
+## Preserve historical decimal fixture headers (EOP-55, 20 December 2026)
+
+EOP-54 compiled the standalone generators and verify-data reached the decimal generator after 12 successful generators. The first mismatch is byte 2 of big_unsigned_b131_decimal_random.tsv, with regenerated length one byte longer. The committed headers retain A20, A21 and A22, whereas the generator emits B131, B132 and B133. Restore the three historical header literals only; the one-byte length difference is consistent with the first mismatch. No data rows, random streams, arithmetic, fixtures or verification policy changed. Full byte-for-byte verification remains pending; the log does not establish equality of the remaining bytes. No apply-format or propagation.

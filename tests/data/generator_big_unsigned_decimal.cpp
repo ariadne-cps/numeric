@@ -50,7 +50,7 @@ void replay_b76(std::mt19937_64& engine) {
 
 std::string b131_decimal_random_fixture() {
     std::string out =
-        "# B131: original 1800 randomized decimal parsing visits from test_gcd_decimal().\n"
+        "# A20: original 1800 randomized decimal parsing visits from test_gcd_decimal().\n"
         "# repetition length source_decimal expected_hex canonical_decimal\n"
         "# Exact source stream after replaying all 2800 B76 mt19937_64(0xB16B00B5) visits.\n"
         "# Expected values computed with independent multiple-precision integer parsing; no GMP/Numeric/Boost.\n";
@@ -79,7 +79,7 @@ void replay_a20(std::mt19937_64& engine) {
 
 std::string b132_decimal_structured_fixture() {
     std::string out =
-        "# B132: all 484 structured decimal parsing visits from test_gcd_decimal().\n"
+        "# A21: all 484 structured decimal parsing visits from test_gcd_decimal().\n"
         "# ordinal source_decimal expected_hex canonical_decimal\n"
         "# Preserves every original check_long_parse input and the shared mt19937_64 stream.\n"
         "# Exact expectations computed with independent multiple-precision integers; no GMP/Numeric/Boost.\n";
@@ -159,7 +159,7 @@ std::string b132_decimal_structured_fixture() {
 
 std::string b133_decimal_format_fixture() {
     std::string out =
-        "# B133: all 1509 decimal-formatting oracle visits from test_gcd_decimal().\n"
+        "# A22: all 1509 decimal-formatting oracle visits from test_gcd_decimal().\n"
         "# ordinal source_hex expected_decimal\n"
         "# Preserves original source streams and boundary constructions; no GMP/Numeric/Boost.\n";
     std::size_t ordinal = 0u;
