@@ -103,6 +103,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_special_arithmetic();
     void test_floatmp_mixed_precision_arithmetic();
     void test_floatmp_mixed_exact_comparisons();
+    void test_floatmp_mixed_binary_arithmetic();
     void test_floatmp_neighbor_limits();
     void test_floatmp_ratio_ties_and_carry();
     void test_floatmp_negative_power_specials();
@@ -1993,6 +1994,73 @@ void TestFloatStandalone::test_floatmp_mixed_exact_comparisons() {
     }
 }
 
+void TestFloatStandalone::test_floatmp_mixed_binary_arithmetic() {
+    for (unsigned bits: {2u, 53u, 65u, 128u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const FloatMP smallest = FloatMP::min(p);
+        const FloatMP largest = FloatMP::max(p);
+        const FloatMP unit(1, p);
+        const ExactDouble one64(1.0);
+        const ExactDouble half64(0.5);
+        const FloatDP dp_one(one64, dp);
+        const FloatDP dp_half(half64, dp);
+        const auto check_result = [&](const FloatMP& actual, const FloatMP& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), p);
+            if (expected.is_nan()) {
+                ARIADNE_TESTING_PROVE(actual.is_nan());
+            } else {
+                ARIADNE_TESTING_PROVE(actual == expected);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+            }
+        };
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            for (const auto& input: {smallest, -smallest, largest, -largest}) {
+                check_result(mul(mode, input, one64), input);
+                check_result(mul(mode, dp_one, input), input);
+                check_result(div(mode, input, one64), input);
+                check_result(div(mode, input, dp_one), input);
+                check_result(add(mode, input, ExactDouble(0.0)), input);
+                check_result(sub(mode, ExactDouble(0.0), input), -input);
+            }
+            check_result(mul(mode, largest, dp_half), shft(largest, Int(-1)));
+            check_result(div(mode, smallest, half64), shft(smallest, Int(1)));
+            check_result(div(mode, one64, smallest), pow(mode, smallest, Int(-1)));
+            check_result(add(mode, smallest, dp_one),
+                         mode == FloatMP::ROUND_UPWARD ? next(up, unit) : unit);
+            check_result(sub(mode, dp_one, smallest),
+                         mode == FloatMP::ROUND_DOWNWARD || mode == FloatMP::ROUND_TOWARD_ZERO
+                             ? next(down, unit) : unit);
+            check_result(add(mode, largest, one64),
+                         mode == FloatMP::ROUND_UPWARD ? FloatMP::inf(p) : largest);
+            check_result(sub(mode, largest, dp_one),
+                         mode == FloatMP::ROUND_DOWNWARD || mode == FloatMP::ROUND_TOWARD_ZERO
+                             ? next(down, largest) : largest);
+            // Ordinary and special-value oracle: both operand orders,
+            // both binary64 public types, no intermediate rounding.
+            for (const auto& input: {FloatMP(Dyadic(3, 1u), p), FloatMP(Dyadic(-3, 2u), p),
+                                    FloatMP::zero(bits, true), FloatMP::inf(p),
+                                    -FloatMP::inf(p), FloatMP::nan(p)}) {
+                const Rational xq = static_cast<Rational>(input);
+                for (const auto& exact64: {ExactDouble(0.1), ExactDouble(-0.75),
+                                          ExactDouble(-0.0), ExactDouble(0x1p-1074),
+                                          ExactDouble(std::numeric_limits<double>::infinity())}) {
+                    const Rational yq(exact64);
+                    const FloatDP binary64_value(exact64, dp);
+                    check_result(add(mode, input, exact64), FloatMP(xq+yq, mode, p));
+                    check_result(add(mode, binary64_value, input), FloatMP(yq+xq, mode, p));
+                    check_result(sub(mode, input, binary64_value), FloatMP(xq-yq, mode, p));
+                    check_result(sub(mode, exact64, input), FloatMP(yq-xq, mode, p));
+                    check_result(mul(mode, input, binary64_value), FloatMP(xq*yq, mode, p));
+                    check_result(mul(mode, exact64, input), FloatMP(yq*xq, mode, p));
+                    check_result(div(mode, input, exact64), FloatMP(xq/yq, mode, p));
+                    check_result(div(mode, binary64_value, input), FloatMP(yq/xq, mode, p));
+                }
+            }
+        }
+    }
+}
+
 // Exponent limits are scalar metadata: these neighbors need no huge allocation.
 void TestFloatStandalone::test_floatmp_neighbor_limits() {
     for (unsigned bits: {2u, 65u}) {
@@ -3036,6 +3104,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_positive_powers);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_precision_arithmetic);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_exact_comparisons);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_binary_arithmetic);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponent_limit_oracle);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_precision_contracts);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_construction_oracle);

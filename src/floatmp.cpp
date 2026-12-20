@@ -463,9 +463,29 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
         Integer exact = Integer::from_magnitude(
             shift_left(high._significand, shift), high_negative);
         exact = low_negative ? exact - Integer(1) : exact + Integer(1);
-        const Integer denominator = Integer::from_magnitude(
-            shift_left(BigUnsigned(1u), shift), false);
-        return from_native_ratio(exact, denominator, high._exponent, p, mode);
+        // Round the padded signed integer before restoring its scale.
+        // Subtracting padding from the native exponent first would fail
+        // near INT64_MIN even if normalization recovers the result.
+        const Integer scale = Integer(high._exponent) - Integer(padding);
+        const Integer base = scale + Integer(exact.magnitude().bit_length()) - Integer(p);
+        constexpr auto minimum = std::numeric_limits<Exponent>::min();
+        constexpr auto maximum = std::numeric_limits<Exponent>::max();
+        if (cmp(base, Integer(minimum)) == Comparison::LESS ||
+            cmp(base, Integer(maximum)) == Comparison::GREATER)
+            throw std::overflow_error("FloatMP exponent overflow");
+        FloatMP result(p);
+        result._negative = exact.negative();
+        result._significand = exact.magnitude();
+        round_scaled_integer(result, 0, mode);
+        const Integer exponent = scale + Integer(result._exponent);
+        if (cmp(exponent, Integer(maximum)) == Comparison::GREATER)
+            return infinity(p, result._negative);
+        const auto magnitude = exponent.magnitude().is_zero()
+                                 ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+        result._exponent = exponent.negative()
+            ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
+            : static_cast<Exponent>(magnitude);
+        return result;
     }
 
     // For short results, shared shifted-combine kernels avoid an owning
@@ -1303,68 +1323,154 @@ FloatMP& idiv(FloatMP::RoundingModeType mode, FloatMP& a, const FloatMP& b) {
     return a = FloatMP::div(a, b, static_cast<unsigned long>(a.precision().bits()), mode);
 }
 
+FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
+                              const ExactDouble& y, char operation, bool reverse) {
+    const auto precision = x.precision();
+    const auto bits = static_cast<unsigned long>(precision.bits());
+    // Binary64 is an exact dyadic at 53 bits, including subnormals.
+    // Rational import is bounded here and deliberately canonicalizes
+    // signed zero, as the previous mixed arithmetic did.
+    const Rational q(y);
+    const FloatMP binary(q, ROUND_TO_NEAREST, MultiplePrecision(53_bits));
+    const bool additive = operation == '+' || operation == '-';
+    if (x.is_finite() && !x.is_zero() && binary.is_zero() && additive)
+        return reverse && operation == '-' ? -x : x;
+
+    if (!x.is_finite() || x.is_zero() || !binary.is_finite() || binary.is_zero()) {
+        // For all remaining special cases a finite nonzero x can be
+        // replaced by its sign: the exact result is zero, inf or NaN.
+        // If x is itself zero/nonfinite its Rational export is bounded.
+        const Rational proxy = x.is_finite() && !x.is_zero()
+                                 ? Rational(x.negative() ? -1 : 1)
+                                 : static_cast<Rational>(x);
+        const auto& a = reverse ? q : proxy;
+        const auto& b = reverse ? proxy : q;
+        switch (operation) {
+            case '+': return FloatMP(a + b, mode, precision);
+            case '-': return FloatMP(a - b, mode, precision);
+            case '*': return FloatMP(a * b, mode, precision);
+            default: return FloatMP(a / b, mode, precision);
+        }
+    }
+
+    const auto& a = reverse ? binary : x;
+    const auto& b = reverse ? x : binary;
+    if (additive) {
+        // The native sticky-term path handles arbitrarily separated
+        // binary scales. Do not first round binary64 to x.precision().
+        auto result = add_sub(a, b, bits, mode, operation == '-');
+        if (result.is_zero())
+            result.set_zero(false); // Rational cancellation had +0.
+        return result;
+    }
+
+    // Keep an exact, small integer ratio and a separate signed scale.
+    // Raw exponent addition/subtraction may overflow even for x*1
+    // or x/1 at the native limits, before normalization cancels it.
+    const bool product = operation == '*';
+    const bool negative = a.negative() != b.negative();
+    const BigUnsigned numerator = product
+        ? mul_big_unsigned(a.significand(), b.significand()) : a.significand();
+    const BigUnsigned denominator = product ? BigUnsigned(1u) : b.significand();
+    const Integer scale = product ? Integer(a.exponent()) + Integer(b.exponent())
+                                  : Integer(a.exponent()) - Integer(b.exponent());
+    // Compute the unrounded normalized exponent exactly; retain the
+    // checked range contract separately from the rounding carry.
+    Exponent k = checked_sub(floatmp_exponent_from_bit_length(numerator.bit_length()),
+                             floatmp_exponent_from_bit_length(denominator.bit_length()));
+    if (k >= 0) {
+        if (compare(numerator, shift_left(denominator, shift_amount(k))) < 0)
+            --k;
+    } else {
+        if (compare(shift_left(numerator, shift_amount(checked_sub(0, k))), denominator) < 0)
+            --k;
+    }
+    constexpr auto min_exponent = std::numeric_limits<Exponent>::min();
+    constexpr auto max_exponent = std::numeric_limits<Exponent>::max();
+    const Integer min_scale(min_exponent);
+    const Integer max_scale(max_exponent);
+    const Integer base_exponent = scale + Integer(k) - Integer(bits - 1ul);
+    if (cmp(base_exponent, min_scale) == Comparison::LESS ||
+        cmp(base_exponent, max_scale) == Comparison::GREATER)
+        throw std::overflow_error("FloatMP exponent overflow");
+
+    // Round exactly once with the scale removed, then restore it.
+    auto result = from_unsigned_ratio(numerator, denominator, 0, bits, mode, negative);
+    const Integer exponent = scale + Integer(result.exponent());
+    if (cmp(exponent, max_scale) == Comparison::GREATER)
+        return infinity(bits, negative);
+    const auto magnitude = exponent.magnitude().is_zero()
+                             ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+    if (exponent.negative())
+        result._exponent = magnitude == (std::uint64_t{1} << 63u)
+                             ? min_exponent : -static_cast<Exponent>(magnitude);
+    else
+        result._exponent = static_cast<Exponent>(magnitude);
+    return result;
+}
+
 FloatMP add(FloatMP::RoundingModeType mode, const FloatMP& a, const FloatDP& b) {
-    return FloatMP(Rational(a) + Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, ExactDouble(b.get_d()), '+', false);
 }
 
 FloatMP add(FloatMP::RoundingModeType mode, const FloatDP& a, const FloatMP& b) {
-    return FloatMP(Rational(a) + Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, ExactDouble(a.get_d()), '+', true);
 }
 
 FloatMP sub(FloatMP::RoundingModeType mode, const FloatMP& a, const FloatDP& b) {
-    return FloatMP(Rational(a) - Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, ExactDouble(b.get_d()), '-', false);
 }
 
 FloatMP sub(FloatMP::RoundingModeType mode, const FloatDP& a, const FloatMP& b) {
-    return FloatMP(Rational(a) - Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, ExactDouble(a.get_d()), '-', true);
 }
 
 FloatMP mul(FloatMP::RoundingModeType mode, const FloatMP& a, const FloatDP& b) {
-    return FloatMP(Rational(a) * Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, ExactDouble(b.get_d()), '*', false);
 }
 
 FloatMP mul(FloatMP::RoundingModeType mode, const FloatDP& a, const FloatMP& b) {
-    return FloatMP(Rational(a) * Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, ExactDouble(a.get_d()), '*', true);
 }
 
 FloatMP div(FloatMP::RoundingModeType mode, const FloatMP& a, const FloatDP& b) {
-    return FloatMP(Rational(a) / Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, ExactDouble(b.get_d()), '/', false);
 }
 
 FloatMP div(FloatMP::RoundingModeType mode, const FloatDP& a, const FloatMP& b) {
-    return FloatMP(Rational(a) / Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, ExactDouble(a.get_d()), '/', true);
 }
 
 FloatMP add(FloatMP::RoundingModeType mode, const FloatMP& a, const ExactDouble& b) {
-    return FloatMP(Rational(a) + Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, b, '+', false);
 }
 
 FloatMP add(FloatMP::RoundingModeType mode, const ExactDouble& a, const FloatMP& b) {
-    return FloatMP(Rational(a) + Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, a, '+', true);
 }
 
 FloatMP sub(FloatMP::RoundingModeType mode, const FloatMP& a, const ExactDouble& b) {
-    return FloatMP(Rational(a) - Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, b, '-', false);
 }
 
 FloatMP sub(FloatMP::RoundingModeType mode, const ExactDouble& a, const FloatMP& b) {
-    return FloatMP(Rational(a) - Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, a, '-', true);
 }
 
 FloatMP mul(FloatMP::RoundingModeType mode, const FloatMP& a, const ExactDouble& b) {
-    return FloatMP(Rational(a) * Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, b, '*', false);
 }
 
 FloatMP mul(FloatMP::RoundingModeType mode, const ExactDouble& a, const FloatMP& b) {
-    return FloatMP(Rational(a) * Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, a, '*', true);
 }
 
 FloatMP div(FloatMP::RoundingModeType mode, const FloatMP& a, const ExactDouble& b) {
-    return FloatMP(Rational(a) / Rational(b), mode, a.precision());
+    return FloatMP::mixed_binary(mode, a, b, '/', false);
 }
 
 FloatMP div(FloatMP::RoundingModeType mode, const ExactDouble& a, const FloatMP& b) {
-    return FloatMP(Rational(a) / Rational(b), mode, b.precision());
+    return FloatMP::mixed_binary(mode, b, a, '/', true);
 }
 
 FloatMP operator*(const TwoExp& t, const FloatMP& x) {

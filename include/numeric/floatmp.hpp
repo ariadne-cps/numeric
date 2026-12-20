@@ -234,6 +234,9 @@ class Float<MultiplePrecision> {
     static FloatMP round_scaled_endpoint(const FloatMP& mantissa, const Integer& scale,
                                          Rounding mode, PrecisionType precision,
                                          bool negative, int& range);
+    /** @brief Perform one-rounded mixed binary64 arithmetic at the FloatMP precision. */
+    static FloatMP mixed_binary(Rounding mode, const FloatMP& x,
+                                const ExactDouble& y, char operation, bool reverse);
     BigUnsigned _significand;
     unsigned long _precision;
     Exponent _exponent = 0;

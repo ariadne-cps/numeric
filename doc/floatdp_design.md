@@ -2715,3 +2715,35 @@ add/sub/mul/div with FloatDP and ExactDouble still materialize Rational.
 Explicit Rational export and set_precision also remain open, as do
 performance and the residual exp carry boundary. No apply-format,
 propagation or Gitlink changes. Native CI pending.
+
+
+## EOP-71: One-rounded mixed FloatMP/binary64 arithmetic (20 December 2026)
+
+EOP-70 functional CI 5/5 green, Format failed. The sixteen directed
+FloatMP/FloatDP and FloatMP/ExactDouble arithmetic overloads no longer
+export finite nonzero FloatMP operands to Rational. Import the bounded
+binary64 operand exactly at 53 bits (including subnormals). For addition
+and subtraction, use native add_sub at the FloatMP operand's precision,
+not the minimum of the operand precisions. Preserve canonical positive
+zero on exact cancellation, as in the former Rational path. For
+multiplication/division use an exact integer ratio with an independent
+Integer scale; compare the numerator/denominator leading positions to
+obtain the unrounded destination exponent and check its native range.
+Round the ratio once at scale zero, then restore the scale exactly;
+a carry above the maximum normalized exponent returns signed infinity.
+This avoids raw scale overflow before normalization (including min*1
+and max/1). For special values preserve the former Rational semantics:
+use a bounded sign representative of a finite nonzero FloatMP operand
+only when the magnitude is irrelevant to the result; addition or
+subtraction of exact zero returns the original nonzero operand (or its
+negation). No arbitrary Rational operand arithmetic API is introduced.
+
+Regression: p=2,53,65,128, four rounding modes, both native exponent
+limits and signs, exact identity operations, scale adjustments,
+reciprocal, sticky rounding near 1 and max, and exact Rational
+reference comparisons with ordinary values, binary64 subnormals,
+signed zeros, infinities and NaN. Both binary64 public operand types
+and both operand orders are exercised. No prior test removed.
+CI pending. Remaining: explicit conversion and precision changes,
+residual mathematical boundaries, performance and closure. No
+apply-format, propagation or Gitlink changes.
