@@ -2568,3 +2568,41 @@ INT64_MAX; the adjacent representable inputs tested do not hit that
 narrow region. CI pending. No apply-format or propagation. Next:
 audit Bounds quadrant resource handling, negative powers, mixed exact
 arithmetic, explicit Rational conversion and performance.
+
+
+## EOP-67: Native trigonometric interval critical masks (20 December 2026)
+
+EOP-66 completed all five functional workflows; Format failed.
+The global rounded subtraction used to test the interval width could
+fail even on a valid finite interval: adjacent minimum-exponent
+arguments have a width below the normalized native range; a sum of
+opposite extreme magnitudes need not be representable. Neither the
+critical mask nor the exact range hull requires that width as a float.
+
+Replace subtraction by exact comparison/metadata preflight on each
+nonnegative segment (negative segments are reflected as before).
+Below 1 there is no nonzero critical point. From zero to b>=8,
+two distinct endpoints with stored exponents >=3 (the integer 8-grid),
+or b>=16 with a<=b/2, the width is >=8>2*pi and all sectors occur.
+The exact half of b>=16 is representable. If b>=16 remains, a>b/2
+and at least one stored exponent is <3, hence b<2^(max(p_a,p_b)+4).
+So any remaining integer quadrant index has size bounded by input
+precision plus a constant, rather than an independent native exponent.
+The existing index certifier bypasses Rational import below 1;
+at or above 1 any negative stored exponent has magnitude at most p-1.
+Keep the exact adaptive pi quotient test and sector counting for
+remaining inputs. For intervals crossing zero, combine the reflected
+and positive masks, which is exact and avoids overflow in the width.
+
+The public sin/cos/tan Bounds already skip endpoint evaluations when
+their extrema/poles are established. Tests cover eight full-mask
+intervals (including adjacent maxima, opposite extremes, and ordinary
+intervals), four tiny intervals and five ordinary/degenerate masks,
+at p=53 and 128, including all three public hulls for wide/tiny inputs.
+No previous tests removed. Resource guarantee is relative to input
+precision; no universal pi refinement cap or extension of the raw
+trigonometric argument domain is claimed. Narrow huge inputs whose
+raw endpoints exceed the existing trigonometric reduction limit may
+still raise that established exception. CI pending. No apply-format,
+propagation or Gitlink changes. Next: negative powers and mixed exact
+arithmetic, explicit Rational conversion and performance.

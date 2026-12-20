@@ -133,6 +133,7 @@ class TestFloatBounds : public Ariadne::Testing::ContextFixture {
     Void test_aliasing();
     Void test_monotone_functions();
     Void test_trigonometric_functions();
+    Void test_native_trigonometric_interval_limits();
     Void regression_tests();
     static void add_cases(Ariadne::Testing::Suite& suite, const std::string& variant, PR precision);
 };
@@ -769,6 +770,71 @@ Void TestFloatBounds<PR>::test_trigonometric_functions() {
 }
 
 template<class PR>
+Void TestFloatBounds<PR>::test_native_trigonometric_interval_limits() {
+    if constexpr (Same<PR, MultiplePrecision>) {
+        const FloatMP zero(0, pr);
+        const FloatMP one(1, pr);
+        const FloatMP two(2, pr);
+        const FloatMP eight(8, pr);
+        const FloatMP sixteen(16, pr);
+        const FloatMP minimum = FloatMP::min(pr);
+        const FloatMP maximum = FloatMP::max(pr);
+        const FloatMP first = next(up, minimum);
+        const FloatMP last = next(down, maximum);
+        const FloatMP inf = FloatMP::inf(pr);
+        const auto check_full = [&](const FloatMP& a, const FloatMP& b) {
+            ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(a, b), 15u);
+            const FloatBoundsType x(a, b);
+            const auto sx = sin(x);
+            const auto cx = cos(x);
+            const auto tx = tan(x);
+            ARIADNE_TESTING_EXPECT_EQUAL(sx.lower_raw(), -one);
+            ARIADNE_TESTING_EXPECT_EQUAL(sx.upper_raw(), one);
+            ARIADNE_TESTING_EXPECT_EQUAL(cx.lower_raw(), -one);
+            ARIADNE_TESTING_EXPECT_EQUAL(cx.upper_raw(), one);
+            ARIADNE_TESTING_EXPECT_EQUAL(tx.lower_raw(), -inf);
+            ARIADNE_TESTING_EXPECT_EQUAL(tx.upper_raw(), inf);
+        };
+        check_full(last, maximum);
+        check_full(-maximum, -last);
+        check_full(-maximum, maximum);
+        check_full(zero, maximum);
+        check_full(minimum, maximum);
+        check_full(-maximum, minimum);
+        check_full(eight, sixteen);
+        check_full(-FloatMP(4, pr), FloatMP(4, pr));
+
+        // Distinct adjacent values at the minimum exponent have a
+        // width below the normalized FloatMP range, but no nonzero
+        // critical point. Check both the mask and all public wrappers.
+        const auto check_tiny = [&](const FloatMP& a, const FloatMP& b, unsigned mask) {
+            ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(a, b), mask);
+            const FloatBoundsType x(a, b);
+            const auto sx = sin(x);
+            const auto cx = cos(x);
+            const auto tx = tan(x);
+            ARIADNE_TESTING_EXPECT_EQUAL(sx.lower_raw(), sin(down, a));
+            ARIADNE_TESTING_EXPECT_EQUAL(sx.upper_raw(), sin(up, b));
+            ARIADNE_TESTING_EXPECT_EQUAL(cx.lower_raw(), min(cos(down, a), cos(down, b)));
+            ARIADNE_TESTING_EXPECT_EQUAL(cx.upper_raw(), one);
+            ARIADNE_TESTING_EXPECT_EQUAL(tx.lower_raw(), tan(down, a));
+            ARIADNE_TESTING_EXPECT_EQUAL(tx.upper_raw(), tan(up, b));
+        };
+        check_tiny(minimum, first, 0u);
+        check_tiny(-first, -minimum, 0u);
+        check_tiny(-minimum, minimum, 1u);
+        check_tiny(zero, minimum, 1u);
+
+        // Narrow ordinary intervals must not be widened to a full period.
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(one, two), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(-two, -one), 8u);
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(-two, two), 11u);
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(one, one), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(zero, zero), 1u);
+    }
+}
+
+template<class PR>
 Void TestFloatBounds<PR>::regression_tests() {
     RawFloatType inf_ = RawFloatType::inf(pr);
 
@@ -913,6 +979,8 @@ void TestFloatBounds<PR>::add_cases(Ariadne::Testing::Suite& suite,
     add("exact rounded arithmetic", &Fixture::test_exact_rounded_arithmetic);
     add("monotone functions", &Fixture::test_monotone_functions);
     add("trigonometric functions", &Fixture::test_trigonometric_functions);
+    if constexpr (Same<PR, MultiplePrecision>)
+        add("native trigonometric interval limits", &Fixture::test_native_trigonometric_interval_limits);
     add("regression tests", &Fixture::regression_tests);
 }
 

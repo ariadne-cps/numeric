@@ -3192,6 +3192,24 @@ static BigUnsigned floatmp_quadrant_index(const FloatMP& x) {
 static unsigned floatmp_positive_critical_mask(const FloatMP& a, const FloatMP& b) {
     if (a == b)
         return a.is_zero() ? 1u : 0u;
+    // No nonzero critical point occurs in [0,1).
+    if (b < FloatMP(1, b.precision()))
+        return a.is_zero() ? 1u : 0u;
+    // A width >=8 exceeds 2*pi. Establish it by comparisons and
+    // metadata, never by a rounded subtraction (which may overflow or
+    // underflow even though the interval itself is valid).
+    if (a.is_zero() && b >= FloatMP(8, b.precision()))
+        return 15u;
+    // Distinct values on the integer 8-grid differ by at least 8.
+    if (!a.is_zero() && a.exponent() >= 3 && b.exponent() >= 3)
+        return 15u;
+    // For b>=16, b/2 is exact and safely representable; b-a>=b/2>=8.
+    if (b >= FloatMP(16, b.precision()) && a <= hlf(b))
+        return 15u;
+    // If b>=16 remains, then a>b/2 and at least one stored exponent
+    // is <3. Thus b<2^(max(input precisions)+4); the integer part of
+    // either index fits within that scale. Nonzero arguments below 1
+    // never require importing a denominator, even at INT64_MIN.
     const auto first = floatmp_quadrant_index(a);
     const auto last = floatmp_quadrant_index(b);
     const auto count = sub(last, first);
@@ -3210,10 +3228,6 @@ unsigned floatmp_trig_critical_mask(const FloatMP& lower, const FloatMP& upper) 
     const FloatMP zero_value(0, lower.precision());
     if (lower == upper)
         return lower.is_zero() ? 1u : 0u;
-    // A certified width >=8 exceeds 2*pi. All sectors are present,
-    // without materializing the potentially enormous quadrant indices.
-    if (sub(FloatMP::ROUND_DOWNWARD, upper, lower) >= FloatMP(8, lower.precision()))
-        return 15u;
     if (lower >= zero_value)
         return floatmp_positive_critical_mask(lower, upper);
     const unsigned negative_mask = floatmp_positive_critical_mask(
