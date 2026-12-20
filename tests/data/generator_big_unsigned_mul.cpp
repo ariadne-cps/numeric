@@ -267,7 +267,7 @@ std::string b38() {
 
 std::string b136_b52() {
     std::string out =
-        "# B136 B52 multiply-kernel oracle: all 288 original n/m/mode visits.\n"
+        "# A25 B52 multiply-kernel oracle: all 288 original n/m/mode visits.\n"
         "# n m mode lhs_hex rhs_hex product_hex low_limbs low_product_hex\n"
         "# Exact mt19937_64(0xB5203232) source stream; independent exact integer multiplication.\n"
         "# No Numeric/GMP/Boost dependency.\n";
@@ -324,7 +324,7 @@ std::string b136_b52() {
 
 std::string b137_b53() {
     std::string out =
-        "# B137 B53 source-keyed multiplication oracle: 384 source pairs, 2304 low-product visits.\n"
+        "# A26 B53 source-keyed multiplication oracle: 384 source pairs, 2304 low-product visits.\n"
         "# n m mode lhs_hex rhs_hex len0 low0 len1 low1 len2 low2 len3 low3 len4 low4 len5 low5\n"
         "# Exact mt19937_64(0xB530B040) stream; independent exact integer multiplication.\n"
         "# No Numeric/GMP/Boost dependency.\n";
@@ -403,7 +403,7 @@ std::array<std::string, 6u> b138_general_multiply() {
     std::array<std::string, 6u> out;
     for (std::size_t part = 0u; part < out.size(); ++part) {
         out[part] =
-            "# B138 general multiply-kernel oracle part " + std::to_string(part) +
+            "# A27 general multiply-kernel oracle part " + std::to_string(part) +
             ": visits " + std::to_string(part * 1000u) + ".." +
             std::to_string(part * 1000u + 999u) + ".\n"
                                                   "# repetition n m low lhs_hex rhs_hex product_hex low_product_hex\n"
@@ -443,11 +443,11 @@ std::array<std::string, 6u> b138_general_multiply() {
 
 std::array<std::string, 2u> b139_karatsuba() {
     std::array<std::string, 2u> out{
-        "# B139 B8 Karatsuba cutoff oracle: 700 sources x 4 cutoffs = 2800 visits.\n"
+        "# A28 B8 Karatsuba cutoff oracle: 700 sources x 4 cutoffs = 2800 visits.\n"
         "# repetition n m lhs_hex rhs_hex product_hex\n"
         "# Exact mt19937_64(0xB8B8B8) stream; expected product independent of cutoff.\n"
         "# No Numeric/GMP/Boost dependency.\n",
-        "# B139 fixed Karatsuba cutoff oracle: 8 sources x 5 cutoffs = 40 visits.\n"
+        "# A28 fixed Karatsuba cutoff oracle: 8 sources x 5 cutoffs = 40 visits.\n"
         "# index n m lhs_hex rhs_hex product_hex\n"
         "# Continues the exact B8 mt19937_64(0xB8B8B8) stream after 700 source visits.\n"
         "# No Numeric/GMP/Boost dependency.\n"};
@@ -501,7 +501,7 @@ std::array<std::string, 2u> b139_karatsuba() {
 // width, not any BigUnsigned accumulation or multiplication implementation.
 std::string accumulation() {
     std::string out =
-        "# Independent BigUnsigned accumulate_product_into exact modular oracle, B112.\n"
+        "# Independent BigUnsigned accumulate_product_into exact modular oracle, A1.\n"
         "# length trial extra subtract left_hex right_hex initial_hex result_hex escaped\n"
         "# Inputs replay all original mt19937_64(0x23ACC00) draws, including overwritten ones.\n"
         "# Product uses independent radix-2^32 arithmetic; escape and low result modulo 2^(64*count).\n"

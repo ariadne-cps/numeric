@@ -2331,3 +2331,25 @@ EOP-56 verify-data reached power/division and reported a byte-2 mismatch with tw
 ## Aggregate native oracle verification (EOP-58, 20 December 2026)
 
 EOP-57 reached remaining division; byte-2 mismatch in b140. Restore historical A29--A34 header labels after checking one committed header per family. Replace fail-fast verify-data orchestration with a Numeric-local CMake script executing every generator, reporting each failure and returning failure if any generator fails. Preserve --verify, dependencies, generate-data and all fixtures. Keep this aggregate target permanently; remove its temporary CI invocation only after full success. No changes outside Numeric, no Gitlinks or production arithmetic changes. Native verification pending.
+
+
+## Remaining oracle header mismatches (EOP-59, 20 December 2026)
+
+EOP-58 aggregate verification executed all 45 native generators:
+42 passed, 3 failed. The remaining failures are integer_structural
+(integer_i66.tsv, byte 2, equal lengths 235202), big_unsigned_mul
+(big_unsigned_b136_b52.tsv, byte 2, lengths 774359/774360) and
+integer_random (integer_i17.tsv, byte 2, equal lengths 190919).
+All elementary-function generators, including the historical audit
+supplements, verified byte for byte. All previous header repairs
+are confirmed. Inspect all 19 not-yet-verified fixture headers
+from these three generators, including all six B138 segments.
+Restore historical B66/B41/B33, B17/B18, A25--A28 and A1 header
+labels (12 literals), with reversible source-only edits. Existing
+data rows, random streams, fixtures and verification policy unchanged.
+No changes outside Numeric, no Gitlinks or production arithmetic.
+Native verification of the remaining three generators is still
+pending; matching headers do not yet prove matching data. Retain
+the temporary CI step until the first complete success, then
+remove only its automatic invocation; preserve aggregate verify-data.
+No apply-format or propagation.

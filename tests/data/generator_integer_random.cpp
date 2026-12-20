@@ -98,7 +98,7 @@ std::pair<Signed, Signed> quotrem(const Signed& a, const Signed& b) {
 }
 std::string i17() {
     std::string out =
-        "# I17 independent signed arithmetic/shift oracle using exact multiple-precision integer calculations.\n"
+        "# B17 independent signed arithmetic/shift oracle using exact multiple-precision integer calculations.\n"
         "# rep lhs rhs sum difference product trunc_quotient trunc_remainder trunc_right_shift signed_left_shift (decimal)\n"
         "# Original C++ mt19937_64(0x51C0FFEE), generated in full then sampled 1/10: rep = 10*k+(7*k+3)%10.\n"
         "# bits=rep%130; every shift count 0..129 survives, including 31/32/33, 63/64/65 and 127/128/129.\n"
@@ -132,7 +132,7 @@ std::string i17() {
 }
 std::string i18() {
     std::string out =
-        "# I18 independent arithmetic oracle using exact multiple-precision signed integer calculations.\n"
+        "# B18 independent arithmetic oracle using exact multiple-precision signed integer calculations.\n"
         "# rep lhs rhs sum difference product trunc_quotient trunc_remainder (all decimal)\n"
         "# Original C++ mt19937_64(0x1A7E6EED), generated in full then sampled 1/10: rep = 10*k+(7*k+3)%10.\n"
         "# Includes all 7 operand-length modes, 6 sign combinations and original zero-dividend cases.\n";
