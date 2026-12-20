@@ -103,8 +103,9 @@ auto Operations<Bounds<F>>::_sin(const Bounds<F>& x) -> Bounds<F> {
         const unsigned critical = Detail::binary64_trig_critical_mask(a.get_d(), b.get_d());
         return Bounds<F>((critical & 8u) != 0u ? -one : min(sin(down, a), sin(down, b)),
                          (critical & 2u) != 0u ? one : max(sin(up, a), sin(up, b)));
+    } else {
+        return cos(x - hlf(_pi(x.precision())));
     }
-    return cos(x - hlf(_pi(x.precision())));
 }
 
 template<class F>
@@ -119,52 +120,53 @@ auto Operations<Bounds<F>>::_cos(const Bounds<F>& x) -> Bounds<F> {
         const unsigned critical = Detail::binary64_trig_critical_mask(a.get_d(), b.get_d());
         return Bounds<F>((critical & 4u) != 0u ? -one : min(cos(down, a), cos(down, b)),
                          (critical & 1u) != 0u ? one : max(cos(up, a), cos(up, b)));
-    }
-    typename F::RoundingModeType rnd = F::get_rounding_mode();
-    PR prec = x.precision();
-
-    const F one(1, prec);
-    const Bounds<F> pi_val = _pi(prec);
-    const Bounds<F> two_pi_val = 2 * pi_val;
-    if (x.error().raw() > two_pi_val.lower().raw()) {
-        return Bounds<F>(-one, +one);
-    }
-
-    F n(round(div(near, x.value_raw(), (two_pi_val.value_raw()))));
-    Bounds<F> y = x - 2 * (n * pi_val);
-
-    F rl(prec), ru(prec);
-    if (y.lower_raw() <= -pi_val.lower_raw()) {
-        if (y.upper_raw() <= 0.0_x) {
-            rl = -one;
-            ru = cos(up, y.upper_raw());
-        } else {
-            rl = -one;
-            ru = +one;
-        }
-    } else if (y.lower_raw() <= 0.0_x) {
-        if (y.upper_raw() <= 0.0_x) {
-            rl = cos(down, y.lower_raw());
-            ru = cos(up, y.upper_raw());
-        } else if (y.upper_raw() <= pi_val.lower_raw()) {
-            rl = cos(down, max(-y.lower_raw(), y.upper_raw()));
-            ru = +one;
-        } else {
-            rl = -one;
-            ru = +one;
-        }
     } else {
-        if (y.upper_raw() <= pi_val.lower_raw()) {
-            rl = cos(down, y.upper_raw());
-            ru = cos(up, y.lower_raw());
-        } else {
-            rl = -one;
-            ru = cos(up, min(y.lower_raw(), sub(down, two_pi_val.lower_raw(), y.upper_raw())));
-        }
-    }
+        typename F::RoundingModeType rnd = F::get_rounding_mode();
+        PR prec = x.precision();
 
-    F::set_rounding_mode(rnd);
-    return Bounds<F>(rl, ru);
+        const F one(1, prec);
+        const Bounds<F> pi_val = _pi(prec);
+        const Bounds<F> two_pi_val = 2 * pi_val;
+        if (x.error().raw() > two_pi_val.lower().raw()) {
+            return Bounds<F>(-one, +one);
+        }
+
+        F n(round(div(near, x.value_raw(), (two_pi_val.value_raw()))));
+        Bounds<F> y = x - 2 * (n * pi_val);
+
+        F rl(prec), ru(prec);
+        if (y.lower_raw() <= -pi_val.lower_raw()) {
+            if (y.upper_raw() <= 0.0_x) {
+                rl = -one;
+                ru = cos(up, y.upper_raw());
+            } else {
+                rl = -one;
+                ru = +one;
+            }
+        } else if (y.lower_raw() <= 0.0_x) {
+            if (y.upper_raw() <= 0.0_x) {
+                rl = cos(down, y.lower_raw());
+                ru = cos(up, y.upper_raw());
+            } else if (y.upper_raw() <= pi_val.lower_raw()) {
+                rl = cos(down, max(-y.lower_raw(), y.upper_raw()));
+                ru = +one;
+            } else {
+                rl = -one;
+                ru = +one;
+            }
+        } else {
+            if (y.upper_raw() <= pi_val.lower_raw()) {
+                rl = cos(down, y.upper_raw());
+                ru = cos(up, y.lower_raw());
+            } else {
+                rl = -one;
+                ru = cos(up, min(y.lower_raw(), sub(down, two_pi_val.lower_raw(), y.upper_raw())));
+            }
+        }
+
+        F::set_rounding_mode(rnd);
+        return Bounds<F>(rl, ru);
+    }
 }
 
 template<class F>
@@ -178,8 +180,9 @@ auto Operations<Bounds<F>>::_tan(const Bounds<F>& x) -> Bounds<F> {
             (Detail::binary64_trig_critical_mask(a.get_d(), b.get_d()) & 10u) != 0u)
             return Bounds<F>(-infinity_value, infinity_value);
         return Bounds<F>(tan(down, a), tan(up, b));
+    } else {
+        return sin(x) / cos(x);
     }
-    return sin(x) / cos(x);
 }
 
 template<class F>

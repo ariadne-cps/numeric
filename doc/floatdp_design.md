@@ -2026,3 +2026,21 @@ changed. C++ execution and additional independent extreme singleton
 and monotone interval tests remain pending. The FloatMP interval
 range reduction and domain policy remain separate audit items.
 No apply-format or propagation.
+
+
+## Trigonometric Bounds MSVC compilation (EOP-47, 20 December 2026)
+
+The maintainer's Windows x64 MSVC 14.52 Debug build of EOP-46
+reports C4702 (unreachable code, C2220 under /WX) in
+float_bounds.tpl.hpp:107,123,182 and the legacy cosine body.
+The FloatDP if constexpr branches return on all paths, but the
+FloatMP fallback bodies were written after them rather than in
+discarded else branches. Place the existing fallback of each of
+_sin, _cos and _tan in an explicit else block. For FloatDP the
+legacy code is now discarded during instantiation; for FloatMP
+the existing body remains selected. Verified by reversing the
+structural edit and indentation to recover the exact prior
+source of all three functions. No mathematical expression,
+precondition, test, oracle, Gitlink or workflow changes.
+Native MSVC compilation and EOP-46 Bounds tests remain pending.
+No apply-format or propagation.
