@@ -52,7 +52,7 @@ Nat low_limbs(Nat value, std::size_t count) {
 std::array<std::string, 5u> b134_buffer_arithmetic_fixtures() {
     std::array<std::string, 5u> out;
     for (std::size_t part = 0u; part < out.size(); ++part) {
-        out[part] = "# B134 buffer arithmetic visits " +
+        out[part] = "# A23 buffer arithmetic visits " +
                     std::to_string(part * 1000u) + ".." +
                     std::to_string(part * 1000u + 999u) + ".\n"
                                                           "# repetition n m low lhs_hex rhs_hex sum_hex difference_hex product_low_hex\n";
@@ -97,13 +97,13 @@ struct A24Fixtures {
 A24Fixtures b135_shifted_fixtures() {
     A24Fixtures result;
     result.sources =
-        "# B135 R38 shifted-operation base sources.\n"
+        "# A24 R38 shifted-operation base sources.\n"
         "# source_ordinal width case_index length_b a_hex b_hex\n";
     for (std::size_t part = 0u; part < result.expected.size(); ++part) {
         const std::size_t first = part < 7u ? part * 825u : 5775u + (part - 7u) * 275u;
         const std::size_t count = part < 7u ? 825u : 275u;
         result.expected[part] =
-            "# B135 R38 shifted-operation visits " +
+            "# A24 R38 shifted-operation visits " +
             std::to_string(first) + ".." +
             std::to_string(first + count - 1u) + ".\n"
                                                  "# ordinal width case_index sa sb comparison sum_hex difference_hex\n";

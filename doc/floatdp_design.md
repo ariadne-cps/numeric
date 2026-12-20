@@ -2316,3 +2316,8 @@ open.
 ## Preserve historical decimal fixture headers (EOP-55, 20 December 2026)
 
 EOP-54 compiled the standalone generators and verify-data reached the decimal generator after 12 successful generators. The first mismatch is byte 2 of big_unsigned_b131_decimal_random.tsv, with regenerated length one byte longer. The committed headers retain A20, A21 and A22, whereas the generator emits B131, B132 and B133. Restore the three historical header literals only; the one-byte length difference is consistent with the first mismatch. No data rows, random streams, arithmetic, fixtures or verification policy changed. Full byte-for-byte verification remains pending; the log does not establish equality of the remaining bytes. No apply-format or propagation.
+
+
+## Preserve historical views fixture headers (EOP-56, 20 December 2026)
+
+EOP-55 verify-data reached the views generator and failed at byte 2 of big_unsigned_b134_views_0.tsv (regenerated length one byte longer). Checked all 16 committed views/shifted fixture headers: five retain A23 and eleven retain A24. Restore these historical labels in the three generator header literals only. No fixture, arithmetic, input stream or verification policy changes. Full native verification remains pending; remove the temporary CI verify-data step only after complete success.
