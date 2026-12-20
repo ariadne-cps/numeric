@@ -11013,3 +11013,42 @@ CI pending; no apply-format, propagation, or Gitlink changes. The
 native exponent boundary deserves further targeted independent fixtures.
 Bounds quadrants, negative powers, mixed exact arithmetic, explicit
 Rational conversion and performance remain open.
+
+
+## EOP-66: Independent exponential exponent-boundary audit (20 December 2026)
+
+For output precision p, the normalized stored exponent is
+floor(x/log(2))-(p-1). The upper transition is x=(2^63+p-1)*log(2);
+the lower transition is x=(-2^63+p-1)*log(2). For p=65 and 128,
+construct the last positive argument magnitude below each absolute
+transition and its immediate successor. Both have highest binary
+exponent 62, hence input grid spacing 2^(63-p). All four modes must
+return a positive finite normalized value at the inside input, with
+stored exponent INT64_MAX or INT64_MIN, respectively. All four modes
+must report "FloatMP exponent overflow" at the adjacent outside input,
+preserving the checked native exponent contract rather than a reduction
+resource exception. Neither inside reference carries into a new binade.
+
+Independent derivation (Python exact Fraction and integer arithmetic):
+L=sum_{i=0}^{199} 2/((2i+1)*3^(2i+1)), U=L+9/(4*3^401);
+round L down and U up on the grid B=2^512. This bounds log(2).
+For each positive absolute transition coefficient K, floor(K*L*2^(p-63))
+and floor(K*U*2^(p-63)) agree, fixing the last inside input significand.
+For each signed input x, both endpoint quotients x/L,x/U give the same
+floor E. For the inside input, bound r=x-E*log(2) by both endpoint
+substitutions; 0<r<1. Round r outward on the B grid. With integer
+t_0=s_0=B, use 160 Taylor steps t_i=floor/ceil(t_(i-1)*r_scaled/(B*i)),
+sum each outward recurrence, and add ceil(2*B/161!) to the upper
+sum for the tail. Scaling by 2^(p-1)/B determines the same integer
+floor significand and strict midpoint side at both endpoints. These
+derive all four reference rows without using Numeric. The same 512-bit
+oracle independently rechecked all twelve EOP-65 reference rows,
+including exponent and nearest decision, with complete agreement.
+
+Add 32 evaluations (16 finite roundings and 16 checked errors);
+no production algorithm, previous assertions, TSV, generators or
+Gitlinks changed. This does not exercise a rounding carry exactly at
+INT64_MAX; the adjacent representable inputs tested do not hit that
+narrow region. CI pending. No apply-format or propagation. Next:
+audit Bounds quadrant resource handling, negative powers, mixed exact
+arithmetic, explicit Rational conversion and performance.

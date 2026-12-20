@@ -112,6 +112,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_native_tiny_transcendentals();
     void test_floatmp_native_half_pi_limits();
     void test_floatmp_scaled_exponential();
+    void test_floatmp_exponential_exponent_boundaries();
     void test_floatmp_ieee_conversion_boundaries();
     void test_floatmp_scalar_ratio_limits();
     void test_floatmp_computational_limits();
@@ -2415,6 +2416,66 @@ void TestFloatStandalone::test_floatmp_scaled_exponential() {
     }
 }
 
+// The last representable argument magnitude below each native exponent
+// transition and its successor are independently certified. Inputs have
+// highest binary exponent 62; the output scale is never materialized.
+void TestFloatStandalone::test_floatmp_exponential_exponent_boundaries() {
+    struct Reference {
+        unsigned bits;
+        bool negative;
+        BigUnsigned::Limb input_low, input_high;
+        BigUnsigned::Limb result_low, result_high;
+        bool nearest_up;
+    };
+    const std::array<Reference, 4u> references = {{
+        {65u, false, 0x62e42fefa39ef409ULL, 1u,
+                     0xfd12773b3a722d4eULL, 1u, false},
+        {65u, true,  0x62e42fefa39ef2a6ULL, 1u,
+                     0x088fb5cbc5bf1667ULL, 1u, false},
+        {128u, false, 0xd9177b7a2fcdaf21ULL, 0xb17217f7d1cf7a5bULL,
+                      0xb7904602d12b43f8ULL, 0xffffffffffffffffULL, false},
+        {128u, true,  0xbaafebb5d8183e3cULL, 0xb17217f7d1cf78fbULL,
+                      0x3c41c494a1e1fd12ULL, 0x8000000000000000ULL, true}
+    }};
+    for (const auto& reference: references) {
+        const MultiplePrecision p(std::size_t{reference.bits});
+        const BigUnsigned input_significand(std::array<BigUnsigned::Limb, 2u>{
+            reference.input_low, reference.input_high});
+        const FloatMP magnitude(Dyadic(Integer::from_magnitude(input_significand, false),
+                                      reference.bits - 63u), p);
+        const auto outside = next(up, magnitude);
+        const auto inside_input = reference.negative ? -magnitude : magnitude;
+        const auto outside_input = reference.negative ? -outside : outside;
+        const BigUnsigned result_significand(std::array<BigUnsigned::Limb, 2u>{
+            reference.result_low, reference.result_high});
+        const FloatMP lower(Dyadic(Integer::from_magnitude(result_significand, false),
+                                  reference.bits - 1u), p);
+        const auto upper = next(up, lower);
+        const auto exponent = reference.negative
+            ? std::numeric_limits<FloatMP::Exponent>::min()
+            : std::numeric_limits<FloatMP::Exponent>::max();
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
+                (mode == FloatMP::ROUND_TO_NEAREST && reference.nearest_up);
+            const auto& expected = round_upward ? upper : lower;
+            const auto result = exp(mode, inside_input);
+            ARIADNE_TESTING_PROVE(result.is_finite() && !result.is_zero());
+            ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+            ARIADNE_TESTING_PROVE(compare(result.significand(), expected.significand()) == 0);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.exponent(), exponent);
+            bool exponent_error = false;
+            try {
+                (void)exp(mode, outside_input);
+            } catch (const std::overflow_error& e) {
+                exponent_error = std::string(e.what()) == "FloatMP exponent overflow";
+            }
+            ARIADNE_TESTING_PROVE(exponent_error);
+        }
+    }
+}
+
 void TestFloatStandalone::test_floatmp_ieee_conversion_boundaries() {
     const MultiplePrecision precision(128_bits);
     const auto largest = FloatMP::max(precision);
@@ -2760,6 +2821,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_tiny_transcendentals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_half_pi_limits);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_exponential);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponential_exponent_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_elementary_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_log_native_exponents);
