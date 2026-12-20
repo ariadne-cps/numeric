@@ -1971,3 +1971,16 @@ mode checks. No new TSV, existing fixtures, generators, Gitlinks
 or workflows unchanged. Native build, full CI, sanitizer, generator
 verification, performance, Bounds audit and the prior standalone
 audit reconciliation remain pending. No apply-format or propagation.
+
+
+## Inverse circular MSVC compilation (EOP-44, 20 December 2026)
+
+The maintainer's Windows x64 MSVC 14.52 Release build for EOP-43
+reports C4459 at src/double.cpp:1039 (C2220 under /WX): the local
+double rounded in inverse_trig_certified hides Ariadne::rounded
+declared in numeric/rounding.hpp:264. Rename the local and its two
+uses to tiny_result; verify the change is solely an identifier rename.
+No numerical expression, branch, expected result, test, fixture,
+Gitlink or workflow changes. This is a compilation fix, not a new
+mathematical repair. EOP-43/44 native correctness and complete CI
+remain pending. No apply-format or propagation.

@@ -1036,12 +1036,12 @@ double inverse_trig_certified(double x, CertifiedInverseTrig function) {
     // For 0<t<=2^-28, both 0<t-atan(t)<t^3 and
     // 0<asin(t)-t<t^3 are below half either adjacent spacing.
     if (!arccosine && magnitude <= 0x1p-28) {
-        const double rounded = arctangent
+        const double tiny_result = arctangent
             ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
                    ? std::nextafter(magnitude, 0.0) : magnitude)
             : (positive_mode == ROUND_UPWARD
                    ? std::nextafter(magnitude, std::numeric_limits<double>::infinity()) : magnitude);
-        return result_negative ? -rounded : rounded;
+        return result_negative ? -tiny_result : tiny_result;
     }
 
     const bool endpoint = arctangent ? std::isinf(x) : magnitude == 1.0;
