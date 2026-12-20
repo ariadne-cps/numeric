@@ -118,6 +118,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_native_half_pi_limits();
     void test_floatmp_scaled_exponential();
     void test_floatmp_exponential_exponent_boundaries();
+    void test_floatmp_scaled_rounding_carry();
     void test_floatmp_ieee_conversion_boundaries();
     void test_floatmp_scalar_ratio_limits();
     void test_floatmp_computational_limits();
@@ -2828,6 +2829,89 @@ void TestFloatStandalone::test_floatmp_exponential_exponent_boundaries() {
     }
 }
 
+void TestFloatStandalone::test_floatmp_scaled_rounding_carry() {
+    // At the maximum stored exponent E, distinguish an out-of-range
+    // exact binade from a rounding carry out of the last finite binade.
+    // The following references are certified by exact integer powers:
+    // s^n has width p+k, floor(s^n/2^k)=2^p-1, and its nonzero
+    // remainder is above/below 2^(k-1) as indicated by nearest_up.
+    // In each case n*e+k=INT64_MAX.
+    struct CarryReference {
+        unsigned bits;
+        unsigned significand;
+        Nat degree;
+        FloatMP::Exponent scale;
+        bool nearest_up;
+    };
+    const std::array<CarryReference, 3u> references = {{
+        {3u, 5u, 239u, 38591514798555545LL, true},
+        {5u, 19u, 137u, 67323883480691790LL, false},
+        {5u, 19u, 250u, 36893488147419099LL, true}
+    }};
+    if constexpr (std::numeric_limits<std::size_t>::digits >= 64) {
+        for (const auto& reference: references) {
+            const MultiplePrecision p(std::size_t{reference.bits});
+            const FloatMP unit(1, p);
+            const FloatMP tiny(Dyadic(Integer(1), static_cast<std::size_t>(reference.scale)), p);
+            // Construct the exact input through native division and
+            // multiplication, and verify its metadata before powering.
+            const auto magnitude = mul(near, div(near, unit, tiny),
+                                       FloatMP(reference.significand, p));
+            ARIADNE_TESTING_EXPECT_EQUAL(magnitude.exponent(), reference.scale);
+            ARIADNE_TESTING_PROVE(compare(magnitude.significand(),
+                                          BigUnsigned(reference.significand)) == 0);
+            for (bool negative: {false, true}) {
+                const bool result_negative = negative && (reference.degree % 2u != 0u);
+                for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                 FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                    const bool carry = (mode == FloatMP::ROUND_TO_NEAREST && reference.nearest_up) ||
+                                       (result_negative ? mode == FloatMP::ROUND_DOWNWARD
+                                                        : mode == FloatMP::ROUND_UPWARD);
+                    const auto expected = carry ? FloatMP::inf(p) : FloatMP::max(p);
+                    const auto result = pow(mode, negative ? -magnitude : magnitude, reference.degree);
+                    ARIADNE_TESTING_PROVE(result == (result_negative ? -expected : expected));
+                    ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+                }
+            }
+        }
+    }
+
+    // Independent exact dyadic/ratio cases for the mixed binary64
+    // rounding path: in units of 2^INT64_MAX the last finite p=2
+    // significand is 3, its nearest midpoint is 7/2, and the next
+    // binade starts at 4. A tie rounds to the even next binade.
+    const MultiplePrecision p(2_bits);
+    const auto largest = FloatMP::max(p);
+    const auto leading = next(down, largest);
+    for (bool negative: {false, true}) {
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            const auto check_carry = [&](const FloatMP& result, bool nearest_up) {
+                const bool carry = (mode == FloatMP::ROUND_TO_NEAREST && nearest_up) ||
+                                   (negative ? mode == FloatMP::ROUND_DOWNWARD
+                                             : mode == FloatMP::ROUND_UPWARD);
+                const auto expected = carry ? FloatMP::inf(p) : largest;
+                ARIADNE_TESTING_PROVE(result == (negative ? -expected : expected));
+                ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+            };
+            const auto input = negative ? -largest : largest;
+            check_carry(mul(mode, input, ExactDouble(1.125)), false); // 27/8
+            check_carry(mul(mode, input, ExactDouble(1.25)), true);   // 15/4
+            check_carry(mul(mode, negative ? -leading : leading,
+                            ExactDouble(1.75)), true);               // 7/2, tie
+            check_carry(div(mode, input, ExactDouble(0.875)), false); // 24/7
+            check_carry(div(mode, input, ExactDouble(0.8125)), true); // 48/13
+            bool raised = false;
+            try {
+                (void)mul(mode, input, ExactDouble(1.5)); // 9/2, outside binade
+            } catch (const std::overflow_error& e) {
+                raised = std::string(e.what()) == "FloatMP exponent overflow";
+            }
+            ARIADNE_TESTING_PROVE(raised);
+        }
+    }
+}
+
 void TestFloatStandalone::test_floatmp_ieee_conversion_boundaries() {
     const MultiplePrecision precision(128_bits);
     const auto largest = FloatMP::max(precision);
@@ -3174,6 +3258,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_half_pi_limits);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_exponential);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponential_exponent_boundaries);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_rounding_carry);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_elementary_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_log_native_exponents);

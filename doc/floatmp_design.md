@@ -11262,3 +11262,36 @@ ordinary Rational exports, and exact versus rounded Dyadic imports.
 No existing test removed. CI pending. Remaining: targeted residual
 mathematical boundaries, benchmark and closure. No apply-format,
 propagation or Gitlink changes.
+
+
+## EOP-73: Native upper-exponent rounding-carry audit (20 December 2026)
+
+EOP-72 functional CI 5/5 green after fix d49edec routed the Dyadic
+constructor through the compact conversion operator; Format failed.
+The residual exp carry boundary is covered indirectly by its shared
+round_scaled_endpoint finalizer, also used by scaled powers. For
+(p,s,n,k,e)=(3,5,239,552,38591514798555545),
+(5,19,137,577,67323883480691790),
+(5,19,250,1057,36893488147419099), exact integer powering gives
+bit_length(s^n)=p+k, floor(s^n/2^k)=2^p-1, nonzero remainder,
+and n*e+k=INT64_MAX. The remainder is respectively above, below,
+above the midpoint. Test both operand signs and all four modes;
+the exact normalized exponent is representable, but a rounded
+carry must yield signed infinity. Construct input through native
+division/multiplication and check the exact significand and exponent.
+The fixtures also cover odd/even degree.
+
+Independently exercise the EOP-71 mixed ratio finalization at p=2:
+in units of 2^INT64_MAX, exact magnitudes 27/8,15/4,7/2,24/7,48/13
+straddle or hit the midpoint 7/2, within the last binade. Nearest
+ties carry to even; directed modes depend on sign. Magnitude 9/2
+is already outside the native binade and must throw the checked
+exponent error in every mode. These are exact arithmetic references,
+not results of Numeric itself. 72 new evaluations, plus input checks.
+No previous tests or production algorithms changed. Direct exp
+inputs producing a rounded carry at this extreme remain unexercised:
+their spacing is roughly 2^63 times the width of the output carry
+window expressed in the input domain. This is a declared coverage
+limitation, not a proof of an unreachable case. CI pending.
+Next: measured performance comparison and final audit, without
+expanding scope absent observed defects. No apply-format or propagation.
