@@ -1,0 +1,75 @@
+name: Numeric performance audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/numeric-performance-audit.yml'
+      - 'benchmarks/compare_floatmp_revisions.py'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BASELINE: 5d4bc0844d3ea0effbe3271af17b58279a2607f9
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config g++-13
+
+      - name: Verify identical benchmark inputs and dependency pins
+        run: |
+          git diff --exit-code "$BASELINE" "$GITHUB_SHA" -- \
+            CMakeLists.txt benchmarks/CMakeLists.txt \
+            benchmarks/benchmark_floatmp.cpp benchmarks/benchmark_backend_workload.hpp ss/
+          git worktree add --detach "$RUNNER_TEMP/numeric-baseline" "$BASELINE"
+          mkdir -p performance-results
+          {
+            echo "baseline=$BASELINE"
+            echo "candidate=$GITHUB_SHA"
+            uname -a
+            g++-13 --version
+            lscpu
+          } > performance-results/environment.txt
+
+      - name: Build both revisions in Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          for label in baseline candidate; do
+            source="$GITHUB_WORKSPACE"
+            if [ "$label" = baseline ]; then
+              source="$RUNNER_TEMP/numeric-baseline"
+            fi
+            cmake -S "$source" -B "$RUNNER_TEMP/build-$label" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-13 \
+              -DBUILD_PYTHON_BINDINGS=OFF -DWARNINGS_AS_ERRORS=ON
+            cmake --build "$RUNNER_TEMP/build-$label" --parallel "$(nproc)" --target benchmark_floatmp
+          done
+
+      - name: Compare ordinary FloatMP workloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t baseline < <(find "$RUNNER_TEMP/build-baseline" -type f -name benchmark_floatmp -perm -u+x)
+          mapfile -t candidate < <(find "$RUNNER_TEMP/build-candidate" -type f -name benchmark_floatmp -perm -u+x)
+          test "${#baseline[@]}" -eq 1
+          test "${#candidate[@]}" -eq 1
+          python3 benchmarks/compare_floatmp_revisions.py "$baseline" "$candidate" performance-results
+
+      - name: Upload raw benchmark results and comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: floatmp-performance-comparison
+          path: performance-results/

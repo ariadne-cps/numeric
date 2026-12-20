@@ -11295,3 +11295,26 @@ window expressed in the input domain. This is a declared coverage
 limitation, not a proof of an unreachable case. CI pending.
 Next: measured performance comparison and final audit, without
 expanding scope absent observed defects. No apply-format or propagation.
+
+
+## EOP-74: Reproducible comparative FloatMP performance audit (20 December 2026)
+
+Compare the pre-resource-audit EOP-60 revision 5d4bc0844d3ea0effbe3271af17b58279a2607f9
+with the candidate on the same Ubuntu x86 GCC 13 Release runner, without
+Python bindings. The benchmark driver, workload, CMake configuration and
+all four Gitlinks are identical at both revisions; enforce these conditions
+before building. Use the existing 62-operation battery at p=53,128,256,1024:
+256 operations per sample, seven samples, two warmups, two independent
+process runs per revision in ABBA order. Validate all 248 rows per run,
+matching operation sets and sample counts. Record the raw output, compiler,
+CPU, revisions, per-operation medians/MAD and ratios, and unweighted sums
+of medians. Screening flags require both comparisons to exceed 20%, 50 ns
+and twice the larger MAD; these are review thresholds, not a statistical
+significance test or a hard timing gate. The dedicated workflow runs on
+its own/script changes or manual dispatch, not every ordinary push.
+No production algorithm, benchmark workload or Gitlink changed. Synthetic
+parser/report tests verified locally; actual benchmark execution and
+performance assessment remain pending. The ordinary battery does not
+separately measure the new mixed/large-degree paths or extreme exponents;
+those resource/correctness properties are covered by targeted regressions.
+No apply-format or propagation. Review measured results before closure.
