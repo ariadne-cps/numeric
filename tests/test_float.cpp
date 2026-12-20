@@ -2059,7 +2059,7 @@ void TestFloatStandalone::test_floatmp_negative_power_specials() {
 void TestFloatStandalone::test_floatmp_native_negative_powers() {
     const auto min_degree = std::numeric_limits<Int>::min();
     const auto degree_magnitude = static_cast<std::uint64_t>(-(min_degree + 1)) + 1u;
-    for (unsigned bits: {2u, 53u, 65u, 128u}) {
+    for (unsigned bits: {2u, 3u, 53u, 65u, 128u}) {
         const MultiplePrecision p(std::size_t{bits});
         const FloatMP unit(1, p);
         const FloatMP minimum = FloatMP::min(p);
@@ -2087,8 +2087,13 @@ void TestFloatStandalone::test_floatmp_native_negative_powers() {
                 };
                 expect_exponent_error(negative ? -minimum : minimum, Int(-2));
                 expect_exponent_error(negative ? -maximum : maximum, Int(-1));
+                // 5/4 requires three significant bits. At p=2 use
+                // another exact non-power-of-two input below 1; p=3
+                // explicitly exercises 5/4 at its minimum precision.
+                const auto third_magnitude = bits == 2u ? FloatMP(Dyadic(3, 3u), p)
+                                                        : FloatMP(Dyadic(5, 2u), p);
                 for (auto magnitude: {FloatMP(Dyadic(3, 1u), p), FloatMP(Dyadic(3, 2u), p),
-                                      FloatMP(Dyadic(5, 2u), p)}) {
+                                      third_magnitude}) {
                     const auto input = negative ? -magnitude : magnitude;
                     for (Int power: {-1, -2, -3, -17}) {
                         // Exact rational reference, independent of the
