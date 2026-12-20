@@ -2353,3 +2353,25 @@ pending; matching headers do not yet prove matching data. Retain
 the temporary CI step until the first complete success, then
 remove only its automatic invocation; preserve aggregate verify-data.
 No apply-format or propagation.
+
+
+## Native oracle reproducibility checkpoint (EOP-60, 20 December 2026)
+
+EOP-59 commit 642aada913acb5b4dc1a6344df43e9c87930246b passed all
+five functional workflows (Ubuntu 50637379214, Windows 50637379275,
+macOS 50637379198, Sanitizers 50637379209, Coverage 50637379212).
+The Ubuntu x86 GCC 13 Release job explicitly reports success for
+"Verify independent oracle fixtures". The aggregate target requires
+every registered generator to succeed, so all 45 are verified
+byte for byte and the subsequent tracked-fixture diff check passed.
+Format 50637379220 remains failed in the observed remote metadata.
+
+As agreed with the maintainer, remove only the temporary verify-data
+invocation from ubuntu.yml and update the generator documentation.
+Keep the aggregate CMake target, its script, all 45 registrations,
+generator sources and fixtures unchanged. Run verify-data explicitly
+when generator or fixture content changes. All changes remain inside
+Numeric; no production arithmetic, Gitlinks or other workflow changes.
+EOP-60 CI pending. Resource-limit and performance audits remain open;
+the overall mathematical and propagation gates are not closed.
+No apply-format or propagation.

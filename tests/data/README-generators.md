@@ -1416,14 +1416,16 @@ ordinary grids, requiring all 1,464 operation/input pairs.
 
 ### EOP-53: native reproducibility in CI
 
-The Ubuntu 24.04 x86 GCC 13 Release job runs the existing
-`verify-data` target after the release library/tutorial checks.
-It builds all 45 registered standalone C++20 generators and executes
+From EOP-53 through EOP-59, the Ubuntu 24.04 x86 GCC 13 Release job ran
+`verify-data` after the release library/tutorial checks.
+The target builds all 45 registered standalone C++20 generators and executes
 their non-destructive `--verify` commands against the committed TSVs.
-A mismatch fails the job; the final Git diff check also rejects
-changes to tracked fixture files. No `generate-data` or `--write`
-is used in CI. The other platform/compiler configurations do not
-repeat this verification. Local equivalent:
+A mismatch fails the target. During that temporary CI run a final Git
+diff check also rejected changes to tracked fixture files; no
+`generate-data` or `--write` was used. EOP-59 completed this verification
+successfully. EOP-60 removes the automatic CI invocation, but retains
+the aggregate target. Run it explicitly whenever generators or fixtures
+are changed:
 
 ```sh
 cmake --build build --parallel --target verify-data
