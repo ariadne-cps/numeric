@@ -115,8 +115,10 @@ struct Nat {
     }
     /** @brief Shift the arbitrary-precision integer to the left. */
     Nat shl(std::size_t shift) const {
-        if (zero() || shift == 0)
-            return *this;
+        if (zero())
+            return Nat();
+        // Use the same limb loop for shift == 0, avoiding a vector copy.
+        // GCC 13 can diagnose that inlined copy as an out-of-bounds memmove.
         const std::size_t offset = shift / 64;
         const unsigned bits = static_cast<unsigned>(shift % 64);
         std::vector<std::uint64_t> out(w.size() + offset + 1, 0);

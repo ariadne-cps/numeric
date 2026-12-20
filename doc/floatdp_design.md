@@ -2280,3 +2280,34 @@ Gitlinks or other CI steps. No generate-data/--write. The new
 verification must complete successfully before the reproducibility
 gate is closed. Native result pending; resource limits and
 performance remain open. No apply-format or propagation.
+
+
+## Standalone generator GCC 13 compilation (EOP-54, 20 December 2026)
+
+The maintainer's EOP-53 Ubuntu x86 GCC 13 Release verify-data build
+fails in generator_floatmp_directed_bounds.cpp:71,79. GCC reports
+-Werror=array-bounds from the vector copy constructor inlined
+through Nat::shl at oracle_exact_integer.hpp:119 (memmove offset 8
+outside [0,8]). The diagnosed path is the zero/zero-shift early
+return by value, not a reported failing numerical comparison.
+The source is consistent with a GCC optimizer false positive for
+canonical Nat values; the diagnostic alone does not establish that.
+
+Avoid the problematic copy: return a default empty Nat for zero
+and use the existing limb-shift loop for all nonzero inputs,
+including shift zero. At shift zero the offset and bit count are
+zero, the carry branch is not entered, and the trailing zero limb
+is removed by the existing constructor. Positive shifts are
+unchanged. No warning suppression, optimization change, generator
+fixture change, production arithmetic or Gitlink change.
+
+Local extracted-method harness (canonical Nat, original and revised
+shl bodies) passed 16,480 exact comparisons per run, against both
+the old method and an independent bit-by-bit oracle: GCC 14.2
+and Clang 17 at -O3 with warnings as errors, and GCC 14.2 UBSan.
+Includes zero, single/multiple limbs, zero shift, word boundaries
+and shifts up to 4096. This is not a full native generator build
+or a reproduction under GCC 13; CI must confirm the warning is
+gone and all 45 generators reproduce the existing fixtures.
+No apply-format or propagation. Resource/performance audits remain
+open.
