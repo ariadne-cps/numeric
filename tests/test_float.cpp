@@ -104,6 +104,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_mixed_precision_arithmetic();
     void test_floatmp_mixed_exact_comparisons();
     void test_floatmp_mixed_binary_arithmetic();
+    void test_floatmp_native_exact_conversions();
     void test_floatmp_neighbor_limits();
     void test_floatmp_ratio_ties_and_carry();
     void test_floatmp_negative_power_specials();
@@ -2061,6 +2062,82 @@ void TestFloatStandalone::test_floatmp_mixed_binary_arithmetic() {
     }
 }
 
+void TestFloatStandalone::test_floatmp_native_exact_conversions() {
+    for (unsigned bits: {2u, 53u, 65u, 128u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const auto smallest = FloatMP::min(p);
+        const auto largest = FloatMP::max(p);
+        for (bool negative: {false, true}) {
+            const auto tiny = negative ? -smallest : smallest;
+            const auto huge = negative ? -largest : largest;
+            // Reducing precision at min and increasing precision at max
+            // are representable without materializing the binary scale.
+            const MultiplePrecision wider(std::size_t{bits + 1u});
+            auto expanded = huge;
+            expanded.set_precision(wider);
+            ARIADNE_TESTING_EXPECT_EQUAL(expanded.precision(), wider);
+            ARIADNE_TESTING_PROVE(expanded == huge);
+            if (bits > 2u) {
+                const MultiplePrecision narrower(std::size_t{bits - 1u});
+                auto reduced = tiny;
+                reduced.set_precision(narrower);
+                ARIADNE_TESTING_EXPECT_EQUAL(reduced.precision(), narrower);
+                ARIADNE_TESTING_PROVE(reduced == tiny);
+            }
+            auto unchanged = tiny;
+            bool range_error = false;
+            try {
+                unchanged.set_precision(wider);
+            } catch (const std::overflow_error& e) {
+                range_error = std::string(e.what()) == "FloatMP exponent overflow";
+            }
+            ARIADNE_TESTING_PROVE(range_error);
+            ARIADNE_TESTING_PROVE(unchanged == tiny);
+            ARIADNE_TESTING_EXPECT_EQUAL(unchanged.precision(), p);
+
+            bool fractional_error = false;
+            try {
+                (void)cast_integer(tiny);
+            } catch (const std::domain_error& e) {
+                fractional_error = std::string(e.what()) == "FloatMP is not an integer";
+            }
+            ARIADNE_TESTING_PROVE(fractional_error);
+
+            if constexpr (std::numeric_limits<std::size_t>::digits >= 64) {
+                for (const auto& source: {tiny, negative ? -next(up, smallest) : next(up, smallest)}) {
+                    const auto exact = static_cast<Dyadic>(source);
+                    const auto expected_distance = (std::uint64_t{1} << 63u) -
+                        (source == tiny ? bits - 1u : 0u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(exact.denominator_exponent(),
+                        static_cast<std::size_t>(expected_distance));
+                    ARIADNE_TESTING_EXPECT_EQUAL(exact.coefficient().negative(), negative);
+                    ARIADNE_TESTING_PROVE(FloatMP(exact, p) == source);
+                    for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                     FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO})
+                        ARIADNE_TESTING_PROVE(FloatMP(exact, mode, p) == source);
+                }
+            }
+
+            const FloatMP integral(negative ? -8 : 8, p);
+            ARIADNE_TESTING_EXPECT_EQUAL(cast_integer(integral), Integer(negative ? -8 : 8));
+            const FloatMP fraction(Dyadic(negative ? -3 : 3, 1u), p);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(cast_integer(fraction));
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(fraction), Rational(negative ? -3 : 3, 2));
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(integral), Rational(negative ? -8 : 8));
+        }
+        // Exact construction must not silently round. Explicit rounding
+        // is independently compared with the Rational path.
+        const Dyadic source(Integer(7), 3u);
+        if (bits == 2u)
+            ARIADNE_TESTING_EXPECT_EXCEPTION(FloatMP(source, p));
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            ARIADNE_TESTING_PROVE(FloatMP(source, mode, p) == FloatMP(Rational(source), mode, p));
+            ARIADNE_TESTING_PROVE(FloatMP(-source, mode, p) == FloatMP(Rational(-source), mode, p));
+        }
+    }
+}
+
 // Exponent limits are scalar metadata: these neighbors need no huge allocation.
 void TestFloatStandalone::test_floatmp_neighbor_limits() {
     for (unsigned bits: {2u, 65u}) {
@@ -3105,6 +3182,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_precision_arithmetic);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_exact_comparisons);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_binary_arithmetic);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_exact_conversions);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponent_limit_oracle);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_precision_contracts);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_construction_oracle);

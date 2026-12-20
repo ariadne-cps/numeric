@@ -2747,3 +2747,34 @@ and both operand orders are exercised. No prior test removed.
 CI pending. Remaining: explicit conversion and precision changes,
 residual mathematical boundaries, performance and closure. No
 apply-format, propagation or Gitlink changes.
+
+
+## EOP-72: Native precision and compact exact conversions (20 December 2026)
+
+EOP-71 functional CI 5/5 green; Format failed. Reuse the native
+FloatMP precision-changing constructor in set_precision; preserve
+nearest-even, signed specials and strong exception safety. Reject
+nonintegral cast_integer inputs using the significand and unsigned
+exponent distance before allocating a denominator. Integral export
+materializes only the necessary Integer, preserving its exact sign.
+
+Dyadic has a compact size_t denominator exponent. Export negative
+FloatMP exponents by unsigned magnitude, including INT64_MIN when
+size_t permits it. Import Dyadic directly from its coefficient and
+denominator metadata, with one native rounding; if the denominator
+exponent exceeds INT64_MAX, compute the normalized exponent using
+Integer and check the range before restoring the scale. Exact
+construction tests discarded coefficient bits rather than converting
+to Rational and comparing. Preserve special values and exactness
+exceptions. Explicit Rational export necessarily materializes
+numerator/denominator and retains its checked shift and allocation
+failure behavior; no arbitrary resource cap or approximation is added.
+Positive-scale Integer/Dyadic export likewise has intrinsic output cost.
+
+New regressions cover p=2,53,65,128, both signs, compact export/import
+at minimum and successor, precision changes at min/max, strong
+exception safety on widening minimum, early noninteger rejection,
+ordinary Rational exports, and exact versus rounded Dyadic imports.
+No existing test removed. CI pending. Remaining: targeted residual
+mathematical boundaries, benchmark and closure. No apply-format,
+propagation or Gitlink changes.

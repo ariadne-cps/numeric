@@ -824,7 +824,11 @@ FloatMP::operator Dyadic() const {
         return Dyadic(Integer::from_magnitude(
             shift_left(magnitude, shift_amount(_exponent)), _negative));
     }
-    const auto shift = shift_amount(checked_sub(0, _exponent));
+    // Dyadic stores the denominator exponent as size_t metadata;
+    // unlike Rational it need not materialize 2^shift.
+    const auto distance = static_cast<std::uint64_t>(-(_exponent + 1)) + 1u;
+    const auto shift = Detail::checked_unsigned_cast<std::size_t>(
+        distance, "FloatMP shift out of range");
     return Dyadic(Integer::from_magnitude(std::move(magnitude), _negative), shift);
 }
 
@@ -832,11 +836,23 @@ Integer cast_integer(const FloatMP& value) {
     if (!value.is_finite()) {
         throw std::domain_error("FloatMP cannot cast a nonfinite value to Integer");
     }
-    const Rational exact = static_cast<Rational>(value);
-    if (exact.denominator() != 1) {
-        throw std::domain_error("FloatMP is not an integer");
+    if (value.is_zero())
+        return Integer(0);
+    const auto& magnitude = value.significand();
+    const auto exponent = value.exponent();
+    if (exponent >= 0) {
+        const auto shift = Detail::checked_unsigned_cast<std::size_t>(
+            static_cast<std::uint64_t>(exponent), "FloatMP shift out of range");
+        return Integer::from_magnitude(shift_left(magnitude, shift), value.negative());
     }
-    return exact.numerator();
+    const auto distance = static_cast<std::uint64_t>(-(exponent + 1)) + 1u;
+    // Reject a fractional value before allocating a denominator, even
+    // when the distance exceeds the addressable size or INT64_MAX.
+    if (std::cmp_greater_equal(distance, magnitude.bit_length()) ||
+        floatmp_any_bits_below(magnitude, static_cast<std::size_t>(distance)))
+        throw std::domain_error("FloatMP is not an integer");
+    return Integer::from_magnitude(
+        shift_right(magnitude, static_cast<std::size_t>(distance)), value.negative());
 }
 
 Comparison cmp(const FloatMP& a, const Rational& b) {
@@ -911,12 +927,15 @@ FloatMP::Float(const ExactDouble& value, PrecisionType precision)
     : Float(value, ROUND_TO_NEAREST, precision) {}
 
 FloatMP::Float(const Dyadic& value, PrecisionType precision)
-    : Float(Rational(value), ROUND_TO_NEAREST, precision) {
-    // Unlike the explicitly rounded constructor, this conversion must be
-    // exact. In particular, a Dyadic with more significant bits than the
-    // requested precision cannot be silently rounded.
-    if (!this->is_nan() && cmp(*this, Rational(value)) != Comparison::EQUAL) {
-        throw std::runtime_error("FloatMP: Dyadic is not exactly representable at the requested precision");
+    : Float(value, ROUND_TO_NEAREST, precision) {
+    // Exactness depends on discarded coefficient bits, not on the
+    // (possibly enormous) denominator exponent.
+    if (value.is_finite() && !value.is_zero()) {
+        const auto& magnitude = value.coefficient().magnitude();
+        const auto width = magnitude.bit_length();
+        if (width > _precision &&
+            floatmp_any_bits_below(magnitude, width - _precision))
+            throw std::runtime_error("FloatMP: Dyadic is not exactly representable at the requested precision");
     }
 }
 
@@ -937,7 +956,45 @@ FloatMP::Float(const ExactDouble& value, RoundingModeType mode,
 
 FloatMP::Float(const Dyadic& value, RoundingModeType mode,
                PrecisionType precision)
-    : Float(Rational(value), mode, precision) {}
+    : Float(precision) {
+    if (!value.is_finite()) {
+        if (value.kind() == Dyadic::Kind::NaN)
+            *this = nan(precision);
+        else
+            *this = infinity(_precision, value.kind() == Dyadic::Kind::NegativeInfinity);
+        return;
+    }
+    if (value.is_zero())
+        return;
+    _significand = value.coefficient().magnitude();
+    _negative = value.coefficient().negative();
+    const auto distance = value.denominator_exponent();
+    // Normalize at the actual binary scale if representable. If the
+    // denominator exponent itself exceeds INT64_MAX, normalization
+    // may still recover a representable stored exponent.
+    if (std::cmp_less_equal(distance, std::numeric_limits<Exponent>::max())) {
+        round_scaled_integer(*this, -static_cast<Exponent>(distance), mode);
+        return;
+    }
+    const Integer scale = -Integer(distance);
+    const Integer base = scale + Integer(_significand.bit_length()) - Integer(_precision);
+    constexpr auto min_exponent = std::numeric_limits<Exponent>::min();
+    constexpr auto max_exponent = std::numeric_limits<Exponent>::max();
+    if (cmp(base, Integer(min_exponent)) == Comparison::LESS ||
+        cmp(base, Integer(max_exponent)) == Comparison::GREATER)
+        throw std::overflow_error("FloatMP exponent overflow");
+    round_scaled_integer(*this, 0, mode);
+    const Integer exponent = scale + Integer(_exponent);
+    if (cmp(exponent, Integer(max_exponent)) == Comparison::GREATER) {
+        *this = infinity(_precision, _negative);
+        return;
+    }
+    const auto magnitude = exponent.magnitude().is_zero()
+                             ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+    _exponent = exponent.negative()
+        ? (magnitude == (std::uint64_t{1} << 63u) ? min_exponent : -static_cast<Exponent>(magnitude))
+        : static_cast<Exponent>(magnitude);
+}
 
 FloatMP::Float(const Decimal& value, RoundingModeType mode,
                PrecisionType precision)
@@ -954,7 +1011,7 @@ void FloatMP::set_precision(PrecisionType precision) {
     } else if (is_zero()) {
         *this = zero(static_cast<unsigned long>(precision.bits()), _negative);
     } else {
-        *this = FloatMP(static_cast<Rational>(*this), ROUND_TO_NEAREST, precision);
+        *this = FloatMP(*this, ROUND_TO_NEAREST, precision);
     }
 }
 
@@ -1730,6 +1787,10 @@ FloatMP::Float(const Rational& q, RoundingModeType mode, PrecisionType pr)
 }
 
 FloatMP::operator Rational() const {
+    // Exact Rational export intrinsically owns a materialized integer
+    // numerator and denominator. Unlike Dyadic this operation cannot
+    // guarantee bounded storage for extreme exponents. Retain the
+    // checked shift/allocator errors, never approximate the result.
     if (is_nan())
         return Rational::nan();
     if (is_inf())
