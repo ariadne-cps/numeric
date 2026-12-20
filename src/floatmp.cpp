@@ -1379,6 +1379,19 @@ void multiply_scaled_endpoint(ScaledPositiveEndpoint& left,
     normalize_scaled_endpoint(left);
 }
 
+// The factor and result have the same working precision and direction.
+ScaledPositiveEndpoint power_scaled_endpoint(const ScaledPositiveEndpoint& factor,
+                                             std::uint64_t degree,
+                                             FloatMP::RoundingModeType direction) {
+    auto result = factor;
+    for (auto bit = std::bit_floor(degree) >> 1u; bit != 0u; bit >>= 1u) {
+        multiply_scaled_endpoint(result, result, direction);
+        if ((degree & bit) != 0u)
+            multiply_scaled_endpoint(result, factor, direction);
+    }
+    return result;
+}
+
 } // namespace
 
 FloatMP FloatMP::round_scaled_endpoint(const FloatMP& mantissa, const Integer& scale,
@@ -1455,13 +1468,7 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& x, Int exponent) {
         const auto evaluate = [&](FloatMP::RoundingModeType direction) {
             ScaledPositiveEndpoint factor{rec(direction, wide), reciprocal_scale};
             normalize_scaled_endpoint(factor);
-            auto result = factor;
-            for (auto bit = std::bit_floor(degree) >> 1u; bit != 0u; bit >>= 1u) {
-                multiply_scaled_endpoint(result, result, direction);
-                if ((degree & bit) != 0u)
-                    multiply_scaled_endpoint(result, factor, direction);
-            }
-            return result;
+            return power_scaled_endpoint(factor, degree, direction);
         };
         const auto lower = evaluate(FloatMP::ROUND_DOWNWARD);
         const auto upper = evaluate(FloatMP::ROUND_UPWARD);
@@ -1880,7 +1887,7 @@ FloatMP sqrt(FloatMP::RoundingModeType mode, const FloatMP& value) {
 
 FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& value, Nat exponent) {
     const unsigned long bits = static_cast<unsigned long>(value.precision().bits());
-    const unsigned long degree = static_cast<unsigned long>(exponent);
+    const auto degree = static_cast<std::uint64_t>(exponent);
     if (degree == 0) {
         return FloatMP(std::int64_t{1}, value.precision());
     }
@@ -1896,8 +1903,8 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& value, Nat exponent) 
 
     // The operand is exactly sign * significand * 2^exponent.
     // A nonnegative integer power therefore has an exact integer
-    // significand and a binary scale. Round ONCE, after powering:
-    // multiplying already-rounded Floats would introduce double rounding.
+    // significand and a binary scale. For bounded degrees, keep the
+    // existing exact integer path and round once at the destination.
     if (degree == 1ul) {
         return value;
     }
@@ -1905,10 +1912,10 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& value, Nat exponent) 
     // Calculate exponent*degree with checked binary multiplication.
     // Exception: the unnormalized product may exceed Exponent even when
     // normalization cancels it (e.g. very large powers of exact one).
-    // Preserve the old general rational path in that rare situation.
+    // The scaled certifier below handles that case without Rational.
     FloatMP::Exponent product_scale = 0;
     FloatMP::Exponent doubled_scale = value._exponent;
-    unsigned long remaining_degree = degree;
+    auto remaining_degree = degree;
     bool scale_overflow = false;
     try {
         while (remaining_degree != 0ul) {
@@ -1926,7 +1933,9 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& value, Nat exponent) 
         scale_overflow = true;
     }
 
-    if (!scale_overflow) {
+    // Bound the exact temporary by 64*p bits. Preserve the existing
+    // short-degree optimizations; larger degrees use scaled bounds.
+    if (!scale_overflow && degree <= 64u) {
         FloatMP result(bits);
         result._negative = value._negative && ((degree & 1ul) != 0ul);
         if (bits <= 64u && degree <= 16ul) {
@@ -2002,11 +2011,53 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& value, Nat exponent) 
         return result;
     }
 
-    // Rare normalization-cancellation/scale-overflow fallback.
-    // Keep an exact rational result and one final rounding, without
-    // roundtrips through mpq_t/mpz_t. Rational::pow is native.
-    const Rational exact = static_cast<Rational>(value);
-    return FloatMP(pow(exact, exponent), mode, value.precision());
+    // Normalize before powering, so the exact scale can cancel the
+    // significand normalization even beyond the signed exponent range.
+    const bool negative = value.negative() && ((degree & 1u) != 0u);
+    const Integer scale = Integer(value.exponent()) + Integer(bits - 1ul);
+    FloatMP normalized = abs(value);
+    normalized._exponent = -static_cast<FloatMP::Exponent>(bits - 1ul);
+
+    // Write the significand as odd*2^t, with odd width w. A dyadic
+    // rounding boundary at precision p has odd width <=p+1 (including
+    // representable values, midpoints and binade boundaries).
+    // If n*(w-1)>p, odd^n has width >=p+2 and cannot hit a boundary.
+    // Otherwise n*w<=2p for w>=2, so 2p working bits suffice to
+    // compute every intermediate power exactly, including ties.
+    // The power-of-two case w=1 is always exact.
+    std::size_t trailing = 0u;
+    for (auto word: value.significand().limbs()) {
+        if (word != 0u) {
+            trailing += static_cast<std::size_t>(std::countr_zero(word));
+            break;
+        }
+        trailing += 64u;
+    }
+    const auto odd_width = value.significand().bit_length() - trailing;
+    unsigned long extra = 32ul + static_cast<unsigned long>(std::bit_width(degree));
+    if (odd_width > 1u && degree <= bits / (odd_width - 1u))
+        extra = std::max(extra, bits);
+    for (;;) {
+        constexpr char error[] = "FloatMP positive power precision overflow";
+        const auto work = Detail::checked_unsigned_add(bits, extra, error);
+        const auto precision = FloatMP::PrecisionType(
+            Detail::checked_unsigned_cast<std::size_t>(work, error));
+        const ScaledPositiveEndpoint factor{FloatMP(normalized, precision), scale};
+        const auto lower = power_scaled_endpoint(factor, degree, FloatMP::ROUND_DOWNWARD);
+        const auto upper = power_scaled_endpoint(factor, degree, FloatMP::ROUND_UPWARD);
+        int lower_range = 0, upper_range = 0;
+        auto rounded_lower = FloatMP::round_scaled_endpoint(
+            lower.mantissa, lower.scale, mode, value.precision(), negative, lower_range);
+        const auto rounded_upper = FloatMP::round_scaled_endpoint(
+            upper.mantissa, upper.scale, mode, value.precision(), negative, upper_range);
+        if (lower_range == upper_range) {
+            if (lower_range != 0)
+                throw std::overflow_error("FloatMP exponent overflow");
+            if (rounded_lower == rounded_upper)
+                return rounded_lower;
+        }
+        extra = Detail::checked_unsigned_add(extra, extra, error);
+    }
 }
 
 template<>

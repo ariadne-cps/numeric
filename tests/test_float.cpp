@@ -106,6 +106,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_ratio_ties_and_carry();
     void test_floatmp_negative_power_specials();
     void test_floatmp_native_negative_powers();
+    void test_floatmp_native_positive_powers();
     void test_floatmp_decimal_extreme_scales();
     void test_checked_precision_arithmetic();
     void test_floatmp_transcendental_specials();
@@ -2123,6 +2124,81 @@ void TestFloatStandalone::test_floatmp_native_negative_powers() {
     }
 }
 
+void TestFloatStandalone::test_floatmp_native_positive_powers() {
+    // At odd precision the native minimum is an exact even power of
+    // two. Its exact square root has a stored exponent whose double
+    // underflows int64_t, although the normalized square is the minimum.
+    for (unsigned bits: {53u, 65u, 129u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const FloatMP smallest = FloatMP::min(p);
+        const FloatMP largest = FloatMP::max(p);
+        const auto root = sqrt(near, smallest);
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            ARIADNE_TESTING_PROVE(pow(mode, root, Nat(2)) == smallest);
+            ARIADNE_TESTING_PROVE(pow(mode, -root, Nat(2)) == smallest);
+            for (const auto& magnitude: {smallest, largest}) {
+                for (bool negative: {false, true}) {
+                    bool raised = false;
+                    try {
+                        (void)pow(mode, negative ? -magnitude : magnitude, Nat(2));
+                    } catch (const std::overflow_error& e) {
+                        raised = std::string(e.what()) == "FloatMP exponent overflow";
+                    }
+                    ARIADNE_TESTING_PROVE(raised);
+                }
+            }
+        }
+    }
+
+    // 3^65 has 104 bits and ends in binary 11; 3^66 has 105 bits
+    // and ends in 01. At p=103/104 respectively these are exact
+    // halfway cases with opposite retained parity. Also check exact
+    // representability and non-ties against the independent Rational.
+    for (unsigned bits: {2u, 53u, 103u, 104u, 105u, 106u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        for (const auto& magnitude: {FloatMP(Dyadic(3, 1u), p), FloatMP(Dyadic(3, 2u), p)}) {
+            for (bool negative: {false, true}) {
+                const auto input = negative ? -magnitude : magnitude;
+                for (Nat degree: {Nat(64), Nat(65), Nat(66)}) {
+                    const auto exact = pow(static_cast<Rational>(input), degree);
+                    for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                     FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                        const FloatMP expected(exact, mode, p);
+                        ARIADNE_TESTING_PROVE(pow(mode, input, degree) == expected);
+                    }
+                }
+            }
+        }
+    }
+
+    // n<=2^64-1, d=2^-191: 0<(1+d)^n-(1+n*d)<(n*d)^2
+    // <2^-254 (n*d<1/2). The linear term is exactly on the p=192
+    // grid above 1 and the positive correction is below half an ulp.
+    const MultiplePrecision p(192_bits);
+    const FloatMP unit(1, p);
+    const auto magnitude = next(up, unit);
+    const auto max_degree = std::numeric_limits<Nat>::max();
+    for (Nat degree: {max_degree, static_cast<Nat>(max_degree - 1u)}) {
+        const FloatMP correction(Dyadic(Integer(degree), 191u), p);
+        const auto lower = add(down, unit, correction);
+        const auto upper = next(up, lower);
+        for (bool negative: {false, true}) {
+            const bool result_negative = negative && (degree % 2u != 0u);
+            for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                             FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                const bool away = result_negative ? mode == FloatMP::ROUND_DOWNWARD
+                                                  : mode == FloatMP::ROUND_UPWARD;
+                const auto expected = away ? upper : lower;
+                ARIADNE_TESTING_PROVE(pow(mode, negative ? -magnitude : magnitude, degree) ==
+                                      (result_negative ? -expected : expected));
+                ARIADNE_TESTING_PROVE(pow(mode, negative ? -unit : unit, degree) ==
+                                      (result_negative ? -unit : unit));
+            }
+        }
+    }
+}
+
 void TestFloatStandalone::test_floatmp_decimal_extreme_scales() {
     const MultiplePrecision precision(2_bits);
     const FloatMP small(TwoExp(-2000), precision);
@@ -2900,6 +2976,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ratio_ties_and_carry);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_negative_power_specials);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_negative_powers);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_positive_powers);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_mixed_precision_arithmetic);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponent_limit_oracle);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_precision_contracts);

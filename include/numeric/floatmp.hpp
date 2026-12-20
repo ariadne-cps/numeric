@@ -1010,7 +1010,7 @@ class Float<MultiplePrecision> {
     }
 
     // Square root is rounded from an exact integer-square-root enclosure.
-    // Natural powers use exact integer powering; negative powers use certified scaled bounds.
+    // Bounded natural powers use exact integers; other powers use certified scaled bounds.
     /** @brief Return the square root. */
     friend FloatMP sqrt(RoundingModeType mode, const FloatMP& x);
     /** @brief Raise the value to the specified power. */

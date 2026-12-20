@@ -2642,3 +2642,46 @@ including nearest and all directed modes. Existing fixtures unchanged.
 CI pending; no apply-format, propagation or Gitlink changes. Next:
 audit positive-power scale fallback, mixed exact arithmetic, explicit
 Rational conversion and performance.
+
+
+## EOP-69: Certified scaled positive integer powers (20 December 2026)
+
+EOP-68 functional CI 5/5 green after test-only fix 33536c0 (5/4 is
+not exactly representable at p=2; retain exact inputs and add p=3).
+Format failed. Replace the positive-power scale-overflow Rational
+fallback with the scaled outward powering introduced by EOP-68.
+Keep existing exact integer paths for n<=64 when the raw scale fits;
+the 64-degree cutoff bounds exact temporary width by 64*p and
+preserves the short-degree optimizations. This cutoff is an engineering
+choice, not a measured performance crossover. Use uint64_t degree
+throughout, avoiding a host unsigned-long narrowing. Normalize the
+input and carry its exact Integer scale, including e+p-1 outside
+int64_t. Share binary powering with negative powers and preserve
+the same checked destination exponent/carry contract.
+
+Positive powers can be exactly dyadic or exactly halfway. Write the
+significand as odd*2^t and let w be the odd part's bit width. For
+w=1 every product is exact. For w>=2, if n*(w-1)>p, odd^n has
+width >=p+2 and cannot coincide with a p-bit rounding boundary
+(exact representable values and midpoints have odd width <=p+1).
+Otherwise n*w<=2p, so at least 2p working bits make all products
+exact, including ties. Test the condition by division, avoiding
+overflow. Start with p+32+bit_width(n) or at least 2p in that
+exactness case, and refine until both endpoint roundings agree or
+both prove the same checked exponent failure. No universal resource
+or refinement cap asserted. Ordinary exact paths and previous
+regressions remain unchanged.
+
+Tests cover exact sqrt(min)^2 at odd p=53,65,129, where the raw
+scale product is below INT64_MIN but normalization recovers the
+minimum; min^2/max^2 checked errors, both signs and four modes.
+Compare degrees 64,65,66 with exact Rational at p=2,53,103,104,
+105,106 for 3/2 and 3/4, including halfway odd/even retained parity
+(3^65 has 104 bits, mod 4=3; 3^66 has 105 bits, mod 4=1).
+At p=192 use the maximum Nat and its predecessor with +/-1 and
++/-next(up,1). For d=2^-191, n<=2^64-1, binomial coefficients
+are <=n^j/j!, so the positive remainder after 1+n*d is less
+than (n*d)^2<2^-254, below half an ulp. This determines all four
+roundings without enormous exact powers. CI pending. No apply-format,
+propagation or Gitlink changes. Next: mixed exact arithmetic,
+explicit Rational conversion and performance.
