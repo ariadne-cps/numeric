@@ -3223,12 +3223,15 @@ Interval atan_interval(const Fraction& x, unsigned long work) {
                     small_atan(Fraction(1L) / x, work));
 }
 
+// Shared limit for native preflight and exact argument reduction.
+constexpr unsigned trig_max_halvings = 4096u;
+
 std::pair<Interval, Interval> sine_cosine_intervals(Fraction x,
                                                     unsigned long work,
                                                     TrigOutputs outputs) {
     unsigned halvings = 0;
     while (compare(absolute(x), Fraction(1L)) > 0) {
-        if (++halvings > 4096u) {
+        if (++halvings > trig_max_halvings) {
             throw std::overflow_error("FloatMP trigonometric argument too large");
         }
         x.halve();
@@ -4133,27 +4136,35 @@ FloatMP unary(FloatMP::RoundingModeType mode, const FloatMP& x) {
             return FloatMP::zero(bits, x.negative());
         }
     }
-    if (auto short_result = FloatMPShortTranscendentals::evaluate<OperationKind>(mode, x))
-        return std::move(*short_result);
-    const Fraction argument = rational_argument(x);
+    // Domain and existing reduction-limit decisions need only the native
+    // significand/exponent. In particular, never allocate 2^INT64_MAX
+    // merely to reject an invalid inverse-trigonometric argument.
     if constexpr (OperationKind == Function::arcsine || OperationKind == Function::arccosine) {
-        if (compare(absolute(argument), Fraction(1L)) > 0)
+        const auto magnitude_order = cmp(abs(x), FloatMP(1, x.precision()));
+        if (magnitude_order == Comparison::GREATER)
             return FloatMP::nan(bits);
-        if (compare(argument, Fraction(1L)) == 0) {
-            if constexpr (OperationKind == Function::arccosine) {
-                return FloatMP::zero(bits);
-            } else {
-                return certified(evaluate<Function::half_pi>, Fraction{}, mode, x.precision());
-            }
-        }
-        if (compare(argument, Fraction(-1L)) == 0) {
+        if (magnitude_order == Comparison::EQUAL) {
             if constexpr (OperationKind == Function::arcsine) {
-                return certified(evaluate<Function::negative_half_pi>, Fraction{}, mode, x.precision());
+                return certified(x.negative() ? evaluate<Function::negative_half_pi> : evaluate<Function::half_pi>,
+                                 Fraction{}, mode, x.precision());
             } else {
+                if (!x.negative())
+                    return FloatMP::zero(bits);
                 return certified(evaluate<Function::pi>, Fraction{}, mode, x.precision());
             }
         }
     }
+    if constexpr (OperationKind == Function::sine || OperationKind == Function::cosine ||
+                  OperationKind == Function::tangent) {
+        // Exactly the same limit as the halving loop: |x| <= 2^4096
+        // needs at most 4096 halvings. Reject larger values before import.
+        const auto limit = shft(FloatMP(1, x.precision()), static_cast<Int>(trig_max_halvings));
+        if (cmp(abs(x), limit) == Comparison::GREATER)
+            throw std::overflow_error("FloatMP trigonometric argument too large");
+    }
+    if (auto short_result = FloatMPShortTranscendentals::evaluate<OperationKind>(mode, x))
+        return std::move(*short_result);
+    const Fraction argument = rational_argument(x);
     if constexpr (OperationKind == Function::tangent) {
         // Tangent often needs only a few guard bits. Ambiguous bounds,
         // including a denominator spanning a pole, refine automatically.

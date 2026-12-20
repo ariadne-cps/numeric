@@ -2332,6 +2332,25 @@ void TestFloatStandalone::test_floatmp_computational_limits() {
     expect_overflow([&] { return exp(near, FloatMP(TwoExp(2050), precision)); });
     expect_overflow([&] { return sin(near, FloatMP(TwoExp(4097), precision)); });
     expect_overflow([&] { return pow(near, FloatMP::min(precision), Nat(2)); });
+    // The native maximum has a compact significand but an enormous binary
+    // exponent. Domain and resource checks must precede Rational import.
+    for (auto p: {MultiplePrecision(53_bits), precision}) {
+        const auto maximum = FloatMP::max(p);
+        const auto just_over_limit = next(up, FloatMP(TwoExp(4096), p));
+        for (auto magnitude: {maximum, just_over_limit}) {
+            for (bool negative: {false, true}) {
+                const auto x = negative ? -magnitude : magnitude;
+                for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                 FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                    ARIADNE_TESTING_PROVE(asin(mode, x).is_nan());
+                    ARIADNE_TESTING_PROVE(acos(mode, x).is_nan());
+                    expect_overflow([&] { return sin(mode, x); });
+                    expect_overflow([&] { return cos(mode, x); });
+                    expect_overflow([&] { return tan(mode, x); });
+                }
+            }
+        }
+    }
 }
 
 void TestFloatStandalone::test_floatmp_exact_series_thresholds() {

@@ -2375,3 +2375,31 @@ Numeric; no production arithmetic, Gitlinks or other workflow changes.
 EOP-60 CI pending. Resource-limit and performance audits remain open;
 the overall mathematical and propagation gates are not closed.
 No apply-format or propagation.
+
+
+## Native FloatMP resource audit: domain and reduction preflight (EOP-61, 20 December 2026)
+
+EOP-60 functional Ubuntu, Windows, macOS, Sanitizers and Coverage workflows
+passed; Format remains failed. The resource audit found that unary
+sin/cos/tan/asin/acos/atan imported every finite nonzero argument into
+an exact Rational before testing inverse-trig domain or the 4096-halving
+limit. FloatMP::max has a compact p-bit significand and INT64_MAX
+exponent; such a conversion can attempt enormous allocation.
+Move asin/acos domain and exact +/-1 dispatch to the native comparison,
+and move the existing sin/cos/tan magnitude guard ahead of import.
+For nonzero dyadic x, 4096 halvings suffice iff |x| <= 2^4096;
+the strict greater-than test preserves the accepted range and
+overflow_error contract, and shares the same limit with the kernel.
+No new numerical cutoff, oracle data, or relaxation of certification.
+The existing same-precision native comparison compares exponents before
+significands, without constructing Rational. Regressions cover both
+signs, all four modes, 53/128 bits, native max and next(2^4096).
+These are domain and exception contracts, not new numerical TSVs.
+
+Audit remains open: tiny native exponents in sin/cos/tan/atan/asin/acos
+and exp; huge atan and exp inputs; exponent-limit predecessor in tanh;
+quadrant-index materialization for narrow large Bounds; negative powers
+and mixed exact arithmetic; explicit Rational conversion (output size is
+inherently exponent-dependent). Log already normalizes the significand.
+Do not claim universal termination or full resource safety. Native
+regression execution pending; no apply-format, propagation or Gitlinks.
