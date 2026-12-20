@@ -14,7 +14,11 @@ OPERATIONS = 62
 ITERATIONS = 256
 SAMPLES = 7
 WARMUPS = 2
-ROW = re.compile(r"^\s*([a-z][a-z0-9_]*)\s+(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+)\s*$")
+# Ariadne Logging prefixes multiline report rows with a middle dot.
+# Accept the unadorned table too, without relaxing any row checks.
+ROW = re.compile(
+    r"^\s*(?:(?:\d+)?\||\u00b7)?\s*([a-z][a-z0-9_]*)\s+(\d+)\s+"
+    r"(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+)\s*$")
 
 
 def parse_report(report):
@@ -44,7 +48,8 @@ def run_pair(baseline, candidate, output):
     output.mkdir(parents=True, exist_ok=True)
     args = ["--iterations", str(ITERATIONS), "--samples", str(SAMPLES),
             "--bits", ",".join(map(str, BITS)), "--warmups", str(WARMUPS),
-            "--summary", "median,mad,count"]
+            "--summary", "median,mad,count", "--scheduler", "immediate",
+            "--theme", "none"]
     runs = {"baseline": [], "candidate": []}
     for label, executable in [("baseline", baseline), ("candidate", candidate),
                               ("candidate", candidate), ("baseline", baseline)]:
@@ -52,7 +57,14 @@ def run_pair(baseline, candidate, output):
         with path.open("w", encoding="utf-8") as log:
             subprocess.run([str(executable.resolve()), *args], stdout=log,
                            stderr=subprocess.STDOUT, check=True, timeout=900)
-        runs[label].append(parse_report(path.read_text(encoding="utf-8")))
+        raw = path.read_text(encoding="utf-8")
+        try:
+            runs[label].append(parse_report(raw))
+        except ValueError:
+            # Surface the actual report in the job log if its format changes.
+            print(f"Cannot parse {path.name}; last 30 lines:", flush=True)
+            print("\n".join(raw.splitlines()[-30:]), flush=True)
+            raise
     keys = set(runs["baseline"][0])
     if any(set(run) != keys for group in runs.values() for run in group):
         raise ValueError("benchmark workloads differ")
