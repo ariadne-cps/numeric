@@ -1347,6 +1347,76 @@ Bounds<FloatMP> fma(const FloatMP& a, const FloatMP& b, const FloatMP& c) {
                            fma(FloatMP::ROUND_UPWARD, a, b, c));
 }
 
+namespace {
+
+// A positive endpoint m*2^k, with 1<=m<2 and an exact signed scale.
+// Products are rounded outward at the working precision, not at the
+// destination precision. The scale never enters a native product.
+struct ScaledPositiveEndpoint {
+    FloatMP mantissa;
+    Integer scale;
+};
+
+void normalize_scaled_endpoint(ScaledPositiveEndpoint& endpoint) {
+    const auto precision = endpoint.mantissa.precision();
+    const FloatMP one(1, precision);
+    const FloatMP two(2, precision);
+    while (cmp(endpoint.mantissa, one) == Comparison::LESS) {
+        endpoint.mantissa = shft(endpoint.mantissa, Int(1));
+        endpoint.scale = endpoint.scale - Integer(1);
+    }
+    while (cmp(endpoint.mantissa, two) != Comparison::LESS) {
+        endpoint.mantissa = shft(endpoint.mantissa, Int(-1));
+        endpoint.scale = endpoint.scale + Integer(1);
+    }
+}
+
+void multiply_scaled_endpoint(ScaledPositiveEndpoint& left,
+                              const ScaledPositiveEndpoint& right,
+                              FloatMP::RoundingModeType direction) {
+    left.mantissa = mul(direction, left.mantissa, right.mantissa);
+    left.scale = left.scale + right.scale;
+    normalize_scaled_endpoint(left);
+}
+
+} // namespace
+
+FloatMP FloatMP::round_scaled_endpoint(const FloatMP& mantissa, const Integer& scale,
+                                       Rounding mode, PrecisionType precision,
+                                       bool negative, int& range) {
+    const auto bits = static_cast<unsigned long>(precision.bits());
+    constexpr auto min_exponent = std::numeric_limits<Exponent>::min();
+    constexpr auto max_exponent = std::numeric_limits<Exponent>::max();
+    const Integer min_scale(min_exponent);
+    const Integer max_scale(max_exponent);
+    const Integer base_exponent = scale - Integer(bits - 1ul);
+    // Match the native ratio contract: an out-of-range normalized
+    // exponent is a checked error; a rounding carry at max is inf.
+    range = 0;
+    if (cmp(base_exponent, min_scale) == Comparison::LESS) {
+        range = -1;
+        return zero(bits);
+    }
+    if (cmp(base_exponent, max_scale) == Comparison::GREATER) {
+        range = 1;
+        return zero(bits);
+    }
+    FloatMP result(negative ? -mantissa : mantissa, mode, precision);
+    const Integer exponent = scale + Integer(result.exponent());
+    if (cmp(exponent, max_scale) == Comparison::GREATER)
+        return infinity(bits, negative);
+    // The exponent can only increase on a rounding carry. Convert its
+    // checked magnitude directly, including INT64_MIN and LLP64.
+    const auto magnitude = exponent.magnitude().is_zero()
+                             ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+    if (exponent.negative())
+        result._exponent = magnitude == (std::uint64_t{1} << 63u)
+                             ? min_exponent : -static_cast<Exponent>(magnitude);
+    else
+        result._exponent = static_cast<Exponent>(magnitude);
+    return result;
+}
+
 // Other outward-rounded FloatMP operations are defined by Bounds<F> in
 // float_bounds.hpp; do not define competing overloads here.
 FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& x, Int exponent) {
@@ -1361,10 +1431,53 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& x, Int exponent) {
         return FloatMP::zero(bits, x.negative() && odd);
     if (x.is_zero())
         return FloatMP::infinity(bits, x.negative() && odd);
-    // The reciprocal of a rounded power need not be correctly rounded:
-    // compute the exact rational power, then round once.
-    const Rational exact = pow(static_cast<Rational>(x), exponent);
-    return FloatMP(exact, mode, x.precision());
+    // Form the reciprocal of the normalized magnitude, not the
+    // reciprocal of a rounded destination-precision power. The exact
+    // scale includes the leading bit position, even beyond INT64_MAX.
+    // -(exponent+1)+1 also handles the minimum signed Int.
+    const auto degree = static_cast<std::uint64_t>(-(exponent + 1)) + 1u;
+    const bool negative = x.negative() && odd;
+    const Integer reciprocal_scale = -(Integer(x.exponent()) + Integer(bits - 1ul));
+    FloatMP normalized = abs(x);
+    normalized._exponent = -static_cast<FloatMP::Exponent>(bits - 1ul);
+
+    // Powers of two have exact reciprocals and exact scaled products.
+    // For every other dyadic input, the reciprocal power has an odd
+    // denominator >1 and cannot equal a dyadic rounding boundary.
+    // Thus outward refinement is valid also at exact binade transitions.
+    unsigned long extra = 32ul + static_cast<unsigned long>(std::bit_width(degree));
+    for (;;) {
+        constexpr char error[] = "FloatMP negative power precision overflow";
+        const auto work = Detail::checked_unsigned_add(bits, extra, error);
+        const auto precision = FloatMP::PrecisionType(
+            Detail::checked_unsigned_cast<std::size_t>(work, error));
+        const FloatMP wide(normalized, precision);
+        const auto evaluate = [&](FloatMP::RoundingModeType direction) {
+            ScaledPositiveEndpoint factor{rec(direction, wide), reciprocal_scale};
+            normalize_scaled_endpoint(factor);
+            auto result = factor;
+            for (auto bit = std::bit_floor(degree) >> 1u; bit != 0u; bit >>= 1u) {
+                multiply_scaled_endpoint(result, result, direction);
+                if ((degree & bit) != 0u)
+                    multiply_scaled_endpoint(result, factor, direction);
+            }
+            return result;
+        };
+        const auto lower = evaluate(FloatMP::ROUND_DOWNWARD);
+        const auto upper = evaluate(FloatMP::ROUND_UPWARD);
+        int lower_range = 0, upper_range = 0;
+        auto rounded_lower = FloatMP::round_scaled_endpoint(
+            lower.mantissa, lower.scale, mode, x.precision(), negative, lower_range);
+        const auto rounded_upper = FloatMP::round_scaled_endpoint(
+            upper.mantissa, upper.scale, mode, x.precision(), negative, upper_range);
+        if (lower_range == upper_range) {
+            if (lower_range != 0)
+                throw std::overflow_error("FloatMP exponent overflow");
+            if (rounded_lower == rounded_upper)
+                return rounded_lower;
+        }
+        extra = Detail::checked_unsigned_add(extra, extra, error);
+    }
 }
 
 Comparison cmp(const FloatMP& a, const FloatDP& b) {
@@ -2297,15 +2410,8 @@ Interval exp_interval(Fraction x, unsigned long work) {
                  fixed_bits)};
 }
 
-// Each positive endpoint is mantissa*2^scale, with an exactly
-// normalized mantissa in [1,2). The unbounded Integer scale grows
-// only O(halvings) bits, independently of the result's magnitude.
-struct ScaledExponentialEndpoint {
-    FloatMP mantissa;
-    Integer scale;
-};
-
-static std::pair<ScaledExponentialEndpoint, ScaledExponentialEndpoint>
+// The exact Integer scale grows only O(halvings) bits.
+static std::pair<ScaledPositiveEndpoint, ScaledPositiveEndpoint>
 exp_scaled_interval(Fraction x, unsigned long work) {
     const unsigned halvings = reduce_exponential_argument(x, work);
     constexpr char error[] = "FloatMP exponential reconstruction precision overflow";
@@ -2315,28 +2421,11 @@ exp_scaled_interval(Fraction x, unsigned long work) {
     const auto bounds = exp_series(x, fixed_bits - 56ul);
     const auto precision = FloatMP::PrecisionType(
         Detail::checked_unsigned_cast<std::size_t>(fixed_bits, error));
-    const FloatMP one(1, precision);
-    const FloatMP two(2, precision);
-    const auto normalize = [&](ScaledExponentialEndpoint& endpoint) {
-        // Initially the reduced exp is close to 1; after a square
-        // the rounded mantissa lies in [1,4]. These shifts are exact.
-        while (cmp(endpoint.mantissa, one) == Comparison::LESS) {
-            endpoint.mantissa = shft(endpoint.mantissa, Int(1));
-            endpoint.scale = endpoint.scale - Integer(1);
-        }
-        while (cmp(endpoint.mantissa, two) != Comparison::LESS) {
-            endpoint.mantissa = shft(endpoint.mantissa, Int(-1));
-            endpoint.scale = endpoint.scale + Integer(1);
-        }
-    };
     const auto reconstruct = [&](const Fraction& bound, FloatMP::RoundingModeType direction) {
-        ScaledExponentialEndpoint endpoint{bound.rounded(fixed_bits, direction), Integer(0)};
-        normalize(endpoint);
-        for (unsigned i = 0u; i < halvings; ++i) {
-            endpoint.mantissa = mul(direction, endpoint.mantissa, endpoint.mantissa);
-            endpoint.scale = endpoint.scale + endpoint.scale;
-            normalize(endpoint);
-        }
+        ScaledPositiveEndpoint endpoint{bound.rounded(static_cast<unsigned long>(precision.bits()), direction), Integer(0)};
+        normalize_scaled_endpoint(endpoint);
+        for (unsigned i = 0u; i < halvings; ++i)
+            multiply_scaled_endpoint(endpoint, endpoint, direction);
         return endpoint;
     };
     return {reconstruct(bounds.lower, FloatMP::ROUND_DOWNWARD),
@@ -4389,34 +4478,11 @@ FloatMP exp(FloatMP::RoundingModeType mode, const FloatMP& x) {
         // Keep the existing ordinary and centered kernels. For large
         // arguments, round normalized outward endpoints and add their
         // exact binary scale only at the destination precision.
-        using Exponent = FloatMP::Exponent;
-        constexpr auto min_exponent = std::numeric_limits<Exponent>::min();
-        constexpr auto max_exponent = std::numeric_limits<Exponent>::max();
-        const Integer min_scale(min_exponent);
-        const Integer max_scale(max_exponent);
-        const auto round_endpoint = [&](const ScaledExponentialEndpoint& endpoint)
-            -> std::pair<int, FloatMP> {
-            const Integer base_exponent = endpoint.scale - Integer(bits - 1ul);
-            // Match the native ratio contract: an out-of-range normalized
-            // exponent is a checked error; a rounding carry at max is inf.
-            if (cmp(base_exponent, min_scale) == Comparison::LESS)
-                return {-1, FloatMP::zero(bits)};
-            if (cmp(base_exponent, max_scale) == Comparison::GREATER)
-                return {1, FloatMP::zero(bits)};
-            FloatMP result(endpoint.mantissa, mode, x.precision());
-            const Integer exponent = endpoint.scale + Integer(result.exponent());
-            if (cmp(exponent, max_scale) == Comparison::GREATER)
-                return {0, FloatMP::infinity(bits)};
-            // The exponent can only increase on a rounding carry.
-            // Convert its checked magnitude directly, also on LLP64.
-            const auto magnitude = exponent.magnitude().is_zero()
-                                     ? std::uint64_t{0} : exponent.magnitude().limb(0u);
-            if (exponent.negative())
-                result._exponent = magnitude == (std::uint64_t{1} << 63u)
-                                     ? min_exponent : -static_cast<Exponent>(magnitude);
-            else
-                result._exponent = static_cast<Exponent>(magnitude);
-            return {0, std::move(result)};
+        const auto round_endpoint = [&](const ScaledPositiveEndpoint& endpoint) {
+            int range = 0;
+            auto result = FloatMP::round_scaled_endpoint(
+                endpoint.mantissa, endpoint.scale, mode, x.precision(), false, range);
+            return std::pair<int, FloatMP>{range, std::move(result)};
         };
         unsigned long extra = 32ul;
         for (;;) {

@@ -228,6 +228,12 @@ class Float<MultiplePrecision> {
                                        Exponent scale, unsigned long precision,
                                        Rounding mode, bool negative,
                                        bool negative_zero = false);
+    /** @brief Round a normalized positive mantissa with an exact binary scale and sign.
+     *  Range is -1 or +1 for an out-of-range unrounded exponent, zero otherwise.
+     */
+    static FloatMP round_scaled_endpoint(const FloatMP& mantissa, const Integer& scale,
+                                         Rounding mode, PrecisionType precision,
+                                         bool negative, int& range);
     BigUnsigned _significand;
     unsigned long _precision;
     Exponent _exponent = 0;
@@ -1004,7 +1010,7 @@ class Float<MultiplePrecision> {
     }
 
     // Square root is rounded from an exact integer-square-root enclosure.
-    // Integer powers are computed exactly, then rounded only once.
+    // Natural powers use exact integer powering; negative powers use certified scaled bounds.
     /** @brief Return the square root. */
     friend FloatMP sqrt(RoundingModeType mode, const FloatMP& x);
     /** @brief Raise the value to the specified power. */

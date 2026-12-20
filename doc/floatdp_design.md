@@ -2606,3 +2606,39 @@ raw endpoints exceed the existing trigonometric reduction limit may
 still raise that established exception. CI pending. No apply-format,
 propagation or Gitlink changes. Next: negative powers and mixed exact
 arithmetic, explicit Rational conversion and performance.
+
+
+## EOP-68: Certified scaled negative integer powers (20 December 2026)
+
+EOP-67 functional CI 5/5 green after two compilation-only shadowing fixes;
+Format failed. Replace the signed negative-power Rational import with
+a native scaled enclosure. For finite nonzero x, normalize |x| to m in
+[1,2), and form exact Integer k=e+p-1. Then |x|^(-n)=(1/m)^n*2^(-kn).
+Compute n=-(exponent+1)+1 in uint64_t, including the minimum signed Int.
+At working precision p+32+bit_width(n), obtain outward reciprocal
+endpoints, normalize, and perform binary powering with outward products
+and exact Integer scales. The significand size depends on working
+precision, not on the native exponent or n*p; each pass uses O(log n)
+products and O(log n+64+log p) scale bits. Apply the result sign before
+destination rounding. Share normalization, scaled multiplication and
+checked destination exponent finalization with EOP-65 exp. The latter
+retains its previous reduction, guard precision and certification policy.
+Return only when both endpoint roundings agree or both certify the same
+native exponent-range error. For powers of two every intermediate is
+exact; otherwise the exact reciprocal power has an odd denominator >1
+and cannot equal a dyadic rounding boundary. Refinement is not capped
+and no universal resource guarantee is asserted. Preserve NaN, signed
+zero, infinity and natural-power dispatch. Positive-power scale-overflow
+fallback remains a separate issue.
+
+Tests: p=2,53,65,128, both signs and four modes; exact reciprocal of
+native min (stored exponent INT64_MAX-(2p-3)), checked exponent errors
+for min^(-2) and max^(-1), +/-1 to minimum signed Int, and moderate
+dyadic inputs with exact Rational reference powers -1,-2,-3,-17.
+At p=192, n=|INT_MIN|, d=2^-191, the exact result (1+d)^(-n)
+is strictly above 1-n*d by less than n(n+1)d^2/2<2^-193, below half
+an ulp. This checks huge degree without an exact enormous denominator,
+including nearest and all directed modes. Existing fixtures unchanged.
+CI pending; no apply-format, propagation or Gitlink changes. Next:
+audit positive-power scale fallback, mixed exact arithmetic, explicit
+Rational conversion and performance.
