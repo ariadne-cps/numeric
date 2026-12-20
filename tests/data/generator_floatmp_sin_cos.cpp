@@ -349,6 +349,14 @@ struct Oracle {
         if (count != 1020u)
             throw std::runtime_error("binary64 grid row count " + std::to_string(count));
     }
+    void generate_audit_boundary() {
+        sin_data = "# EOP-51 historical binary64 sin boundary supplement.\n# bits mode input_num input_den expected_num expected_den\n# Independent integer interval generator; both endpoints must round identically.\n";
+        cos_data = "# EOP-51 historical binary64 cos boundary supplement.\n# bits mode input_num input_den expected_num expected_den\n# Independent integer interval generator; both endpoints must round identically.\n";
+        for (bool negative: {false, true})
+            emit(53u, Nat(8u), Nat(1u), negative);
+        if (count != 8u)
+            throw std::runtime_error("audit boundary count");
+    }
     void generate() {
         for (unsigned p: {96u, 128u, 192u, 224u, 256u, 1024u, 128u}) {
             const unsigned shift = p / 2u + 16u;
@@ -419,6 +427,10 @@ int main(int argc, char** argv) {
         grid.generate_binary64_grid();
         independent_oracle::output(dir, "floatdp_sin_grid.tsv", grid.sin_data, write);
         independent_oracle::output(dir, "floatdp_cos_grid.tsv", grid.cos_data, write);
+        Oracle audit;
+        audit.generate_audit_boundary();
+        independent_oracle::output(dir, "floatdp_audit_sin.tsv", audit.sin_data, write);
+        independent_oracle::output(dir, "floatdp_audit_cos.tsv", audit.cos_data, write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP sin/cos generator: " << e.what() << '\n';

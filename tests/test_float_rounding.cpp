@@ -44,6 +44,7 @@
 #include <fenv.h>
 
 #include "numeric/dyadic.hpp"
+#include "numeric/double.hpp"
 #include "numeric/floatmp.hpp"
 #include "numeric/floats.hpp"
 #include "numeric/numeric.hpp"
@@ -510,6 +511,10 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_floatmp_trig_bounds_oracles(const char* path, std::size_t rows, unsigned operation);
     Void test_bounds_log_sqrt_domain();
     Void test_bounds_sqrt_oracles();
+    template<class Scalar, class Hull>
+    Void test_historical_binary64_audit(const char* primary_path, std::size_t primary_rows,
+        const char* supplement_path, std::size_t supplement_rows, int first, int last,
+        std::size_t expected_points, double (*raw)(double), Scalar scalar, Hull hull);
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -4960,6 +4965,73 @@ Void TestFloatRounding<PR>::test_bounds_sqrt_oracles() {
     ARIADNE_TESTING_EXPECT_EQUAL(interval_checks, expected_count);
 }
 
+template<class PR>
+template<class Scalar, class Hull>
+Void TestFloatRounding<PR>::test_historical_binary64_audit(
+    const char* primary_path, std::size_t primary_rows,
+    const char* supplement_path, std::size_t supplement_rows, int first, int last,
+    std::size_t expected_points, double (*raw)(double), Scalar scalar, Hull hull) {
+    static_assert(Same<PR, DoublePrecision>);
+    auto golden = load_floatmp_golden_rows(primary_path, primary_rows);
+    if (supplement_path != nullptr) {
+        const auto extra = load_floatmp_golden_rows(supplement_path, supplement_rows);
+        for (const auto& [key, expected]: extra) {
+            if (!golden.emplace(key, expected).second)
+                throw std::runtime_error("Duplicate historical audit reference");
+        }
+    }
+    const std::array modes{FloatDP::ROUND_TO_NEAREST, FloatDP::ROUND_DOWNWARD,
+                           FloatDP::ROUND_UPWARD, FloatDP::ROUND_TOWARD_ZERO};
+    constexpr std::array<char, 4u> labels{'N', 'D', 'U', 'Z'};
+    const auto original_mode = FloatDP::get_rounding_mode();
+    const auto verify_ambient = [&]() {
+        const auto ambient = FloatDP::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            FloatDP::set_rounding_mode(original_mode);
+    };
+    std::size_t points = 0u;
+    for (int k = first; k <= last; ++k) {
+        if (k == -8 || k == 8)
+            continue;
+        const Rational source_value(k, 16);
+        const FloatDP input(ExactDouble(static_cast<double>(k) / 16.0), dp);
+        for (std::size_t i = 0u; i < modes.size(); ++i) {
+            const auto& expected = golden.at(FloatMPGoldenKey{53u, labels[i], source_value});
+            double raw_value;
+            {
+                RoundingSession<FloatDP> session;
+                session.set(modes[i]);
+                raw_value = raw(input.get_d());
+                ARIADNE_TESTING_PROVE(FloatDP::get_rounding_mode() == modes[i]);
+            }
+            verify_ambient();
+            const auto actual = scalar(modes[i], input);
+            verify_ambient();
+            if (!std::isfinite(raw_value) || is_nan(actual) || is_inf(actual) ||
+                Rational(ExactDouble(raw_value)) != expected || static_cast<Rational>(actual) != expected) {
+                this->ctx().inspect("historical input", source_value);
+                this->ctx().inspect("mode", std::string(1u, labels[i]));
+                this->ctx().inspect("raw", raw_value);
+                this->ctx().inspect("dispatcher", actual);
+                this->ctx().inspect("expected", expected);
+            }
+            ARIADNE_TESTING_PROVE(std::isfinite(raw_value));
+            ARIADNE_TESTING_PROVE(!is_nan(actual) && !is_inf(actual));
+            ARIADNE_TESTING_EXPECT_EQUAL(Rational(ExactDouble(raw_value)), expected);
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(actual), expected);
+        }
+        const auto image = hull(Bounds<FloatDP>(input));
+        verify_ambient();
+        const auto& expected_lower = golden.at(FloatMPGoldenKey{53u, 'D', source_value});
+        const auto& expected_upper = golden.at(FloatMPGoldenKey{53u, 'U', source_value});
+        ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
+        ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
+        ++points;
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(points, expected_points);
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4995,6 +5067,49 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
+        std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,
+        int first, int last, std::size_t points, double (*raw)(double), auto scalar, auto hull) {
+        suite.add(std::string("FloatDP / historical EOP-33 audit / ") + name,
+            [=](Ariadne::Testing::Context& ctx) {
+                TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+                fixture.test_historical_binary64_audit(primary_path, primary_rows,
+                    supplement_path, supplement_rows, first, last, points, raw, scalar, hull);
+            });
+    };
+    add_historical_audit("exp", ARIADNE_TEST_DATA_DIR "/floatdp_exp_grid.tsv", 1020u,
+        ARIADNE_TEST_DATA_DIR "/floatdp_audit_exp.tsv", 8u, -128, 128, 255u, &Ariadne::exp_rnd,
+        [](auto mode, FloatDP value) { return exp(mode, value); },
+        [](const Bounds<FloatDP>& value) { return exp(value); });
+    add_historical_audit("log", ARIADNE_TEST_DATA_DIR "/floatdp_log_grid.tsv", 508u,
+        nullptr, 0u, 1, 128, 127u, &Ariadne::log_rnd,
+        [](auto mode, FloatDP value) { return log(mode, value); },
+        [](const Bounds<FloatDP>& value) { return log(value); });
+    add_historical_audit("sin", ARIADNE_TEST_DATA_DIR "/floatdp_sin_grid.tsv", 1020u,
+        ARIADNE_TEST_DATA_DIR "/floatdp_audit_sin.tsv", 8u, -128, 128, 255u, &Ariadne::sin_rnd,
+        [](auto mode, FloatDP value) { return sin(mode, value); },
+        [](const Bounds<FloatDP>& value) { return sin(value); });
+    add_historical_audit("cos", ARIADNE_TEST_DATA_DIR "/floatdp_cos_grid.tsv", 1020u,
+        ARIADNE_TEST_DATA_DIR "/floatdp_audit_cos.tsv", 8u, -128, 128, 255u, &Ariadne::cos_rnd,
+        [](auto mode, FloatDP value) { return cos(mode, value); },
+        [](const Bounds<FloatDP>& value) { return cos(value); });
+    add_historical_audit("tan", ARIADNE_TEST_DATA_DIR "/floatdp_tan_grid.tsv", 1020u,
+        ARIADNE_TEST_DATA_DIR "/floatdp_audit_tan.tsv", 8u, -128, 128, 255u, &Ariadne::tan_rnd,
+        [](auto mode, FloatDP value) { return tan(mode, value); },
+        [](const Bounds<FloatDP>& value) { return tan(value); });
+    add_historical_audit("atan", ARIADNE_TEST_DATA_DIR "/floatdp_audit_atan.tsv", 1020u,
+        nullptr, 0u, -128, 128, 255u, &Ariadne::atan_rnd,
+        [](auto mode, FloatDP value) { return atan(mode, value); },
+        [](const Bounds<FloatDP>& value) { return atan(value); });
+    add_historical_audit("asin", ARIADNE_TEST_DATA_DIR "/floatdp_audit_asin.tsv", 124u,
+        nullptr, 0u, -16, 16, 31u, &Ariadne::asin_rnd,
+        [](auto mode, FloatDP value) { return asin(mode, value); },
+        [](const Bounds<FloatDP>& value) { return asin(value); });
+    add_historical_audit("acos", ARIADNE_TEST_DATA_DIR "/floatdp_audit_acos.tsv", 124u,
+        nullptr, 0u, -16, 16, 31u, &Ariadne::acos_rnd,
+        [](auto mode, FloatDP value) { return acos(mode, value); },
+        [](const Bounds<FloatDP>& value) { return acos(value); });
+
     suite.add("FloatDP / Bounds / log and sqrt domains", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_bounds_log_sqrt_domain();

@@ -2162,3 +2162,60 @@ Gitlink or workflow changes. Native execution pending.
 Remaining: historical standalone audit reconciliation,
 native generator verification, resource limits and performance.
 No apply-format or propagation.
+
+
+## Historical EOP-33 audit reconciliation (EOP-51, 20 December 2026)
+
+EOP-50 functional CI completed successfully (Ubuntu 50620094854,
+macOS 50620094844, Windows 50620094830, Sanitizers 50620094855,
+Coverage 50620094934); Format 50620094846 failed. Domain and sqrt
+Bounds tests are confirmed by the native matrix.
+
+Historical log diagnosis: re-extracted the exact EOP-33 log_rnd
+arithmetic and four helper bodies from d31d94e into a standalone
+GCC harness (-O2 -frounding-math -ffp-contract=off -fno-fast-math).
+For k=1..128 except 8, compared D/U against independent exact
+Fraction atanh sums (160 terms and geometric tail). With the
+actual constant _sqrt2_approx=0.70710678118654757 all 127
+intervals contain the reference, zero violations/inconclusive.
+At 7/4 the actual-source replay returns
+[0x1.1e85f5e7040cep-1,0x1.1e85f5e7040d2p-1].
+Changing ONLY that constant to sqrt(2)=1.4142135623730951
+reproduces exactly the historical 81/46 split and the reported
+upper 0x1.1e85f5e70407ap-1 at 7/4. The 46 log violations
+therefore cannot be attributed to the actual historical source
+on this replay; the transcription error is strongly supported,
+not proven from the unavailable original ZIP. Preserve the
+historical report as such; do not claim 132 actual-source defects.
+The 86 other historical violations remain a reported standalone
+census, not a new replay of the old source. The integrated
+140 invalid directed bounds and 410 log rounding mismatches
+remain separately confirmed historical observations.
+
+The existing fixtures covered 1,170 of the original 1,464
+operation/input pairs (missing 8 exp/sin/cos/tan endpoints,
+242 atan, 22 asin and 22 acos). Add seven fixture files:
+four 8-row +/-8 supplements and complete inverse grids
+(1020 atan, 124 asin, 124 acos rows). Existing generators
+emit these separately; original files and counts unchanged.
+Independent JS integer intervals at 512 bits certify every
+new row, with direct positive exp and alternating sin/cos
+series, alternative atan addition identity and pi/2 identity,
+and integer sqrt bracket for asin. All 124
+overlapping inverse fixture rows agree. Native C++ generator
+verification is still pending.
+
+Register eight separate historical audit cases over exactly
+k/16, k=-128..128 except +/-8, with log positive only and
+asin/acos restricted to [-1,1]. For each of 1,464 pairs
+check four modes at the actual raw double entry point and
+FloatDP dispatcher, plus both singleton Bounds endpoints,
+against independent fixture values (14,640 value comparisons).
+Require all keys, exact counts, finite results and ambient
+restoration. No production arithmetic, prior tests, existing
+TSVs, Gitlinks or workflows changed. This closes the coverage
+gap in the historical grid, not the native validation gate:
+EOP-51 CI and generator verification remain pending. The
+original standalone ZIP was unavailable; no claim of recovering
+its per-input trig list. Resource limits and performance remain
+open. No apply-format or propagation.

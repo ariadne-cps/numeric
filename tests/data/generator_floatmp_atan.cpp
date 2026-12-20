@@ -419,6 +419,15 @@ struct Generator {
         emit(p, value, true);
         emit(p, value, false);
     }
+    void generate_audit_grid() {
+        out = "# EOP-51 historical binary64 atan grid.\n# bits mode input_num input_den expected_num expected_den\n# Independent integer interval generator; both endpoints must round identically.\n";
+        emit(53u, rational(0u), false);
+        for (unsigned k = 1u; k <= 128u; ++k)
+            if (k != 8u)
+                both(53u, rational(k, 16u));
+        if (count != 1020u)
+            throw std::runtime_error("audit atan count");
+    }
     void generate() {
         // D87: original centered atan sources, revisiting precision 53.
         for (unsigned p: {53u, 7u, 128u, 256u, 1024u, 53u}) {
@@ -480,6 +489,9 @@ int main(int argc, char** argv) {
         Generator generator;
         generator.generate();
         independent_oracle::output(dir, "floatmp_atan.tsv", generator.out, write);
+        Generator audit;
+        audit.generate_audit_grid();
+        independent_oracle::output(dir, "floatdp_audit_atan.tsv", audit.out, write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP atan generator: " << e.what() << '\n';

@@ -1402,3 +1402,13 @@ this grid t=|x|/16<1/2, so the positive Taylor tail is bounded by twice
 the first omitted term. Outward squaring four times and reciprocal for
 negative inputs enclose exp(x); both endpoints must round identically.
 The existing generator registration covers the new file.
+
+
+### EOP-51 historical audit grid
+
+The existing exp, sin/cos, tan, atan and asin/acos generators
+also emit floatdp_audit_*.tsv: +/-8 boundary supplements for
+exp/sin/cos/tan, and the complete historical inverse grids
+k/16 excluding +/-1/2. Existing generator targets cover the
+new files. The historical regression uses these and the
+ordinary grids, requiring all 1,464 operation/input pairs.

@@ -238,6 +238,20 @@ std::string generate_binary64_grid() {
     }
     return out;
 }
+std::string generate_audit_boundary() {
+    std::string out = "# EOP-51 historical binary64 exp boundary supplement.\n# bits mode input_num input_den expected_num expected_den\n# Independent integer interval generator; both endpoints must round identically.\n";
+    for (bool negative: {true, false}) {
+        Interval bounds = exp_abs(8u, Nat(1u));
+        if (negative)
+            bounds = divpositive(integer(1u), bounds);
+        for (char mode: {'N', 'D', 'U', 'Z'}) {
+            const auto expected = certify(bounds, 53u, mode);
+            out += row({"53", std::string(1u, mode), negative ? "-8" : "8", "1",
+                        expected.first, expected.second});
+        }
+    }
+    return out;
+}
 } // namespace
 int main(int argc, char** argv) {
     try {
@@ -245,6 +259,7 @@ int main(int argc, char** argv) {
         const auto dir = independent_oracle::data_directory(argc, argv, write);
         independent_oracle::output(dir, "floatmp_exp.tsv", generate(), write);
         independent_oracle::output(dir, "floatdp_exp_grid.tsv", generate_binary64_grid(), write);
+        independent_oracle::output(dir, "floatdp_audit_exp.tsv", generate_audit_boundary(), write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP exp generator: " << e.what() << '\n';

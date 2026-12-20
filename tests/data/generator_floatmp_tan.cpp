@@ -371,6 +371,13 @@ struct Generator {
         if (count != 1020u)
             throw std::runtime_error("binary64 grid row count " + std::to_string(count));
     }
+    void generate_audit_boundary() {
+        out = "# EOP-51 historical binary64 tan boundary supplement.\n# bits mode input_num input_den expected_num expected_den\n# Independent integer interval generator; both endpoints must round identically.\n";
+        for (bool negative: {false, true})
+            emit(53u, Nat(8u), Nat(1u), negative);
+        if (count != 8u)
+            throw std::runtime_error("audit boundary count");
+    }
     void generate() {
         // D92: local sin/cos/tan original visitor order.
         for (unsigned p: {53u, 7u, 128u, 192u, 224u, 256u, 384u, 1024u, 53u})
@@ -448,6 +455,9 @@ int main(int argc, char** argv) {
         Generator grid;
         grid.generate_binary64_grid();
         independent_oracle::output(dir, "floatdp_tan_grid.tsv", grid.out, write);
+        Generator audit;
+        audit.generate_audit_boundary();
+        independent_oracle::output(dir, "floatdp_audit_tan.tsv", audit.out, write);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FloatMP tan generator: " << e.what() << '\n';
