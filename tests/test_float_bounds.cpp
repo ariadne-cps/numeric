@@ -781,7 +781,7 @@ Void TestFloatBounds<PR>::test_native_trigonometric_interval_limits() {
         const FloatMP maximum = FloatMP::max(pr);
         const FloatMP first = next(up, minimum);
         const FloatMP last = next(down, maximum);
-        const FloatMP inf = FloatMP::inf(pr);
+        const FloatMP infinity = FloatMP::inf(pr);
         const auto check_full = [&](const FloatMP& a, const FloatMP& b) {
             ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(a, b), 15u);
             const FloatBoundsType x(a, b);
@@ -792,8 +792,8 @@ Void TestFloatBounds<PR>::test_native_trigonometric_interval_limits() {
             ARIADNE_TESTING_EXPECT_EQUAL(sx.upper_raw(), one);
             ARIADNE_TESTING_EXPECT_EQUAL(cx.lower_raw(), -one);
             ARIADNE_TESTING_EXPECT_EQUAL(cx.upper_raw(), one);
-            ARIADNE_TESTING_EXPECT_EQUAL(tx.lower_raw(), -inf);
-            ARIADNE_TESTING_EXPECT_EQUAL(tx.upper_raw(), inf);
+            ARIADNE_TESTING_EXPECT_EQUAL(tx.lower_raw(), -infinity);
+            ARIADNE_TESTING_EXPECT_EQUAL(tx.upper_raw(), infinity);
         };
         check_full(last, maximum);
         check_full(-maximum, -last);
