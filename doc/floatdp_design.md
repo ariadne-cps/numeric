@@ -2321,3 +2321,8 @@ EOP-54 compiled the standalone generators and verify-data reached the decimal ge
 ## Preserve historical views fixture headers (EOP-56, 20 December 2026)
 
 EOP-55 verify-data reached the views generator and failed at byte 2 of big_unsigned_b134_views_0.tsv (regenerated length one byte longer). Checked all 16 committed views/shifted fixture headers: five retain A23 and eleven retain A24. Restore these historical labels in the three generator header literals only. No fixture, arithmetic, input stream or verification policy changes. Full native verification remains pending; remove the temporary CI verify-data step only after complete success.
+
+
+## Historical power/division fixture headers (EOP-57, 20 December 2026)
+
+EOP-56 verify-data reached power/division and reported a byte-2 mismatch with two extra bytes in div128by64. Restore historical A-series header labels in the power/division generator, based on nine representative committed headers and the sequential randomized family numbering. No data rows or fixture changes. Full verification remains pending; remove temporary CI step only after success.

@@ -182,7 +182,7 @@ std::string short_div_fixture() {
 // including all conditional mt19937_64 draws, are preserved byte-for-byte.
 std::string div128_fixture() {
     std::string out =
-        "# B114 exact 128/64 quotient/remainder oracle, 192 edge + 2048 B26 visits.\n"
+        "# A3 exact 128/64 quotient/remainder oracle, 192 edge + 2048 B26 visits.\n"
         "# kind ordinal divisor_hex low_hex high_hex numerator_hex quotient_hex remainder_hex\n"
         "# E: original 8*4*6 edge cases; B: original mt19937_64(0xB260D1B1) visits.\n"
         "# All original conditional PRNG draws and 128/64 preconditions retained.\n"
@@ -238,7 +238,7 @@ std::string div128_fixture() {
 std::string div_limb_random_fixture() {
     // B115: exact regeneration of all original 6,000 visits and RNG draws.
     std::string out =
-        "# B115 exact original random BigUnsigned limb division, 6000 source-keyed visits.\n"
+        "# A4 exact original random BigUnsigned limb division, 6000 source-keyed visits.\n"
         "# repetition divisor_decimal dividend_hex quotient_hex remainder_hex\n"
         "# Full mt19937_64(0xD1D1D1) draw sequence including overwritten inputs.\n"
         "# Exact Euclidean arithmetic, 0 as canonical zero; no GMP/MPFR/Numeric.\n";
@@ -301,19 +301,19 @@ std::pair<Nat, std::uint64_t> divide_limb_bits(const Nat& n,
 }
 std::array<std::string, 4> limb_stress_fixtures() {
     std::array<std::string, 4> out{
-        "# B116 B48 independent exact limb division, all 560 original visits.\n"
+        "# A5 B48 independent exact limb division, all 560 original visits.\n"
         "# count divisor_decimal mode dividend_hex quotient_hex remainder_hex\n"
         "# Original mt19937_64(0xB48032D0) with all overwritten draws preserved.\n"
         "# Exact independent Euclidean division; no Numeric, GMP, MPFR or Boost.\n",
-        "# B116 B49 independent exact limb division, all 784 original visits.\n"
+        "# A5 B49 independent exact limb division, all 784 original visits.\n"
         "# count divisor_decimal mode dividend_hex quotient_hex remainder_hex\n"
         "# Original mt19937_64(0xB490C0DE) with all overwritten draws preserved.\n"
         "# Exact independent Euclidean division; no Numeric, GMP, MPFR or Boost.\n",
-        "# B116 B57 independent exact limb division, all 1800 original visits.\n"
+        "# A5 B57 independent exact limb division, all 1800 original visits.\n"
         "# count divisor_decimal mode dividend_hex quotient_hex remainder_hex\n"
         "# Original mt19937_64(0xB570641) with all overwritten draws preserved.\n"
         "# Exact independent Euclidean division; no Numeric, GMP, MPFR or Boost.\n",
-        "# B116 B61 independent exact limb division, all 1560 original visits.\n"
+        "# A5 B61 independent exact limb division, all 1560 original visits.\n"
         "# count divisor_decimal mode dividend_hex quotient_hex remainder_hex\n"
         "# Original mt19937_64(0xB610D1A6) with all overwritten draws preserved.\n"
         "# Exact independent Euclidean division; no Numeric, GMP, MPFR or Boost.\n"};
@@ -446,7 +446,7 @@ std::array<std::string, 4> limb_stress_fixtures() {
 std::array<std::string, 4> exact_limb_fixtures() {
     const auto header = [](const std::string& segment) {
         return std::string(
-                   "# B118 exact single-limb division, original 6,200 visits.\n"
+                   "# A7 exact single-limb division, original 6,200 visits.\n"
                    "# length divisor_index mode divisor_decimal quotient_hex dividend_hex\n"
                    "# ") +
                segment + "\n"
@@ -516,7 +516,7 @@ std::array<std::string, 4> exact_limb_fixtures() {
 // computed via standalone Nat shifts, never Numeric's division.
 std::array<std::string, 3> b57_power_fixtures() {
     const auto header = [](std::size_t visits) {
-        return std::string("# B119 B57 division by 2^(64*(m-1)+bit), ") +
+        return std::string("# A8 B57 division by 2^(64*(m-1)+bit), ") +
                std::to_string(visits) +
                " visits.\n"
                "# nlimbs mlimbs bit mode dividend_hex divisor_hex quotient_hex remainder_hex\n"
@@ -575,7 +575,7 @@ std::array<std::string, 3> b57_power_fixtures() {
 // randomized inputs and calculate division by independent Nat long division.
 std::array<std::string, 3> b55_fixtures() {
     const auto header = [](std::size_t visits) {
-        return std::string("# B120 B55 seeded multiprecision division oracle, ") +
+        return std::string("# A9 B55 seeded multiprecision division oracle, ") +
                std::to_string(visits) + " original visits.\n"
                                         "# m extra mode dividend_hex divisor_hex quotient_hex remainder_hex\n"
                                         "# Original mt19937_64(0xB550DEC1), all conditional overwrites preserved.\n"
@@ -663,7 +663,7 @@ std::array<std::string, 3> b55_fixtures() {
 std::array<std::string, 2> b27_fixtures() {
     const auto header = [] {
         return std::string(
-            "# B121 B27 fused division independent exact oracle, fixed 2 cases plus 2048 random.\n"
+            "# A10 B27 fused division independent exact oracle, fixed 2 cases plus 2048 random.\n"
             "# kind repetition numerator_hex denominator_hex quotient_hex remainder_hex\n"
             "# F fixed adversarial cases, R original mt19937_64(0xB27071) visits.\n"
             "# Euclidean integer quotient/remainder, no GMP or Numeric.\n");
@@ -717,7 +717,7 @@ std::array<std::string, 2> b27_fixtures() {
 
 std::string b48_multiprecision_fixture() {
     std::string out =
-        "# B122 B48 multiprecision division, 336 original visits.\n"
+        "# A11 B48 multiprecision division, 336 original visits.\n"
         "# count divisor_decimal mode numerator_hex quotient_hex remainder_hex\n"
         "# mt19937_64(0xB48A11D1), all original random draws and transforms.\n"
         "# Independent Euclidean arithmetic, no GMP/independent exact arithmetic/Numeric/Boost.\n";
@@ -757,7 +757,7 @@ std::string b48_multiprecision_fixture() {
 
 std::string randomized_a12_first_fixture() {
     std::string out =
-        "# B123 randomized BigUnsigned arithmetic, original visits 0..1249.\n"
+        "# A12 randomized BigUnsigned arithmetic, original visits 0..1249.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independent exact Python bigint arithmetic, no GMP/MPFR/Numeric/Boost.\n";
@@ -790,7 +790,7 @@ std::string randomized_a12_first_fixture() {
 
 std::string randomized_a13_second_fixture() {
     std::string out =
-        "# B124 randomized BigUnsigned arithmetic, original visits 1250..2499.\n"
+        "# A13 randomized BigUnsigned arithmetic, original visits 1250..2499.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently computed Python bigint arithmetic, no GMP/MPFR/Numeric/Boost.\n";
@@ -830,7 +830,7 @@ std::string randomized_a13_second_fixture() {
 }
 std::string randomized_a14_third_fixture() {
     std::string out =
-        "# B125 randomized BigUnsigned arithmetic, original visits 2500..3749.\n"
+        "# A14 randomized BigUnsigned arithmetic, original visits 2500..3749.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently computed Python bigint arithmetic, no GMP/MPFR/Numeric/Boost.\n";
@@ -871,7 +871,7 @@ std::string randomized_a14_third_fixture() {
 
 std::string randomized_a15_fourth_fixture() {
     std::string out =
-        "# B126 randomized BigUnsigned arithmetic, original visits 3750..4999.\n"
+        "# A15 randomized BigUnsigned arithmetic, original visits 3750..4999.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently computed Python bigint arithmetic, no GMP/MPFR/Numeric/Boost.\n";
@@ -912,7 +912,7 @@ std::string randomized_a15_fourth_fixture() {
 
 std::string randomized_a16_fifth_fixture() {
     std::string out =
-        "# B127 randomized BigUnsigned arithmetic, original visits 5000..6249.\n"
+        "# A16 randomized BigUnsigned arithmetic, original visits 5000..6249.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently cross-checked arbitrary-precision integer arithmetic; no GMP/MPFR/Numeric/Boost.\n";
@@ -953,7 +953,7 @@ std::string randomized_a16_fifth_fixture() {
 
 std::string randomized_a17_sixth_fixture() {
     std::string out =
-        "# B128 randomized BigUnsigned arithmetic, original visits 6250..7499.\n"
+        "# A17 randomized BigUnsigned arithmetic, original visits 6250..7499.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently cross-checked arbitrary-precision integer arithmetic; no GMP/MPFR/Numeric/Boost.\n";
@@ -994,7 +994,7 @@ std::string randomized_a17_sixth_fixture() {
 
 std::string randomized_a18_seventh_fixture() {
     std::string out =
-        "# B129 randomized BigUnsigned arithmetic, original visits 7500..8749.\n"
+        "# A18 randomized BigUnsigned arithmetic, original visits 7500..8749.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently cross-checked arbitrary-precision integer arithmetic; no GMP/MPFR/Numeric/Boost.\n";
@@ -1035,7 +1035,7 @@ std::string randomized_a18_seventh_fixture() {
 
 std::string randomized_a19_eighth_fixture() {
     std::string out =
-        "# B130 randomized BigUnsigned arithmetic, original visits 8750..9999.\n"
+        "# A19 randomized BigUnsigned arithmetic, original visits 8750..9999.\n"
         "# repetition n m bits lhs_hex rhs_hex comparison sum_hex difference_hex left_shift_hex right_shift_hex\n"
         "# Original mt19937_64(0xBA17B00D), conditional full-array fills and draws preserved.\n"
         "# Independently cross-checked arbitrary-precision integer arithmetic; no GMP/MPFR/Numeric/Boost.\n";
