@@ -3113,6 +3113,61 @@ Interval pi_interval(unsigned long work) {
     return result;
 }
 
+// Exact floor(x/(pi/2)) for positive FloatMP values. Avoid materializing
+// tiny dyadic denominators: x<1 already implies a zero quadrant index.
+static BigUnsigned floatmp_quadrant_index(const FloatMP& x) {
+    if (x < FloatMP(1, x.precision()))
+        return BigUnsigned();
+    const Fraction argument = Fraction(2L) * rational_argument(x);
+    for (unsigned long work = 128ul;;) {
+        const auto pi_bounds = pi_interval(work);
+        const auto lower_ratio = argument / pi_bounds.upper;
+        const auto upper_ratio = argument / pi_bounds.lower;
+        const auto lower = quot(lower_ratio.numerator().magnitude(), lower_ratio.denominator());
+        const auto upper = quot(upper_ratio.numerator().magnitude(), upper_ratio.denominator());
+        if (compare(lower, upper) == 0)
+            return lower;
+        // A nonzero dyadic cannot equal an integral multiple of pi/2.
+        work = Detail::checked_unsigned_add(work, work,
+                                            "FloatMP quadrant precision overflow");
+    }
+}
+
+static unsigned floatmp_positive_critical_mask(const FloatMP& a, const FloatMP& b) {
+    if (a == b)
+        return a.is_zero() ? 1u : 0u;
+    const auto first = floatmp_quadrant_index(a);
+    const auto last = floatmp_quadrant_index(b);
+    const auto count = sub(last, first);
+    if (count.bit_length() > 2u)
+        return 15u;
+    unsigned mask = a.is_zero() ? 1u : 0u;
+    const auto sector = static_cast<unsigned>(first.limb(0u) & 3u);
+    const auto steps = static_cast<unsigned>(count.limb(0u));
+    for (unsigned j = 1u; j <= steps; ++j)
+        mask |= 1u << ((sector + j) & 3u);
+    return mask;
+}
+
+unsigned floatmp_trig_critical_mask(const FloatMP& lower, const FloatMP& upper) {
+    ARIADNE_PRECONDITION(lower.is_finite() && upper.is_finite() && lower <= upper);
+    const FloatMP zero_value(0, lower.precision());
+    if (lower == upper)
+        return lower.is_zero() ? 1u : 0u;
+    // A certified width >=8 exceeds 2*pi. All sectors are present,
+    // without materializing the potentially enormous quadrant indices.
+    if (sub(FloatMP::ROUND_DOWNWARD, upper, lower) >= FloatMP(8, lower.precision()))
+        return 15u;
+    if (lower >= zero_value)
+        return floatmp_positive_critical_mask(lower, upper);
+    const unsigned negative_mask = floatmp_positive_critical_mask(
+        upper < zero_value ? -upper : zero_value, -lower);
+    const unsigned reflected = (negative_mask & 5u) | ((negative_mask & 2u) << 2u) |
+                               ((negative_mask & 8u) >> 2u);
+    return upper <= zero_value ? reflected :
+           reflected | floatmp_positive_critical_mask(zero_value, upper);
+}
+
 // An interval for atan(1/2) computed at greater working precision
 // remains certified for lower precision requests. Cache the enclosure,
 // never a rounded scalar, so all four rounding modes share the result.

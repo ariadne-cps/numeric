@@ -507,6 +507,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_floatdp_inverse_trig_extremes();
     Void test_floatdp_bounds_oracles();
     Void test_floatdp_monotone_bounds_oracles();
+    Void test_floatmp_trig_bounds_oracles(const char* path, std::size_t rows, unsigned operation);
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -4689,6 +4690,125 @@ Void TestFloatRounding<PR>::test_floatdp_monotone_bounds_oracles() {
     verify_ambient();
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_floatmp_trig_bounds_oracles(
+    const char* path, std::size_t rows, unsigned operation) {
+    static_assert(Same<PR, MultiplePrecision>);
+    using B = Bounds<FloatMP>;
+    const auto evaluate = [operation](const B& argument) {
+        if (operation == 0u)
+            return sin(argument);
+        if (operation == 1u)
+            return cos(argument);
+        return tan(argument);
+    };
+    // Independent pi/2 enclosure: 2*(atan(1/2)+atan(1/3)).
+    // Each alternating rational term was rounded outward at scale 2^1400;
+    // the first omitted term bounds the tail. No production pi is used.
+    const Integer scale(String("27669029702758120146491942186874884129832195596687593922941153328644615037061218897472958124908361305229397532165999293867885545372978607205176630181452676933921073841230450143984178961558051196639818353232501575334232440224365258413261224549068647496733893492858693838936019366894056124879628942806188005563423883960767413509787430715244414672882018609567819742394979958289448147350615740681597522011228581960985268453376"));
+    const Rational half_pi_lower(Integer(String("43462410223071345360909576011862240337982196919972617725808644399562904102239273517578431681847085380324905883968853743801721844822585858628453729139401219834094436172907261889487894685393189879098654819333670189519427476600812378128389168297087684577129571113225988153270280344960501598032399824768795362958854053418727191985460074724208317441095666048889150212401553313025929382668610426099060008365829698051235393055694")), scale);
+    const Rational half_pi_upper(Integer(String("43462410223071345360909576011862240337982196919972617725808644399562904102239273517578431681847085380324905883968853743801721844822585858628453729139401219834094436172907261889487894685393189879098654819333670189519427476600812378128389168297087684577129571113225988153270280344960501598032399824768795362958854053418727191985460074724208317441095666048889150212401553313025929382668610426099060008365829698051235393057964")), scale);
+    const auto critical_mask = [&](const Rational& a, const Rational& b) {
+        unsigned mask = 0u;
+        // All finite fixture inputs lie in [-3.5,3.5].
+        ARIADNE_TESTING_PROVE(a >= Rational(-4) && b <= Rational(4));
+        for (int j = -3; j <= 3; ++j) {
+            const Rational first = Rational(j) * half_pi_lower;
+            const Rational last = Rational(j) * half_pi_upper;
+            const Rational lo = min(first, last), hi = max(first, last);
+            if (a <= lo && hi <= b)
+                mask |= 1u << static_cast<unsigned>((j + 4) % 4);
+            else
+                ARIADNE_TESTING_PROVE(hi < a || b < lo);
+        }
+        return mask;
+    };
+    const auto original_mode = FloatMP::get_rounding_mode();
+    const auto verify_ambient = [&]() {
+        const auto ambient = FloatMP::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            FloatMP::set_rounding_mode(original_mode);
+    };
+    const auto golden = load_floatmp_golden_rows(path, rows);
+    std::map<std::size_t, std::vector<Rational>> inputs;
+    for (const auto& [key, expected]: golden) {
+        if (key.mode == 'D') {
+            inputs[key.bits].push_back(key.input);
+            static_cast<void>(golden.at(FloatMPGoldenKey{key.bits, 'U', key.input}));
+            static_cast<void>(expected);
+        }
+    }
+    std::size_t singleton_checks = 0u;
+    std::size_t interval_checks = 0u;
+    for (const auto& [bits, keys]: inputs) {
+        const MultiplePrecision precision_value(bits);
+        const auto raw_input = [&](const Rational& source_value) {
+            return FloatMP(source_value, near, precision_value);
+        };
+        const auto check = [&](const Rational& a, const Rational& b) {
+            const FloatMP left = raw_input(a), right = raw_input(b);
+            const unsigned mask = critical_mask(static_cast<Rational>(left),
+                                                static_cast<Rational>(right));
+            const B image = evaluate(B(left, right));
+            verify_ambient();
+            if (operation == 2u && (mask & 10u) != 0u) {
+                const FloatMP infinity_value = FloatMP::inf(precision_value);
+                ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw(), -infinity_value);
+                ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw(), infinity_value);
+            } else {
+                const auto& ad = golden.at(FloatMPGoldenKey{bits, 'D', a});
+                const auto& bd = golden.at(FloatMPGoldenKey{bits, 'D', b});
+                const auto& au = golden.at(FloatMPGoldenKey{bits, 'U', a});
+                const auto& bu = golden.at(FloatMPGoldenKey{bits, 'U', b});
+                const bool minimum = operation == 0u ? (mask & 8u) != 0u :
+                                     operation == 1u && (mask & 4u) != 0u;
+                const bool maximum = operation == 0u ? (mask & 2u) != 0u :
+                                     operation == 1u && (mask & 1u) != 0u;
+                const Rational expected_lower = minimum ? Rational(-1) : min(ad, bd);
+                const Rational expected_upper = maximum ? Rational(1) : max(au, bu);
+                if (static_cast<Rational>(image.lower_raw()) != expected_lower ||
+                    static_cast<Rational>(image.upper_raw()) != expected_upper) {
+                    this->ctx().inspect("precision", bits);
+                    this->ctx().inspect("lower source", a);
+                    this->ctx().inspect("upper source", b);
+                    this->ctx().inspect("image", image);
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
+            }
+        };
+        for (const auto& key: keys) {
+            check(key, key);
+            ++singleton_checks;
+        }
+        for (std::size_t i = 1u; i < keys.size(); ++i) {
+            check(keys[i - 1u], keys[i]);
+            ++interval_checks;
+        }
+        check(keys.front(), keys.back());
+        ++interval_checks;
+    }
+    ARIADNE_TESTING_EXPECT_EQUAL(singleton_checks, rows / 4u);
+    ARIADNE_TESTING_EXPECT_EQUAL(interval_checks, rows / 4u);
+
+    // At 53 bits, adjacent values at 2^200 are separated by 2^148,
+    // hence span all critical sectors. Include the reflected interval
+    // and an unbounded interval. No scalar oracle at huge x is needed.
+    const MultiplePrecision precision_value(53_bits);
+    const FloatMP huge(ExactDouble(0x1p200), precision_value);
+    const FloatMP successor(ExactDouble(0x1.0000000000001p200), precision_value);
+    const FloatMP infinity_value = FloatMP::inf(precision_value);
+    const FloatMP limit = operation == 2u ? infinity_value : FloatMP(1, precision_value);
+    for (const B& argument: {B(huge, successor), B(-successor, -huge),
+                             B(-infinity_value, infinity_value)}) {
+        const B image = evaluate(argument);
+        ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw(), -limit);
+        ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw(), limit);
+        verify_ambient();
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4724,6 +4844,17 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    const auto add_mp_bounds_oracle = [&suite](const char* name, const char* path,
+                                               std::size_t rows, unsigned operation) {
+        suite.add(std::string("FloatMP / Bounds / independent ") + name,
+                  [path, rows, operation](Ariadne::Testing::Context& ctx) {
+            TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+            fixture.test_floatmp_trig_bounds_oracles(path, rows, operation);
+        });
+    };
+    add_mp_bounds_oracle("sin", ARIADNE_FLOATMP_SIN_ORACLE_PATH, 1080u, 0u);
+    add_mp_bounds_oracle("cos", ARIADNE_FLOATMP_COS_ORACLE_PATH, 1080u, 1u);
+    add_mp_bounds_oracle("tan", ARIADNE_FLOATMP_TAN_ORACLE_PATH, 1216u, 2u);
     suite.add("FloatDP / Bounds / independent monotone interval oracles", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<DoublePrecision> fixture(dp, ctx);
         fixture.test_floatdp_monotone_bounds_oracles();

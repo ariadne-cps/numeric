@@ -2081,3 +2081,43 @@ is pending. FloatMP interval reduction, log/sqrt domain policy,
 historical standalone audit reconciliation, native generator
 verification and performance remain open. No apply-format or
 propagation.
+
+
+## Certified FloatMP trigonometric interval hulls (EOP-49, 20 December 2026)
+
+EOP-48 functional CI completed successfully: 18/18 jobs, including
+seven Debug C++ and Python test jobs, both sanitizer jobs and both
+coverage jobs. Format alone failed. The 778 additional FloatDP Bounds
+images are therefore confirmed by native tests.
+
+Replace the legacy FloatMP Bounds trigonometric reduction with the
+same endpoint/extremum hull logic already used for FloatDP. Compute
+floor(2*x/pi) for positive finite FloatMP endpoints using exact
+Fraction ratios and integer quotients against the existing certified
+pi_interval; refine until the quotients agree. No binary64 conversion
+or machine-integer narrowing of quadrant indices. Reflect negative
+sectors and include zero explicitly. A downward width >=8 proves all
+sectors are present and avoids huge quotient materialization. A
+singleton requires no quadrant calculation. Tiny magnitudes below one
+also bypass exact rational materialization. Sine/cosine insert exact
+extrema; tangent uses directed endpoints on a pole-free branch and
+the whole-real hull at a pole. Retain the ordered-input precondition
+and conservative unbounded convention. FloatDP hull expressions and
+all scalar kernels remain unchanged. Existing scalar FloatMP resource
+limits (including the 4096-halving guard) are not removed by this work.
+
+Add three independently registered FloatMP Bounds oracle cases,
+using all 844 D/U pairs across the existing sin/cos/tan TSVs (270,
+270, 304 singleton images) and 844 adjacent/full-span images at
+the fixture precisions (7 through 1024 bits, including 97-bit
+near-pole tangent cases). Critical-point oracle uses the independent
+identity pi/2=2*(atan(1/2)+atan(1/3)) with outward integer sums at
+2^1400; exact-rational nearest-input model verified that the bracket
+classifies every interval without ambiguity. Add nine huge reflected
+or unbounded images. Expected endpoints come from independent TSVs
+and exact extrema, not scalar production results. Ambient mode checks
+throughout. Total 1,697 images. No TSV/generator/Gitlink/workflow
+changes. Native execution, performance and extreme FloatMP resource
+behavior remain pending; log/sqrt domain policy, historical audit
+reconciliation and native generator verification remain open.
+No apply-format or propagation.

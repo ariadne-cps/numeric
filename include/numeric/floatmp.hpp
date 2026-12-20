@@ -1075,6 +1075,11 @@ inline constexpr FloatMP::RoundingModeType FloatMP::ROUND_UPWARD =
 inline constexpr FloatMP::RoundingModeType FloatMP::ROUND_TOWARD_ZERO =
     FloatMP::Rounding::TowardZero;
 
+namespace Detail {
+/** @brief Mask of sectors j mod 4 for critical points j*pi/2 in a finite ordered FloatMP interval. */
+unsigned floatmp_trig_critical_mask(const FloatMP& lower, const FloatMP& upper);
+} // namespace Detail
+
 } // namespace Ariadne
 #endif
 

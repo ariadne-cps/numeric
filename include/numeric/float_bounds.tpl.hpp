@@ -36,6 +36,7 @@
 #include "float_bounds.hpp"
 #include "float_error.hpp"
 #include "float_lower_bound.hpp"
+#include "floatmp.hpp"
 #include "float_upper_bound.hpp"
 #include "lower_number.hpp"
 #include "number.hpp"
@@ -91,98 +92,56 @@ auto Operations<Bounds<F>>::_pi(PR pr) -> Bounds<F> {
     return Bounds<F>(F::pi(down, pr), F::pi(up, pr));
 }
 
+namespace Detail {
+
+template<class F>
+unsigned bounds_trig_critical_mask(const F& lower, const F& upper) {
+    if constexpr (std::is_same_v<F, FloatDP>) {
+        return binary64_trig_critical_mask(lower.get_d(), upper.get_d());
+    } else {
+        static_assert(std::is_same_v<F, FloatMP>);
+        return floatmp_trig_critical_mask(lower, upper);
+    }
+}
+
+} // namespace Detail
+
 template<class F>
 auto Operations<Bounds<F>>::_sin(const Bounds<F>& x) -> Bounds<F> {
-    if constexpr (std::is_same_v<F, FloatDP>) {
-        const F& a = x.lower_raw();
-        const F& b = x.upper_raw();
-        ARIADNE_PRECONDITION(a <= b);
-        const F one(1, x.precision());
-        if (is_inf(a) || is_inf(b))
-            return Bounds<F>(-one, one);
-        const unsigned critical = Detail::binary64_trig_critical_mask(a.get_d(), b.get_d());
-        return Bounds<F>((critical & 8u) != 0u ? -one : min(sin(down, a), sin(down, b)),
-                         (critical & 2u) != 0u ? one : max(sin(up, a), sin(up, b)));
-    } else {
-        return cos(x - hlf(_pi(x.precision())));
-    }
+    const F& a = x.lower_raw();
+    const F& b = x.upper_raw();
+    ARIADNE_PRECONDITION(a <= b);
+    const F one(1, x.precision());
+    if (is_inf(a) || is_inf(b))
+        return Bounds<F>(-one, one);
+    const unsigned critical = Detail::bounds_trig_critical_mask(a, b);
+    return Bounds<F>((critical & 8u) != 0u ? -one : min(sin(down, a), sin(down, b)),
+                     (critical & 2u) != 0u ? one : max(sin(up, a), sin(up, b)));
 }
 
 template<class F>
 auto Operations<Bounds<F>>::_cos(const Bounds<F>& x) -> Bounds<F> {
-    ARIADNE_PRECONDITION(x.lower_raw() <= x.upper_raw());
-    if constexpr (std::is_same_v<F, FloatDP>) {
-        const F& a = x.lower_raw();
-        const F& b = x.upper_raw();
-        const F one(1, x.precision());
-        if (is_inf(a) || is_inf(b))
-            return Bounds<F>(-one, one);
-        const unsigned critical = Detail::binary64_trig_critical_mask(a.get_d(), b.get_d());
-        return Bounds<F>((critical & 4u) != 0u ? -one : min(cos(down, a), cos(down, b)),
-                         (critical & 1u) != 0u ? one : max(cos(up, a), cos(up, b)));
-    } else {
-        typename F::RoundingModeType rnd = F::get_rounding_mode();
-        PR prec = x.precision();
-
-        const F one(1, prec);
-        const Bounds<F> pi_val = _pi(prec);
-        const Bounds<F> two_pi_val = 2 * pi_val;
-        if (x.error().raw() > two_pi_val.lower().raw()) {
-            return Bounds<F>(-one, +one);
-        }
-
-        F n(round(div(near, x.value_raw(), (two_pi_val.value_raw()))));
-        Bounds<F> y = x - 2 * (n * pi_val);
-
-        F rl(prec), ru(prec);
-        if (y.lower_raw() <= -pi_val.lower_raw()) {
-            if (y.upper_raw() <= 0.0_x) {
-                rl = -one;
-                ru = cos(up, y.upper_raw());
-            } else {
-                rl = -one;
-                ru = +one;
-            }
-        } else if (y.lower_raw() <= 0.0_x) {
-            if (y.upper_raw() <= 0.0_x) {
-                rl = cos(down, y.lower_raw());
-                ru = cos(up, y.upper_raw());
-            } else if (y.upper_raw() <= pi_val.lower_raw()) {
-                rl = cos(down, max(-y.lower_raw(), y.upper_raw()));
-                ru = +one;
-            } else {
-                rl = -one;
-                ru = +one;
-            }
-        } else {
-            if (y.upper_raw() <= pi_val.lower_raw()) {
-                rl = cos(down, y.upper_raw());
-                ru = cos(up, y.lower_raw());
-            } else {
-                rl = -one;
-                ru = cos(up, min(y.lower_raw(), sub(down, two_pi_val.lower_raw(), y.upper_raw())));
-            }
-        }
-
-        F::set_rounding_mode(rnd);
-        return Bounds<F>(rl, ru);
-    }
+    const F& a = x.lower_raw();
+    const F& b = x.upper_raw();
+    ARIADNE_PRECONDITION(a <= b);
+    const F one(1, x.precision());
+    if (is_inf(a) || is_inf(b))
+        return Bounds<F>(-one, one);
+    const unsigned critical = Detail::bounds_trig_critical_mask(a, b);
+    return Bounds<F>((critical & 4u) != 0u ? -one : min(cos(down, a), cos(down, b)),
+                     (critical & 1u) != 0u ? one : max(cos(up, a), cos(up, b)));
 }
 
 template<class F>
 auto Operations<Bounds<F>>::_tan(const Bounds<F>& x) -> Bounds<F> {
-    ARIADNE_PRECONDITION(x.lower_raw() <= x.upper_raw());
-    if constexpr (std::is_same_v<F, FloatDP>) {
-        const F& a = x.lower_raw();
-        const F& b = x.upper_raw();
-        const F infinity_value = F::inf(x.precision());
-        if (is_inf(a) || is_inf(b) ||
-            (Detail::binary64_trig_critical_mask(a.get_d(), b.get_d()) & 10u) != 0u)
-            return Bounds<F>(-infinity_value, infinity_value);
-        return Bounds<F>(tan(down, a), tan(up, b));
-    } else {
-        return sin(x) / cos(x);
-    }
+    const F& a = x.lower_raw();
+    const F& b = x.upper_raw();
+    ARIADNE_PRECONDITION(a <= b);
+    const F infinity_value = F::inf(x.precision());
+    if (is_inf(a) || is_inf(b) ||
+        (Detail::bounds_trig_critical_mask(a, b) & 10u) != 0u)
+        return Bounds<F>(-infinity_value, infinity_value);
+    return Bounds<F>(tan(down, a), tan(up, b));
 }
 
 template<class F>
