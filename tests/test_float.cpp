@@ -2440,6 +2440,25 @@ void TestFloatStandalone::test_floatmp_computational_limits() {
     // These compact native inputs hit resource guards BEFORE a Taylor
     // series or an enormous exact rational power can be constructed.
     expect_overflow([&] { return exp(near, FloatMP(TwoExp(2050), precision)); });
+    // The existing exp reduction guard needs at most 2048 halvings.
+    // First work=p+32 gives reduction_bits=6 at 53/128 bits and
+    // reduction_bits=16 at 512 bits. Test the first rejected argument
+    // without evaluating the huge permitted boundary itself.
+    for (unsigned bits: {53u, 128u, 512u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const FloatMP limit(TwoExp(bits == 512u ? 2032 : 2042), p);
+        const auto maximum = FloatMP::max(p);
+        for (auto magnitude: {next(up, limit), FloatMP(TwoExp(2050), p),
+                              next(down, maximum), maximum}) {
+            for (bool negative: {false, true}) {
+                const auto x = negative ? -magnitude : magnitude;
+                for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                 FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                    expect_overflow([&] { return exp(mode, x); });
+                }
+            }
+        }
+    }
     expect_overflow([&] { return sin(near, FloatMP(TwoExp(4097), precision)); });
     expect_overflow([&] { return pow(near, FloatMP::min(precision), Nat(2)); });
     // The native maximum has a compact significand but an enormous binary

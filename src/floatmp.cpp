@@ -2216,17 +2216,22 @@ Interval exp_series(const Fraction& x, unsigned long work) {
     }
 }
 
+static constexpr unsigned exp_max_halvings = 2048u;
+
+static unsigned long exp_reduction_bits(unsigned long work) {
+    return std::min(16ul, std::max(6ul, work / 32ul));
+}
+
 Interval exp_interval(Fraction x, unsigned long work) {
     // Preserve argument reduction, Taylor enclosure, and the exact
     // outward-directed repeated-squaring reconstruction.
-    const unsigned long reduction_bits = std::min(
-        16ul, std::max(6ul, work / 32ul));
+    const unsigned long reduction_bits = exp_reduction_bits(work);
     const Fraction reduction_limit =
         Fraction(1L) / Fraction(static_cast<long>(1ul << reduction_bits));
 
     unsigned halvings = 0;
     while (compare(absolute(x), reduction_limit) > 0) {
-        if (++halvings > 2048u) {
+        if (++halvings > exp_max_halvings) {
             throw std::overflow_error("FloatMP exp argument range");
         }
         x.halve();
@@ -4300,6 +4305,20 @@ FloatMP exp(FloatMP::RoundingModeType mode, const FloatMP& x) {
     }
     if (auto short_result = FloatMPShortTranscendentals::evaluate<Function::exponential>(mode, x))
         return std::move(*short_result);
+    if (x.exponent() > 0) {
+        // The general certifier starts with work=p+32. Its exp_interval
+        // rejects exactly |x|>2^(2048-reduction_bits(work)). The centered
+        // path cannot apply to these positive binary scales. Detect the
+        // same resource error before importing an enormous integer.
+        constexpr char precision_error[] = "FloatMP certified precision overflow";
+        const auto guarded_work = Detail::checked_unsigned_add(
+            Detail::checked_unsigned_add(bits, 32ul, precision_error), 16ul, precision_error);
+        const auto work = guarded_work - 16ul;
+        const auto limit = shft(FloatMP(1, x.precision()),
+                                static_cast<Int>(exp_max_halvings - exp_reduction_bits(work)));
+        if (cmp(abs(x), limit) == Comparison::GREATER)
+            throw std::overflow_error("FloatMP exp argument range");
+    }
     const Fraction input = rational_argument(x);
     return certified([&](unsigned long work) {
         return exp_half_centered_or_general(input, work);

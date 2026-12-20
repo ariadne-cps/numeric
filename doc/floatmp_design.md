@@ -10953,3 +10953,29 @@ and midpoint side for each precision. No new fixture or generator.
 Native CI pending. Huge exp, Bounds quadrant resources, negative
 powers, mixed exact arithmetic, explicit Rational conversion and
 performance remain open. No apply-format or propagation.
+
+
+## EOP-64: Native exponential reduction preflight (20 December 2026)
+
+The general exp certifier first uses work=p+32. For its existing
+reduction_bits=min(16,max(6,work/32)), the cap of 2048 halvings
+rejects precisely |x|>2^(2048-reduction_bits). With a positive
+stored binary exponent, |x|>=2^p>=4; the centered half shortcut
+cannot apply. Share the reduction parameter and halving cap with
+the kernel, and compare the argument against the exact native
+power of two before Rational import. Preserve the overflow_error
+and its message, strict comparison at the cap, short path, and
+existing precision checks. This is a resource preflight, not
+IEEE overflow/underflow saturation and not a new domain restriction.
+
+Add 96 regressions for both signs, four modes, p=53,128,512:
+successor of the exact first-work cap, 2^2050, native max and
+its predecessor. The original computational-limit assertion is
+preserved. The equality boundary is intentionally not evaluated:
+the existing unscaled reconstruction can require prohibitive
+resources even below the halving limit. This remaining issue
+requires a bounded-significand reconstruction with a separate
+binary scale, and a distinct audit of the native exponent range
+and rounding contract. Do not claim that all huge exp inputs
+are now supported. Native CI for EOP-64 pending. No new fixture,
+apply-format, dependency changes or propagation.
