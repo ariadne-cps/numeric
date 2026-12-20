@@ -508,6 +508,8 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_floatdp_bounds_oracles();
     Void test_floatdp_monotone_bounds_oracles();
     Void test_floatmp_trig_bounds_oracles(const char* path, std::size_t rows, unsigned operation);
+    Void test_bounds_log_sqrt_domain();
+    Void test_bounds_sqrt_oracles();
     template<class Evaluate>
     Void test_floatdp_general_transcendental(const char* path, std::size_t total_rows,
                                             std::size_t binary64_rows, std::size_t outside_rows,
@@ -4809,6 +4811,155 @@ Void TestFloatRounding<PR>::test_floatmp_trig_bounds_oracles(
     }
 }
 
+template<class PR>
+Void TestFloatRounding<PR>::test_bounds_log_sqrt_domain() {
+    using B = Bounds<Float>;
+    const Float zero_value(0, precision), one_value(1, precision);
+    const Float two_value(2, precision), four_value(4, precision);
+    const Float infinity_value = Float::inf(precision);
+    const Float nan_value = Float::nan(precision);
+    const auto original_mode = Float::get_rounding_mode();
+    const auto verify_ambient = [&]() {
+        const auto ambient = Float::get_rounding_mode();
+        ARIADNE_TESTING_PROVE(ambient == original_mode);
+        if (ambient != original_mode)
+            Float::set_rounding_mode(original_mode);
+    };
+    const auto check = [&](const B& image, const Float& expected_lower, const Float& expected_upper) {
+        ARIADNE_TESTING_EXPECT_EQUAL(image.lower_raw(), expected_lower);
+        ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw(), expected_upper);
+        ARIADNE_TESTING_EXPECT_EQUAL(image.precision(), precision);
+        verify_ambient();
+    };
+    // Real domain intersection, with the established extended log(0).
+    check(sqrt(B(-one_value, four_value)), zero_value, two_value);
+    check(sqrt(B(-infinity_value, four_value)), zero_value, two_value);
+    check(sqrt(B(-one_value, zero_value)), zero_value, zero_value);
+    check(sqrt(B(zero_value)), zero_value, zero_value);
+    check(sqrt(B(one_value, four_value)), one_value, two_value);
+    check(sqrt(B(-infinity_value, infinity_value)), zero_value, infinity_value);
+    check(sqrt(B(infinity_value)), infinity_value, infinity_value);
+    check(log(B(-one_value, one_value)), -infinity_value, zero_value);
+    check(log(B(-infinity_value, one_value)), -infinity_value, zero_value);
+    check(log(B(-one_value, zero_value)), -infinity_value, -infinity_value);
+    check(log(B(zero_value)), -infinity_value, -infinity_value);
+    check(log(B(one_value)), zero_value, zero_value);
+    check(log(B(-infinity_value, infinity_value)), -infinity_value, infinity_value);
+    check(log(B(infinity_value)), infinity_value, infinity_value);
+    for (const B& argument: {B(-four_value, -one_value), B(-infinity_value, -one_value),
+                             B(-infinity_value), B(four_value, one_value),
+                             B(one_value, -one_value)}) {
+        check(sqrt(argument), one_value, -one_value);
+        check(log(argument), one_value, -one_value);
+    }
+    for (const B& argument: {B(nan_value), B(nan_value, one_value), B(one_value, nan_value)}) {
+        const auto root_image = sqrt(argument);
+        ARIADNE_TESTING_PROVE(is_nan(root_image.lower_raw()) && is_nan(root_image.upper_raw()));
+        verify_ambient();
+        const auto log_image = log(argument);
+        ARIADNE_TESTING_PROVE(is_nan(log_image.lower_raw()) && is_nan(log_image.upper_raw()));
+        verify_ambient();
+    }
+    // Raw scalar policy is intentionally NOT unified: FloatDP throws
+    // on negative arguments, FloatMP returns NaN. Test all four modes.
+    for (auto mode: {Float::ROUND_TO_NEAREST, Float::ROUND_DOWNWARD,
+                     Float::ROUND_UPWARD, Float::ROUND_TOWARD_ZERO}) {
+        for (const Float& argument: {-one_value, -infinity_value}) {
+            if constexpr (Same<PR, DoublePrecision>) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION(sqrt(mode, argument));
+                verify_ambient();
+                ARIADNE_TESTING_EXPECT_EXCEPTION(log(mode, argument));
+            } else {
+                ARIADNE_TESTING_PROVE(is_nan(sqrt(mode, argument)));
+                verify_ambient();
+                ARIADNE_TESTING_PROVE(is_nan(log(mode, argument)));
+            }
+            verify_ambient();
+        }
+        ARIADNE_TESTING_PROVE(is_nan(sqrt(mode, nan_value)));
+        verify_ambient();
+        ARIADNE_TESTING_PROVE(is_nan(log(mode, nan_value)));
+        verify_ambient();
+        ARIADNE_TESTING_EXPECT_EQUAL(sqrt(mode, zero_value), zero_value);
+        verify_ambient();
+        ARIADNE_TESTING_EXPECT_EQUAL(log(mode, zero_value), -infinity_value);
+        verify_ambient();
+    }
+    if constexpr (Same<PR, DoublePrecision>) {
+        // Exact squares of powers of two, including the least subnormal.
+        const Float least(ExactDouble(0x1p-1074), precision);
+        const Float normal(ExactDouble(0x1p-1022), precision);
+        const Float least_root(ExactDouble(0x1p-537), precision);
+        const Float normal_root(ExactDouble(0x1p-511), precision);
+        check(sqrt(B(least)), least_root, least_root);
+        check(sqrt(B(normal)), normal_root, normal_root);
+        check(sqrt(B(least, normal)), least_root, normal_root);
+        check(sqrt(B(-one_value, least)), zero_value, least_root);
+    }
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_bounds_sqrt_oracles() {
+    using B = Bounds<Float>;
+    const auto golden = load_floatmp_golden_rows(ARIADNE_FLOATMP_SQRT_ORACLE_PATH, 300u);
+    std::map<std::size_t, std::vector<Rational>> inputs;
+    for (const auto& [key, expected]: golden) {
+        if (key.mode != 'D')
+            continue;
+        if constexpr (Same<PR, DoublePrecision>) {
+            // The +/-2000 exponent cases are FloatMP-only. Keep every
+            // p=53 fixture input in the binary64 normal range.
+            if (key.bits != 53u ||
+                key.input < Rational(ExactDouble(std::numeric_limits<double>::min())) ||
+                key.input > Rational(ExactDouble(std::numeric_limits<double>::max())))
+                continue;
+        }
+        inputs[key.bits].push_back(key.input);
+        static_cast<void>(golden.at(FloatMPGoldenKey{key.bits, 'U', key.input}));
+        static_cast<void>(expected);
+    }
+    const auto original_mode = Float::get_rounding_mode();
+    std::size_t singleton_checks = 0u, interval_checks = 0u;
+    for (const auto& [bits, keys]: inputs) {
+        const PR precision_value = [&]() {
+            if constexpr (Same<PR, DoublePrecision>)
+                return precision;
+            else
+                return PR(bits);
+        }();
+        const auto raw_input = [&](const Rational& source_value) {
+            // Unlike other fixtures, sqrt keys are already rounded dyadics.
+            const Float input(source_value, near, precision_value);
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(input), source_value);
+            return input;
+        };
+        const auto check = [&](const Rational& a, const Rational& b) {
+            const B image = sqrt(B(raw_input(a), raw_input(b)));
+            const auto& expected_lower = golden.at(FloatMPGoldenKey{bits, 'D', a});
+            const auto& expected_upper = golden.at(FloatMPGoldenKey{bits, 'U', b});
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.lower_raw()), expected_lower);
+            ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(image.upper_raw()), expected_upper);
+            const auto ambient = Float::get_rounding_mode();
+            ARIADNE_TESTING_PROVE(ambient == original_mode);
+            if (ambient != original_mode)
+                Float::set_rounding_mode(original_mode);
+        };
+        for (const auto& key: keys) {
+            check(key, key);
+            ++singleton_checks;
+        }
+        for (std::size_t i = 1u; i < keys.size(); ++i) {
+            check(keys[i - 1u], keys[i]);
+            ++interval_checks;
+        }
+        check(keys.front(), keys.back());
+        ++interval_checks;
+    }
+    const std::size_t expected_count = Same<PR, DoublePrecision> ? 13u : 75u;
+    ARIADNE_TESTING_EXPECT_EQUAL(singleton_checks, expected_count);
+    ARIADNE_TESTING_EXPECT_EQUAL(interval_checks, expected_count);
+}
+
 int main(int argc, char** argv) {
     std::cout << std::setprecision(20);
     std::cerr << std::setprecision(20);
@@ -4844,6 +4995,22 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatDP / Bounds / log and sqrt domains", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_bounds_log_sqrt_domain();
+    });
+    suite.add("FloatMP / Bounds / log and sqrt domains", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(128_bits), ctx);
+        fixture.test_bounds_log_sqrt_domain();
+    });
+    suite.add("FloatDP / Bounds / independent sqrt oracles", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<DoublePrecision> fixture(dp, ctx);
+        fixture.test_bounds_sqrt_oracles();
+    });
+    suite.add("FloatMP / Bounds / independent sqrt oracles", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_bounds_sqrt_oracles();
+    });
     const auto add_mp_bounds_oracle = [&suite](const char* name, const char* path,
                                                std::size_t rows, unsigned operation) {
         suite.add(std::string("FloatMP / Bounds / independent ") + name,

@@ -337,17 +337,34 @@ class Bounds
 
     //!@{
     //! \name Algebraic and transcendental operations
-    /** @brief Return the square root. */
+    /** @brief Enclose the square root on the intersection with the nonnegative domain.
+     *  Return an empty interval if the intersection is empty; propagate NaN bounds. */
     friend Bounds<F> sqrt(const Bounds<F>& x) {
-        return Bounds<F>(sqrt(down, x.lower_raw()), sqrt(up, x.upper_raw()));
+        const F zero_value(0, x.precision());
+        if (is_nan(x))
+            return Bounds<F>(F::nan(x.precision()));
+        const F lower = max(x.lower_raw(), zero_value);
+        const F& upper = x.upper_raw();
+        if (lower > upper)
+            return Bounds<F>(F(1, x.precision()), F(-1, x.precision()));
+        return Bounds<F>(sqrt(down, lower), sqrt(up, upper));
     } //!< <p/>
     /** @brief Return the exponential. */
     friend Bounds<F> exp(const Bounds<F>& x) {
         return Bounds<F>(exp(down, x.lower_raw()), exp(up, x.upper_raw()));
     } //!< <p/>
-    /** @brief Return the natural logarithm. */
+    /** @brief Enclose the natural logarithm on the nonnegative extended domain.
+     *  Use log(0) = -infinity, consistently with the scalar endpoint convention.
+     *  Return an empty interval if the intersection is empty; propagate NaN bounds. */
     friend Bounds<F> log(const Bounds<F>& x) {
-        return Bounds<F>(log(down, x.lower_raw()), log(up, x.upper_raw()));
+        const F zero_value(0, x.precision());
+        if (is_nan(x))
+            return Bounds<F>(F::nan(x.precision()));
+        const F lower = max(x.lower_raw(), zero_value);
+        const F& upper = x.upper_raw();
+        if (lower > upper)
+            return Bounds<F>(F(1, x.precision()), F(-1, x.precision()));
+        return Bounds<F>(log(down, lower), log(up, upper));
     } //!< <p/>
     /** @brief Return the sine. */
     friend Bounds<F> sin(const Bounds<F>& x) {

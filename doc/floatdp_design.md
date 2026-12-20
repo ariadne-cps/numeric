@@ -2121,3 +2121,44 @@ changes. Native execution, performance and extreme FloatMP resource
 behavior remain pending; log/sqrt domain policy, historical audit
 reconciliation and native generator verification remain open.
 No apply-format or propagation.
+
+
+## Logarithm and square-root Bounds domain intersection (EOP-50, 20 December 2026)
+
+EOP-49 functional CI completed successfully: 18/18 jobs (Ubuntu,
+Windows, macOS, Sanitizers, Coverage), including seven Debug C++
+and Python test jobs. The 1,697 FloatMP trigonometric interval
+images are confirmed by native tests. Format alone failed.
+
+Audit: raw FloatDP sqrt/log reject negative arguments with a
+precondition; raw FloatMP returns NaN. Both preserve the existing
+extended log(0)=-infinity and positive infinity conventions.
+The previous Bounds sqrt/log blindly evaluated both endpoints,
+so an interval crossing zero threw in DP and produced a NaN
+endpoint in MP despite containing valid arguments. Align the
+Bounds domain-intersection policy with asin/acos: clip the lower
+endpoint to zero, return canonical empty [1,-1] if the
+intersection is empty (including reversed input), propagate
+NaN bounds explicitly. Preserve log(0)=-infinity, including
+the singleton zero and intervals ending at zero; this is an
+extended-real endpoint convention, not a claim that the real
+logarithm is defined at zero. Preserve raw scalar contracts
+and all positive-domain arithmetic. No change to scalar
+overloads, PositiveBounds, or higher-level interval packages.
+
+Add separate DP and MP domain tests covering clipping, empty
+and NaN images, unbounded and singleton endpoints, raw
+negative/NaN/zero policy in all four modes, precision and
+ambient restoration. DP additionally checks four exact
+power-of-two sqrt images including least subnormal input.
+Reuse the independent D83 sqrt oracle: 75 MP singleton and
+75 adjacent/full-span images at five precisions; 13 DP
+singleton and 13 adjacent/full-span images (p=53 normal
+inputs only, excluding the two MP-only exponent +/-2000
+cases). All 176 oracle images compare both endpoints directly
+to the fixture. The input keys are already exact rounded
+dyadics; assert exact reconstruction. No new TSV, generator,
+Gitlink or workflow changes. Native execution pending.
+Remaining: historical standalone audit reconciliation,
+native generator verification, resource limits and performance.
+No apply-format or propagation.
