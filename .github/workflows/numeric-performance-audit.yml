@@ -57,6 +57,7 @@ jobs:
             cmake --build "$RUNNER_TEMP/build-$label" --parallel "$(nproc)" --target benchmark_floatmp
           done
 
+      # EOP-75: repeat the unchanged comparison after restoring short dispatch.
       - name: Compare ordinary FloatMP workloads
         shell: bash
         run: |

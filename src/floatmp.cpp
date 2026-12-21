@@ -4627,6 +4627,12 @@ FloatMP unary(FloatMP::RoundingModeType mode, const FloatMP& x) {
             return FloatMP::zero(bits, x.negative());
         }
     }
+    // The short evaluator accepts only |x| near 1/2 (within
+    // 2^-ceil((p+32)/2)), with p <= 64 and -64 <= e < 0.
+    // Its window excludes invalid inverse domains and all native-scale
+    // shortcuts and reduction limits. Keep these checks on the fallback.
+    if (auto short_result = FloatMPShortTranscendentals::evaluate<OperationKind>(mode, x))
+        return std::move(*short_result);
     // Domain and existing reduction-limit decisions need only the native
     // significand/exponent. In particular, never allocate 2^INT64_MAX
     // merely to reject an invalid inverse-trigonometric argument.
@@ -4695,8 +4701,6 @@ FloatMP unary(FloatMP::RoundingModeType mode, const FloatMP& x) {
                 return std::move(*result);
         }
     }
-    if (auto short_result = FloatMPShortTranscendentals::evaluate<OperationKind>(mode, x))
-        return std::move(*short_result);
     const Fraction argument = rational_argument(x);
     if constexpr (OperationKind == Function::tangent) {
         // Tangent often needs only a few guard bits. Ambiguous bounds,

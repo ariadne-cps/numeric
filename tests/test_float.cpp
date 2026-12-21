@@ -3022,6 +3022,19 @@ void TestFloatStandalone::test_floatmp_computational_limits() {
     }
     expect_overflow([&] { return sin(near, FloatMP(TwoExp(4097), precision)); });
     expect_overflow([&] { return pow(near, FloatMP::min(precision), Nat(2)); });
+    // The short evaluator runs before the inverse-domain preflight.
+    // Even at short precisions, the first argument outside either
+    // endpoint must still be rejected in every requested rounding mode.
+    for (auto p: {MultiplePrecision(53_bits), MultiplePrecision(64_bits)}) {
+        const auto magnitude = next(up, FloatMP(1, p));
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            ARIADNE_TESTING_PROVE(asin(mode, magnitude).is_nan());
+            ARIADNE_TESTING_PROVE(asin(mode, -magnitude).is_nan());
+            ARIADNE_TESTING_PROVE(acos(mode, magnitude).is_nan());
+            ARIADNE_TESTING_PROVE(acos(mode, -magnitude).is_nan());
+        }
+    }
     // The native maximum has a compact significand but an enormous binary
     // exponent. Domain and resource checks must precede Rational import.
     for (auto p: {MultiplePrecision(53_bits), precision}) {

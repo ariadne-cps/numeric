@@ -11318,3 +11318,33 @@ performance assessment remain pending. The ordinary battery does not
 separately measure the new mixed/large-degree paths or extreme exponents;
 those resource/correctness properties are covered by targeted regressions.
 No apply-format or propagation. Review measured results before closure.
+
+
+## EOP-75: Restore short trigonometric dispatch before native preflight (21 December 2026)
+
+EOP-74 candidate 22198c0 completed all five functional workflows;
+Format failed. Comparative run 50681886947 used the identical
+EOP-60 workload and dependency pins. At p=53 the unweighted sum
+of medians rose by 39.53% with 14 repeated slowdown flags, all in
+sin/cos/tan/asin/acos; p=128,256,1024 had no flags. The EOP-61
+preflight builds temporary FloatMP domain/reduction limits before
+attempting the short centered evaluator. This is the suspected
+cause, not yet isolated by a measured intervention.
+
+Move the existing short evaluator ahead of the domain and native-scale
+preflights, after NaN, infinity and zero dispatch. Its accepted input
+window requires p<=64, -64<=e<0, and |abs(x)-1/2|<=2^-ceil((p+32)/2)
+(including the exact center). Thus 0<abs(x)<1; it cannot reach either
+inverse-domain endpoint, the trigonometric reduction limit 2^4096,
+the tiny-native predicate e<-4096 or the huge-atan predicate e>4096.
+No rejected or uncertified short evaluation skips the existing checks.
+The short certifier, general kernels, rounding modes, domain/resource
+checks and all prior regressions remain unchanged. Extend the existing
+computational-limits test with 32 NaN checks just outside +/-1 at p=53
+and 64, in all four rounding modes. No test removed. No local build;
+functional CI and repeated performance audit remain necessary.
+
+A comment-only change to the dedicated performance workflow triggers a
+fresh same-runner ABBA audit with the same baseline, workload, compiler,
+options and flag criteria; no permanent trigger on ordinary source
+changes. No apply-format, propagation or Gitlink changes.
