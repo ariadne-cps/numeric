@@ -1949,8 +1949,8 @@ void TestFloatStandalone::test_floatmp_mixed_exact_comparisons() {
     const Rational unordered = Rational::nan();
     const auto check = [&](const FloatMP& x, const Rational& q, Comparison expected) {
         ARIADNE_TESTING_EXPECT_EQUAL(cmp(x, q), expected);
-        const auto reversed = expected == Comparison::LESS ? Comparison::GREATER :
-                              expected == Comparison::GREATER ? Comparison::LESS : expected;
+        const auto reversed = expected == Comparison::LESS ? Comparison::GREATER : expected == Comparison::GREATER ? Comparison::LESS
+                                                                                                                   : expected;
         ARIADNE_TESTING_EXPECT_EQUAL(cmp(q, x), reversed);
     };
     for (unsigned bits: {2u, 53u, 65u, 128u}) {
@@ -1982,7 +1982,7 @@ void TestFloatStandalone::test_floatmp_mixed_exact_comparisons() {
                       FloatMP(TwoExp(200), p), FloatMP(TwoExp(-200), p)}) {
             const Rational exact = static_cast<Rational>(x);
             for (const auto& q: {third, -third, exact, exact * Rational(3, 2),
-                                  exact * Rational(2, 3), -exact}) {
+                                 exact * Rational(2, 3), -exact}) {
                 check(x, q, cmp(exact, q));
                 check(-x, q, cmp(-exact, q));
             }
@@ -2033,31 +2033,33 @@ void TestFloatStandalone::test_floatmp_mixed_binary_arithmetic() {
                          mode == FloatMP::ROUND_UPWARD ? next(up, unit) : unit);
             check_result(sub(mode, dp_one, smallest),
                          mode == FloatMP::ROUND_DOWNWARD || mode == FloatMP::ROUND_TOWARD_ZERO
-                             ? next(down, unit) : unit);
+                             ? next(down, unit)
+                             : unit);
             check_result(add(mode, largest, one64),
                          mode == FloatMP::ROUND_UPWARD ? FloatMP::inf(p) : largest);
             check_result(sub(mode, largest, dp_one),
                          mode == FloatMP::ROUND_DOWNWARD || mode == FloatMP::ROUND_TOWARD_ZERO
-                             ? next(down, largest) : largest);
+                             ? next(down, largest)
+                             : largest);
             // Ordinary and special-value oracle: both operand orders,
             // both binary64 public types, no intermediate rounding.
             for (const auto& input: {FloatMP(Dyadic(3, 1u), p), FloatMP(Dyadic(-3, 2u), p),
-                                    FloatMP::zero(bits, true), FloatMP::inf(p),
-                                    -FloatMP::inf(p), FloatMP::nan(p)}) {
+                                     FloatMP::zero(bits, true), FloatMP::inf(p),
+                                     -FloatMP::inf(p), FloatMP::nan(p)}) {
                 const Rational xq = static_cast<Rational>(input);
                 for (const auto& exact64: {ExactDouble(0.1), ExactDouble(-0.75),
-                                          ExactDouble(-0.0), ExactDouble(0x1p-1074),
-                                          ExactDouble(std::numeric_limits<double>::infinity())}) {
+                                           ExactDouble(-0.0), ExactDouble(0x1p-1074),
+                                           ExactDouble(std::numeric_limits<double>::infinity())}) {
                     const Rational yq(exact64);
                     const FloatDP binary64_value(exact64, dp);
-                    check_result(add(mode, input, exact64), FloatMP(xq+yq, mode, p));
-                    check_result(add(mode, binary64_value, input), FloatMP(yq+xq, mode, p));
-                    check_result(sub(mode, input, binary64_value), FloatMP(xq-yq, mode, p));
-                    check_result(sub(mode, exact64, input), FloatMP(yq-xq, mode, p));
-                    check_result(mul(mode, input, binary64_value), FloatMP(xq*yq, mode, p));
-                    check_result(mul(mode, exact64, input), FloatMP(yq*xq, mode, p));
-                    check_result(div(mode, input, exact64), FloatMP(xq/yq, mode, p));
-                    check_result(div(mode, binary64_value, input), FloatMP(yq/xq, mode, p));
+                    check_result(add(mode, input, exact64), FloatMP(xq + yq, mode, p));
+                    check_result(add(mode, binary64_value, input), FloatMP(yq + xq, mode, p));
+                    check_result(sub(mode, input, binary64_value), FloatMP(xq - yq, mode, p));
+                    check_result(sub(mode, exact64, input), FloatMP(yq - xq, mode, p));
+                    check_result(mul(mode, input, binary64_value), FloatMP(xq * yq, mode, p));
+                    check_result(mul(mode, exact64, input), FloatMP(yq * xq, mode, p));
+                    check_result(div(mode, input, exact64), FloatMP(xq / yq, mode, p));
+                    check_result(div(mode, binary64_value, input), FloatMP(yq / xq, mode, p));
                 }
             }
         }
@@ -2109,9 +2111,9 @@ void TestFloatStandalone::test_floatmp_native_exact_conversions() {
                 for (const auto& source: {tiny, negative ? -next(up, smallest) : next(up, smallest)}) {
                     const auto exact = static_cast<Dyadic>(source);
                     const auto expected_distance = (std::uint64_t{1} << 63u) -
-                        (source == tiny ? bits - 1u : 0u);
+                                                   (source == tiny ? bits - 1u : 0u);
                     ARIADNE_TESTING_EXPECT_EQUAL(exact.denominator_exponent(),
-                        static_cast<std::size_t>(expected_distance));
+                                                 static_cast<std::size_t>(expected_distance));
                     ARIADNE_TESTING_EXPECT_EQUAL(exact.coefficient().negative(), negative);
                     // Both public conversion routes must use the compact
                     // representation, not an intermediate Rational.
@@ -2630,15 +2632,14 @@ void TestFloatStandalone::test_floatmp_native_tiny_transcendentals() {
             const auto signed_zero = FloatMP::zero(bits, negative);
             for (auto magnitude: {minimum, first_above, FloatMP(TwoExp(-8192), p)}) {
                 const auto x = negative ? -magnitude : magnitude;
-                const auto closer = magnitude == minimum ? signed_zero :
-                                    magnitude == first_above ? (negative ? -minimum : minimum) :
-                                    (negative ? next(up, x) : next(down, x));
+                const auto closer = magnitude == minimum ? signed_zero : magnitude == first_above ? (negative ? -minimum : minimum)
+                                                                                                  : (negative ? next(up, x) : next(down, x));
                 const auto farther = negative ? next(down, x) : next(up, x);
                 for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
                                  FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
                     const bool toward_zero_result = mode == FloatMP::ROUND_TOWARD_ZERO ||
-                                             (mode == FloatMP::ROUND_DOWNWARD && !negative) ||
-                                             (mode == FloatMP::ROUND_UPWARD && negative);
+                                                    (mode == FloatMP::ROUND_DOWNWARD && !negative) ||
+                                                    (mode == FloatMP::ROUND_UPWARD && negative);
                     const bool away = (mode == FloatMP::ROUND_UPWARD && !negative) ||
                                       (mode == FloatMP::ROUND_DOWNWARD && negative);
                     for (auto operation: below_magnitude) {
@@ -2658,8 +2659,8 @@ void TestFloatStandalone::test_floatmp_native_tiny_transcendentals() {
                     const auto cosine = cos(mode, x);
                     const auto exponential = exp(mode, x);
                     ARIADNE_TESTING_PROVE(cosine == (below_one ? next(down, one) : one));
-                    ARIADNE_TESTING_PROVE(exponential == (negative && below_one ? next(down, one) :
-                                                         !negative && mode == FloatMP::ROUND_UPWARD ? next(up, one) : one));
+                    ARIADNE_TESTING_PROVE(exponential == (negative && below_one ? next(down, one) : !negative && mode == FloatMP::ROUND_UPWARD ? next(up, one)
+                                                                                                                                               : one));
                     ARIADNE_TESTING_EXPECT_EQUAL(cosine.precision(), p);
                     ARIADNE_TESTING_EXPECT_EQUAL(exponential.precision(), p);
                 }
@@ -2677,18 +2678,19 @@ void TestFloatStandalone::test_floatmp_native_half_pi_limits() {
         BigUnsigned::Limb low_word, high_word;
         bool nearest_up;
     };
-    const std::array<Reference, 4u> references = {{
-        {2u, 0x3ULL, 0x0ULL, false},
-        {53u, 0x1921fb54442d18ULL, 0x0ULL, false},
-        {65u, 0x921fb54442d18469ULL, 0x1ULL, true},
-        {128u, 0xc4c6628b80dc1cd1ULL, 0xc90fdaa22168c234ULL, false}
-    }};
+    const std::array<Reference, 4u> references = {
+        {{2u, 0x3ULL, 0x0ULL, false},
+         {53u, 0x1921fb54442d18ULL, 0x0ULL, false},
+         {65u, 0x921fb54442d18469ULL, 0x1ULL, true},
+         {128u, 0xc4c6628b80dc1cd1ULL, 0xc90fdaa22168c234ULL, false}}
+    };
     for (const auto& reference: references) {
         const MultiplePrecision p(std::size_t{reference.bits});
         const BigUnsigned significand(std::array<BigUnsigned::Limb, 2u>{
             reference.low_word, reference.high_word});
         const FloatMP lower(Dyadic(Integer::from_magnitude(significand, false),
-                                  reference.bits - 1u), p);
+                                   reference.bits - 1u),
+                            p);
         const auto upper = next(up, lower);
         const auto minimum = FloatMP::min(p);
         const auto maximum = FloatMP::max(p);
@@ -2696,11 +2698,11 @@ void TestFloatStandalone::test_floatmp_native_half_pi_limits() {
             for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
                              FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
                 const auto nearest = reference.nearest_up ? upper : lower;
-                const auto positive_expected = mode == FloatMP::ROUND_TO_NEAREST ? nearest :
-                                               mode == FloatMP::ROUND_UPWARD ? upper : lower;
-                const auto atan_expected = !negative ? positive_expected :
-                                           mode == FloatMP::ROUND_TO_NEAREST ? -nearest :
-                                           mode == FloatMP::ROUND_DOWNWARD ? -upper : -lower;
+                const auto positive_expected = mode == FloatMP::ROUND_TO_NEAREST ? nearest : mode == FloatMP::ROUND_UPWARD ? upper
+                                                                                                                           : lower;
+                const auto atan_expected = !negative ? positive_expected : mode == FloatMP::ROUND_TO_NEAREST ? -nearest
+                                                                     : mode == FloatMP::ROUND_DOWNWARD       ? -upper
+                                                                                                             : -lower;
                 for (auto magnitude: {minimum, next(up, minimum), FloatMP(TwoExp(-8192), p)}) {
                     const auto result = acos(mode, negative ? -magnitude : magnitude);
                     ARIADNE_TESTING_PROVE(result == positive_expected);
@@ -2731,26 +2733,27 @@ void TestFloatStandalone::test_floatmp_scaled_exponential() {
         FloatMP::Exponent exponent;
         bool nearest_up;
     };
-    const std::array<Reference, 12u> references = {{
-        {20, false, 2u, 0x2ULL, 0u, 1512774, true},
-        {20, false, 53u, 0x150abbf9d35028ULL, 0u, 1512723, true},
-        {20, false, 128u, 0xf22d9b27b1e8b695ULL, 0xa855dfce9a814783ULL, 1512648, true},
-        {20, true, 2u, 0x3ULL, 0u, -1512777, false},
-        {20, true, 53u, 0x1855160f1de291ULL, 0u, -1512828, true},
-        {20, true, 128u, 0x77ae3edbdac3b9eeULL, 0xc2a8b078ef148dcdULL, -1512903, true},
-        {40, false, 2u, 0x2ULL, 0u, 1586259972791LL, false},
-        {40, false, 53u, 0x1236f8df379d8dULL, 0u, 1586259972740LL, true},
-        {40, false, 128u, 0x0afb06db97b42fd8ULL, 0x91b7c6f9bcec6dafULL, 1586259972665LL, false},
-        {40, true, 2u, 0x3ULL, 0u, -1586259972794LL, true},
-        {40, true, 53u, 0x1c1beeabe4d55dULL, 0u, -1586259972845LL, true},
-        {40, true, 128u, 0x6257adb9c144a951ULL, 0xe0df755f26aaefc5ULL, -1586259972920LL, true}
-    }};
+    const std::array<Reference, 12u> references = {
+        {{20, false, 2u, 0x2ULL, 0u, 1512774, true},
+         {20, false, 53u, 0x150abbf9d35028ULL, 0u, 1512723, true},
+         {20, false, 128u, 0xf22d9b27b1e8b695ULL, 0xa855dfce9a814783ULL, 1512648, true},
+         {20, true, 2u, 0x3ULL, 0u, -1512777, false},
+         {20, true, 53u, 0x1855160f1de291ULL, 0u, -1512828, true},
+         {20, true, 128u, 0x77ae3edbdac3b9eeULL, 0xc2a8b078ef148dcdULL, -1512903, true},
+         {40, false, 2u, 0x2ULL, 0u, 1586259972791LL, false},
+         {40, false, 53u, 0x1236f8df379d8dULL, 0u, 1586259972740LL, true},
+         {40, false, 128u, 0x0afb06db97b42fd8ULL, 0x91b7c6f9bcec6dafULL, 1586259972665LL, false},
+         {40, true, 2u, 0x3ULL, 0u, -1586259972794LL, true},
+         {40, true, 53u, 0x1c1beeabe4d55dULL, 0u, -1586259972845LL, true},
+         {40, true, 128u, 0x6257adb9c144a951ULL, 0xe0df755f26aaefc5ULL, -1586259972920LL, true}}
+    };
     for (const auto& reference: references) {
         const MultiplePrecision p(std::size_t{reference.bits});
         const BigUnsigned significand(std::array<BigUnsigned::Limb, 2u>{
             reference.low_word, reference.high_word});
         const FloatMP lower(Dyadic(Integer::from_magnitude(significand, false),
-                                  reference.bits - 1u), p);
+                                   reference.bits - 1u),
+                            p);
         const auto upper = next(up, lower);
         const FloatMP magnitude(TwoExp(reference.power), p);
         const auto input = reference.negative ? -magnitude : magnitude;
@@ -2765,7 +2768,7 @@ void TestFloatStandalone::test_floatmp_scaled_exponential() {
             ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
             ARIADNE_TESTING_PROVE(compare(result.significand(), expected.significand()) == 0);
             ARIADNE_TESTING_EXPECT_EQUAL(result.exponent(),
-                reference.exponent + (expected.exponent() - lower.exponent()));
+                                         reference.exponent + (expected.exponent() - lower.exponent()));
         }
     }
 }
@@ -2777,23 +2780,23 @@ void TestFloatStandalone::test_floatmp_scaled_exponential() {
 void TestFloatStandalone::test_floatmp_scaled_activations() {
     using Limb = BigUnsigned::Limb;
     const auto check = [this](const FloatMP& result, const FloatMP& lower,
-                             FloatMP::Exponent exponent, bool nearest_up,
-                             FloatMP::RoundingModeType mode) {
+                              FloatMP::Exponent exponent, bool nearest_up,
+                              FloatMP::RoundingModeType mode) {
         const auto upper = next(up, lower);
         const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
-            (mode == FloatMP::ROUND_TO_NEAREST && nearest_up);
+                                  (mode == FloatMP::ROUND_TO_NEAREST && nearest_up);
         const auto& expected = round_upward ? upper : lower;
         ARIADNE_TESTING_PROVE(result.is_finite() && !result.is_zero());
         ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
         ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), lower.precision());
         ARIADNE_TESTING_PROVE(compare(result.significand(), expected.significand()) == 0);
         ARIADNE_TESTING_EXPECT_EQUAL(result.exponent(),
-            exponent + (expected.exponent() - lower.exponent()));
+                                     exponent + (expected.exponent() - lower.exponent()));
     };
     const auto check_underflow = [this](const FloatMP& result, MultiplePrecision p,
-                                       bool nearest_up, FloatMP::RoundingModeType mode) {
+                                        bool nearest_up, FloatMP::RoundingModeType mode) {
         const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
-            (mode == FloatMP::ROUND_TO_NEAREST && nearest_up);
+                                  (mode == FloatMP::ROUND_TO_NEAREST && nearest_up);
         ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
         ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
         if (round_upward) {
@@ -2811,25 +2814,26 @@ void TestFloatStandalone::test_floatmp_scaled_activations() {
         FloatMP::Exponent exponent;
         bool nearest_up;
     };
-    const std::array<Reference, 9u> references = {{
-        {20, 0, 2u, 0x3ULL, 0u, -1512777, false},
-        {20, 0, 53u, 0x1855160f1de291ULL, 0u, -1512828, true},
-        {20, 0, 128u, 0x77ae3edbdac3b9eeULL, 0xc2a8b078ef148dcdULL, -1512903, true},
-        {40, 0, 2u, 0x3ULL, 0u, -1586259972794LL, true},
-        {40, 0, 53u, 0x1c1beeabe4d55dULL, 0u, -1586259972845LL, true},
-        {40, 0, 128u, 0x6257adb9c144a951ULL, 0xe0df755f26aaefc5ULL, -1586259972920LL, true},
-        {10, -1, 53u, 0x19a3a132ee89eeULL, 0u, -1530, false},
-        {10, 0, 53u, 0x19a3a132ee86b9ULL, 0u, -1530, true},
-        {10, 1, 53u, 0x19a3a132ee8050ULL, 0u, -1530, true}
-    }};
+    const std::array<Reference, 9u> references = {
+        {{20, 0, 2u, 0x3ULL, 0u, -1512777, false},
+         {20, 0, 53u, 0x1855160f1de291ULL, 0u, -1512828, true},
+         {20, 0, 128u, 0x77ae3edbdac3b9eeULL, 0xc2a8b078ef148dcdULL, -1512903, true},
+         {40, 0, 2u, 0x3ULL, 0u, -1586259972794LL, true},
+         {40, 0, 53u, 0x1c1beeabe4d55dULL, 0u, -1586259972845LL, true},
+         {40, 0, 128u, 0x6257adb9c144a951ULL, 0xe0df755f26aaefc5ULL, -1586259972920LL, true},
+         {10, -1, 53u, 0x19a3a132ee89eeULL, 0u, -1530, false},
+         {10, 0, 53u, 0x19a3a132ee86b9ULL, 0u, -1530, true},
+         {10, 1, 53u, 0x19a3a132ee8050ULL, 0u, -1530, true}}
+    };
     for (const auto& reference: references) {
         const MultiplePrecision p(std::size_t{reference.bits});
         const FloatMP center(TwoExp(reference.power), p);
-        const auto magnitude = reference.offset < 0 ? next(down, center) :
-                               reference.offset > 0 ? next(up, center) : center;
+        const auto magnitude = reference.offset < 0 ? next(down, center) : reference.offset > 0 ? next(up, center)
+                                                                                                : center;
         const FloatMP lower(Dyadic(Integer::from_magnitude(
-            BigUnsigned(std::array<Limb, 2u>{reference.low_word, reference.high_word}), false),
-            reference.bits - 1u), p);
+                                       BigUnsigned(std::array<Limb, 2u>{reference.low_word, reference.high_word}), false),
+                                   reference.bits - 1u),
+                            p);
         for (auto mode: modes) {
             check(sigmoid(mode, -magnitude), lower, reference.exponent, reference.nearest_up, mode);
             check(softplus(mode, -magnitude), lower, reference.exponent, reference.nearest_up, mode);
@@ -2845,22 +2849,23 @@ void TestFloatStandalone::test_floatmp_scaled_activations() {
         bool below_minimum, nearest_up;
         Limb result_low, result_high;
     };
-    const std::array<BoundaryReference, 8u> boundaries = {{
-        {65u, 0x62e42fefa39ef2a6ULL, 1u, false, false, 0x088fb5cbc5bf1667ULL, 1u},
-        {65u, 0x62e42fefa39ef2a7ULL, 1u, true, true, 0u, 0u},
-        {65u, 0x62e42fefa39ef2a8ULL, 1u, true, true, 0u, 0u},
-        {65u, 0x62e42fefa39ef2a9ULL, 1u, true, false, 0u, 0u},
-        {128u, 0xbaafebb5d8183e3cULL, 0xb17217f7d1cf78fbULL, false, true,
-               0x3c41c494a1e1fd12ULL, 0x8000000000000000ULL},
-        {128u, 0xbaafebb5d8183e3dULL, 0xb17217f7d1cf78fbULL, true, true, 0u, 0u},
-        {128u, 0x1d941ba57bb73194ULL, 0xb17217f7d1cf78fdULL, true, true, 0u, 0u},
-        {128u, 0x1d941ba57bb73195ULL, 0xb17217f7d1cf78fdULL, true, false, 0u, 0u}
-    }};
+    const std::array<BoundaryReference, 8u> boundaries = {
+        {{65u, 0x62e42fefa39ef2a6ULL, 1u, false, false, 0x088fb5cbc5bf1667ULL, 1u},
+         {65u, 0x62e42fefa39ef2a7ULL, 1u, true, true, 0u, 0u},
+         {65u, 0x62e42fefa39ef2a8ULL, 1u, true, true, 0u, 0u},
+         {65u, 0x62e42fefa39ef2a9ULL, 1u, true, false, 0u, 0u},
+         {128u, 0xbaafebb5d8183e3cULL, 0xb17217f7d1cf78fbULL, false, true,
+          0x3c41c494a1e1fd12ULL, 0x8000000000000000ULL},
+         {128u, 0xbaafebb5d8183e3dULL, 0xb17217f7d1cf78fbULL, true, true, 0u, 0u},
+         {128u, 0x1d941ba57bb73194ULL, 0xb17217f7d1cf78fdULL, true, true, 0u, 0u},
+         {128u, 0x1d941ba57bb73195ULL, 0xb17217f7d1cf78fdULL, true, false, 0u, 0u}}
+    };
     for (const auto& reference: boundaries) {
         const MultiplePrecision p(std::size_t{reference.bits});
         const FloatMP magnitude(Dyadic(Integer::from_magnitude(
-            BigUnsigned(std::array<Limb, 2u>{reference.input_low, reference.input_high}), false),
-            reference.bits - 63u), p);
+                                           BigUnsigned(std::array<Limb, 2u>{reference.input_low, reference.input_high}), false),
+                                       reference.bits - 63u),
+                                p);
         for (auto mode: modes) {
             for (bool logarithmic: {false, true}) {
                 const auto result = logarithmic ? softplus(mode, -magnitude)
@@ -2869,8 +2874,9 @@ void TestFloatStandalone::test_floatmp_scaled_activations() {
                     check_underflow(result, p, reference.nearest_up, mode);
                 } else {
                     const FloatMP lower(Dyadic(Integer::from_magnitude(
-                        BigUnsigned(std::array<Limb, 2u>{reference.result_low, reference.result_high}), false),
-                        reference.bits - 1u), p);
+                                                   BigUnsigned(std::array<Limb, 2u>{reference.result_low, reference.result_high}), false),
+                                               reference.bits - 1u),
+                                        p);
                     check(result, lower, std::numeric_limits<FloatMP::Exponent>::min(),
                           reference.nearest_up, mode);
                 }
@@ -2900,8 +2906,7 @@ void TestFloatStandalone::test_floatmp_scaled_activations() {
         0x41d116f5f0de3c88ULL, 0x7f34a45a61a8c4a7ULL, 0x12faf73b1ff1b1a1ULL,
         0x5d69a99209b38b63ULL, 0x9caca8eb9751a66eULL, 0x2df03b845e7f9bfcULL,
         0x558e3a327380e46cULL, 0x9d53a4a3952caa3cULL, 0x51bfc28aa865cf08ULL,
-        0xfce0f447d003150dULL, 0x7a9a997b8f2e642fULL, 0xcd1d09977435cc77ULL
-    };
+        0xfce0f447d003150dULL, 0x7a9a997b8f2e642fULL, 0xcd1d09977435cc77ULL};
     const FloatMP wide_input(-1024, wide);
     for (bool logarithmic: {false, true}) {
         if (logarithmic)
@@ -2925,37 +2930,39 @@ void TestFloatStandalone::test_floatmp_exponential_exponent_boundaries() {
         BigUnsigned::Limb result_low, result_high;
         bool nearest_up;
     };
-    const std::array<Reference, 4u> references = {{
-        {65u, false, 0x62e42fefa39ef409ULL, 1u,
-                     0xfd12773b3a722d4eULL, 1u, false},
-        {65u, true,  0x62e42fefa39ef2a6ULL, 1u,
-                     0x088fb5cbc5bf1667ULL, 1u, false},
-        {128u, false, 0xd9177b7a2fcdaf21ULL, 0xb17217f7d1cf7a5bULL,
-                      0xb7904602d12b43f8ULL, 0xffffffffffffffffULL, false},
-        {128u, true,  0xbaafebb5d8183e3cULL, 0xb17217f7d1cf78fbULL,
-                      0x3c41c494a1e1fd12ULL, 0x8000000000000000ULL, true}
-    }};
+    const std::array<Reference, 4u> references = {
+        {{65u, false, 0x62e42fefa39ef409ULL, 1u,
+          0xfd12773b3a722d4eULL, 1u, false},
+         {65u, true, 0x62e42fefa39ef2a6ULL, 1u,
+          0x088fb5cbc5bf1667ULL, 1u, false},
+         {128u, false, 0xd9177b7a2fcdaf21ULL, 0xb17217f7d1cf7a5bULL,
+          0xb7904602d12b43f8ULL, 0xffffffffffffffffULL, false},
+         {128u, true, 0xbaafebb5d8183e3cULL, 0xb17217f7d1cf78fbULL,
+          0x3c41c494a1e1fd12ULL, 0x8000000000000000ULL, true}}
+    };
     for (const auto& reference: references) {
         const MultiplePrecision p(std::size_t{reference.bits});
         const BigUnsigned input_significand(std::array<BigUnsigned::Limb, 2u>{
             reference.input_low, reference.input_high});
         const FloatMP magnitude(Dyadic(Integer::from_magnitude(input_significand, false),
-                                      reference.bits - 63u), p);
+                                       reference.bits - 63u),
+                                p);
         const auto outside = next(up, magnitude);
         const auto inside_input = reference.negative ? -magnitude : magnitude;
         const auto outside_input = reference.negative ? -outside : outside;
         const BigUnsigned result_significand(std::array<BigUnsigned::Limb, 2u>{
             reference.result_low, reference.result_high});
         const FloatMP lower(Dyadic(Integer::from_magnitude(result_significand, false),
-                                  reference.bits - 1u), p);
+                                   reference.bits - 1u),
+                            p);
         const auto upper = next(up, lower);
         const auto exponent = reference.negative
-            ? std::numeric_limits<FloatMP::Exponent>::min()
-            : std::numeric_limits<FloatMP::Exponent>::max();
+                                ? std::numeric_limits<FloatMP::Exponent>::min()
+                                : std::numeric_limits<FloatMP::Exponent>::max();
         for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
                          FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
             const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
-                (mode == FloatMP::ROUND_TO_NEAREST && reference.nearest_up);
+                                      (mode == FloatMP::ROUND_TO_NEAREST && reference.nearest_up);
             const auto& expected = round_upward ? upper : lower;
             const auto result = exp(mode, inside_input);
             ARIADNE_TESTING_PROVE(result.is_finite() && !result.is_zero());
@@ -2988,11 +2995,11 @@ void TestFloatStandalone::test_floatmp_scaled_rounding_carry() {
         FloatMP::Exponent scale;
         bool nearest_up;
     };
-    const std::array<CarryReference, 3u> references = {{
-        {3u, 5u, 239u, 38591514798555545LL, true},
-        {5u, 19u, 137u, 67323883480691790LL, false},
-        {5u, 19u, 250u, 36893488147419099LL, true}
-    }};
+    const std::array<CarryReference, 3u> references = {
+        {{3u, 5u, 239u, 38591514798555545LL, true},
+         {5u, 19u, 137u, 67323883480691790LL, false},
+         {5u, 19u, 250u, 36893488147419099LL, true}}
+    };
     if constexpr (std::numeric_limits<std::size_t>::digits >= 64) {
         for (const auto& reference: references) {
             const MultiplePrecision p(std::size_t{reference.bits});
@@ -3043,7 +3050,8 @@ void TestFloatStandalone::test_floatmp_scaled_rounding_carry() {
             check_carry(mul(mode, input, ExactDouble(1.125)), false); // 27/8
             check_carry(mul(mode, input, ExactDouble(1.25)), true);   // 15/4
             check_carry(mul(mode, negative ? -leading : leading,
-                            ExactDouble(1.75)), true);               // 7/2, tie
+                            ExactDouble(1.75)),
+                        true);                                        // 7/2, tie
             check_carry(div(mode, input, ExactDouble(0.875)), false); // 24/7
             check_carry(div(mode, input, ExactDouble(0.8125)), true); // 48/13
             bool raised = false;

@@ -236,7 +236,7 @@ class Float<MultiplePrecision> {
                                          bool negative, int& range);
     /** @brief Certify sigmoid or softplus at a large negative finite argument. */
     static FloatMP scaled_negative_activation(Rounding mode, const FloatMP& x,
-                                               bool logarithmic);
+                                              bool logarithmic);
     /** @brief Perform one-rounded mixed binary64 arithmetic at the FloatMP precision. */
     static FloatMP mixed_binary(Rounding mode, const FloatMP& x,
                                 const ExactDouble& y, char operation, bool reverse);

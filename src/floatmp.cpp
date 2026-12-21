@@ -481,10 +481,11 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
         if (cmp(exponent, Integer(maximum)) == Comparison::GREATER)
             return infinity(p, result._negative);
         const auto magnitude = exponent.magnitude().is_zero()
-                                 ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+                                 ? std::uint64_t{0}
+                                 : exponent.magnitude().limb(0u);
         result._exponent = exponent.negative()
-            ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
-            : static_cast<Exponent>(magnitude);
+                             ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
+                             : static_cast<Exponent>(magnitude);
         return result;
     }
 
@@ -913,14 +914,14 @@ Comparison cmp(const FloatMP& a, const Rational& b) {
     // never by the independent native exponent.
     if (a.negative())
         order = -order;
-    return order < 0 ? Comparison::LESS :
-           order > 0 ? Comparison::GREATER : Comparison::EQUAL;
+    return order < 0 ? Comparison::LESS : order > 0 ? Comparison::GREATER
+                                                    : Comparison::EQUAL;
 }
 
 Comparison cmp(const Rational& a, const FloatMP& b) {
     const auto order = cmp(b, a);
-    return order == Comparison::LESS ? Comparison::GREATER :
-           order == Comparison::GREATER ? Comparison::LESS : order;
+    return order == Comparison::LESS ? Comparison::GREATER : order == Comparison::GREATER ? Comparison::LESS
+                                                                                          : order;
 }
 
 FloatMP::Float(const ExactDouble& value, PrecisionType precision)
@@ -990,10 +991,11 @@ FloatMP::Float(const Dyadic& value, RoundingModeType mode,
         return;
     }
     const auto magnitude = exponent.magnitude().is_zero()
-                             ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+                             ? std::uint64_t{0}
+                             : exponent.magnitude().limb(0u);
     _exponent = exponent.negative()
-        ? (magnitude == (std::uint64_t{1} << 63u) ? min_exponent : -static_cast<Exponent>(magnitude))
-        : static_cast<Exponent>(magnitude);
+                  ? (magnitude == (std::uint64_t{1} << 63u) ? min_exponent : -static_cast<Exponent>(magnitude))
+                  : static_cast<Exponent>(magnitude);
 }
 
 FloatMP::Float(const Decimal& value, RoundingModeType mode,
@@ -1403,10 +1405,14 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
         const auto& a = reverse ? q : proxy;
         const auto& b = reverse ? proxy : q;
         switch (operation) {
-            case '+': return FloatMP(a + b, mode, precision);
-            case '-': return FloatMP(a - b, mode, precision);
-            case '*': return FloatMP(a * b, mode, precision);
-            default: return FloatMP(a / b, mode, precision);
+            case '+':
+                return FloatMP(a + b, mode, precision);
+            case '-':
+                return FloatMP(a - b, mode, precision);
+            case '*':
+                return FloatMP(a * b, mode, precision);
+            default:
+                return FloatMP(a / b, mode, precision);
         }
     }
 
@@ -1427,7 +1433,8 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
     const bool product = operation == '*';
     const bool negative = a.negative() != b.negative();
     const BigUnsigned numerator = product
-        ? mul_big_unsigned(a.significand(), b.significand()) : a.significand();
+                                    ? mul_big_unsigned(a.significand(), b.significand())
+                                    : a.significand();
     const BigUnsigned denominator = product ? BigUnsigned(1u) : b.significand();
     const Integer scale = product ? Integer(a.exponent()) + Integer(b.exponent())
                                   : Integer(a.exponent()) - Integer(b.exponent());
@@ -1457,10 +1464,12 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
     if (cmp(exponent, max_scale) == Comparison::GREATER)
         return infinity(bits, negative);
     const auto magnitude = exponent.magnitude().is_zero()
-                             ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+                             ? std::uint64_t{0}
+                             : exponent.magnitude().limb(0u);
     if (exponent.negative())
         result._exponent = magnitude == (std::uint64_t{1} << 63u)
-                             ? min_exponent : -static_cast<Exponent>(magnitude);
+                             ? min_exponent
+                             : -static_cast<Exponent>(magnitude);
     else
         result._exponent = static_cast<Exponent>(magnitude);
     return result;
@@ -1638,10 +1647,12 @@ FloatMP FloatMP::round_scaled_endpoint(const FloatMP& mantissa, const Integer& s
     // The exponent can only increase on a rounding carry. Convert its
     // checked magnitude directly, including INT64_MIN and LLP64.
     const auto magnitude = exponent.magnitude().is_zero()
-                             ? std::uint64_t{0} : exponent.magnitude().limb(0u);
+                             ? std::uint64_t{0}
+                             : exponent.magnitude().limb(0u);
     if (exponent.negative())
         result._exponent = magnitude == (std::uint64_t{1} << 63u)
-                             ? min_exponent : -static_cast<Exponent>(magnitude);
+                             ? min_exponent
+                             : -static_cast<Exponent>(magnitude);
     else
         result._exponent = static_cast<Exponent>(magnitude);
     return result;
@@ -2684,7 +2695,7 @@ Interval exp_interval(Fraction x, unsigned long work) {
 
 // The exact Integer scale grows only O(halvings) bits.
 static std::pair<ScaledPositiveEndpoint, ScaledPositiveEndpoint>
-exp_scaled_interval(Fraction x, unsigned long work) {
+    exp_scaled_interval(Fraction x, unsigned long work) {
     const unsigned halvings = reduce_exponential_argument(x, work);
     constexpr char error[] = "FloatMP exponential reconstruction precision overflow";
     const auto fixed_bits = Detail::checked_unsigned_add(
@@ -3595,8 +3606,7 @@ unsigned floatmp_trig_critical_mask(const FloatMP& lower, const FloatMP& upper) 
         upper < zero_value ? -upper : zero_value, -lower);
     const unsigned reflected = (negative_mask & 5u) | ((negative_mask & 2u) << 2u) |
                                ((negative_mask & 8u) >> 2u);
-    return upper <= zero_value ? reflected :
-           reflected | floatmp_positive_critical_mask(zero_value, upper);
+    return upper <= zero_value ? reflected : reflected | floatmp_positive_critical_mask(zero_value, upper);
 }
 
 // An interval for atan(1/2) computed at greater working precision
@@ -4571,9 +4581,9 @@ static FloatMP native_neighbor_away_from_zero(const FloatMP& x) {
 // If more precision is necessary, resume the general kernel: by then the
 // input's binary scale is bounded by the requested working precision (and p).
 static std::optional<FloatMP> native_near_half_pi(FloatMP::RoundingModeType mode,
-                                                FloatMP::PrecisionType precision,
-                                                std::uint64_t correction_bits,
-                                                bool above, bool negate_result) {
+                                                  FloatMP::PrecisionType precision,
+                                                  std::uint64_t correction_bits,
+                                                  bool above, bool negate_result) {
     const auto bits = static_cast<unsigned long>(precision.bits());
     unsigned long extra = 32ul;
     for (;;) {
@@ -4904,7 +4914,7 @@ FloatMP FloatMP::scaled_negative_activation(Rounding mode, const FloatMP& x,
                 return lo;
         }
         extra = Detail::checked_unsigned_add(extra, extra,
-                                            "FloatMP activation refinement overflow");
+                                             "FloatMP activation refinement overflow");
     }
 }
 

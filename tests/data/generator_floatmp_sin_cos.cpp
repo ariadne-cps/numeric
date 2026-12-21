@@ -329,19 +329,19 @@ struct Oracle {
     // Called on a fresh generator: keep the original fixtures byte-identical.
     void generate_binary64_grid() {
         sin_data =
-        "# Certified binary64 sin grid: x=k/16, k=-127..127.\n"
-        "# bits mode original_input_num original_input_den expected_num expected_den\n"
-        "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
-        "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
-        "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
-        "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
+            "# Certified binary64 sin grid: x=k/16, k=-127..127.\n"
+            "# bits mode original_input_num original_input_den expected_num expected_den\n"
+            "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
+            "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
+            "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
+            "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
         cos_data =
-        "# Certified binary64 cos grid: x=k/16, k=-127..127.\n"
-        "# bits mode original_input_num original_input_den expected_num expected_den\n"
-        "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
-        "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
-        "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
-        "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
+            "# Certified binary64 cos grid: x=k/16, k=-127..127.\n"
+            "# bits mode original_input_num original_input_den expected_num expected_den\n"
+            "# B=2^1800, direct alternating sine/cosine Taylor bounds through k=239.\n"
+            "# For |x|<=127/16, terms decrease beyond k=240; the first omitted term bounds the tail.\n"
+            "# Both signed enclosure endpoints must round identically in N/D/U/Z.\n"
+            "# 255 exact dyadic arguments, 1020 rows; independent integer arithmetic.\n";
         emit(53u, Nat(0u), Nat(16u), false);
         for (unsigned k = 1u; k <= 127u; ++k)
             for (bool negative: {false, true})

@@ -22,6 +22,8 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "numeric/double.hpp"
+
 #include <bit>
 #include <cassert>
 #include <cmath>
@@ -37,7 +39,6 @@
 #include "numeric/decimal.hpp"
 #include "numeric/detail/checked_arithmetic.hpp"
 #include "numeric/detail/fixed_point.hpp"
-#include "numeric/double.hpp"
 #include "numeric/dyadic.hpp"
 #include "numeric/floatdp.hpp"
 #include "numeric/rational.hpp"
@@ -204,8 +205,8 @@ double exp_rnd(double x) {
         // e > 8/3, hence e^3 > 16 and e^1024 > 2^1364.
         // This is beyond even the nearest overflow midpoint.
         return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
-                   ? std::numeric_limits<double>::max()
-                   : std::numeric_limits<double>::infinity();
+                 ? std::numeric_limits<double>::max()
+                 : std::numeric_limits<double>::infinity();
     }
     if (x <= -1024.0) {
         // By the same inequality, 0 < e^x < 2^-1364 < 2^-1075.
@@ -220,8 +221,8 @@ double exp_rnd(double x) {
             return mode == ROUND_UPWARD ? std::nextafter(1.0, 2.0) : 1.0;
         }
         return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
-                   ? std::nextafter(1.0, 0.0)
-                   : 1.0;
+                 ? std::nextafter(1.0, 0.0)
+                 : 1.0;
     }
 
     return exp_certified_finite(x, mode);
@@ -278,8 +279,8 @@ double exp_round_fixed(const BigUnsigned& value, std::size_t work,
     constexpr std::uint64_t fraction_mask = (std::uint64_t{1} << 52u) - 1u;
     const auto overflow = [mode]() {
         return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
-                   ? std::numeric_limits<double>::max()
-                   : std::numeric_limits<double>::infinity();
+                 ? std::numeric_limits<double>::max()
+                 : std::numeric_limits<double>::infinity();
     };
     if (value.is_zero())
         return 0.0;
@@ -295,15 +296,15 @@ double exp_round_fixed(const BigUnsigned& value, std::size_t work,
     const std::size_t scale = normal ? width : work;
     const std::size_t dropped = scale > target ? scale - target : 0u;
     const BigUnsigned retained = scale >= target
-                                     ? shift_right(value, dropped)
-                                     : shift_left(value, target - scale);
+                                   ? shift_right(value, dropped)
+                                   : shift_left(value, target - scale);
     std::uint64_t significand = retained.limb(0u);
     if (dropped != 0u) {
         const bool increment =
             mode == ROUND_UPWARD ? BigUnsigned::any_bits_below(value.limbs(), dropped)
-            : mode == ROUND_TO_NEAREST && dropped <= width &&
-                  Detail::nearest_even_binary_increment(value.limbs(), dropped,
-                                                        (significand & 1u) != 0u);
+                                 : mode == ROUND_TO_NEAREST && dropped <= width &&
+                                       Detail::nearest_even_binary_increment(value.limbs(), dropped,
+                                                                             (significand & 1u) != 0u);
         if (increment)
             ++significand;
     }
@@ -564,7 +565,8 @@ double log_certified_positive(double x, rounding_mode_t mode) {
                 // -log(x)=|n|*log(2)-log(y)>0. Near one the
                 // subtraction may lose bits; refinement recovers them.
                 magnitude = {compare(scaled_lower, local.upper) > 0
-                                 ? sub(scaled_lower, local.upper) : BigUnsigned(),
+                                 ? sub(scaled_lower, local.upper)
+                                 : BigUnsigned(),
                              sub(scaled_upper, local.lower)};
             } else {
                 magnitude = {add(scaled_lower, local.lower),
@@ -628,7 +630,9 @@ double pi_opp() {
 
 namespace {
 
-enum class CertifiedTrig { Sine, Cosine, Tangent };
+enum class CertifiedTrig { Sine,
+                           Cosine,
+                           Tangent };
 
 rounding_mode_t trig_positive_mode(rounding_mode_t mode, bool negative) {
     if (negative && mode == ROUND_DOWNWARD)
@@ -712,7 +716,8 @@ TanhFixedInterval trig_series(const TanhFixedInterval& argument,
     }
     // Both mathematical functions are nonnegative on [0,pi/2].
     return {compare(positive.lower, negative.upper) > 0
-                ? sub(positive.lower, negative.upper) : BigUnsigned(),
+                ? sub(positive.lower, negative.upper)
+                : BigUnsigned(),
             sub(positive.upper, negative.lower)};
 }
 
@@ -728,7 +733,7 @@ BigUnsigned trig_quadrant_index(double x) {
     for (;;) {
         const auto scale = shift_left(BigUnsigned(1u), work);
         const auto argument = shift_left(BigUnsigned(significand),
-            work - 53u + static_cast<std::size_t>(exponent));
+                                         work - 53u + static_cast<std::size_t>(exponent));
         const auto half_pi = trig_half_pi(scale);
         const auto lower = quot(argument, half_pi.upper);
         const auto upper = quot(argument, half_pi.lower);
@@ -773,13 +778,16 @@ double trig_certified(double x, CertifiedTrig function) {
     if (magnitude <= 0x1p-28) {
         if (function == CertifiedTrig::Cosine)
             return (mode == ROUND_DOWNWARD || mode == ROUND_TOWARD_ZERO)
-                       ? std::nextafter(1.0, 0.0) : 1.0;
+                     ? std::nextafter(1.0, 0.0)
+                     : 1.0;
         const auto positive_mode = trig_positive_mode(mode, input_negative);
         const double result = function == CertifiedTrig::Sine
-            ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
-                   ? std::nextafter(magnitude, 0.0) : magnitude)
-            : (positive_mode == ROUND_UPWARD
-                   ? std::nextafter(magnitude, std::numeric_limits<double>::infinity()) : magnitude);
+                                ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
+                                       ? std::nextafter(magnitude, 0.0)
+                                       : magnitude)
+                                : (positive_mode == ROUND_UPWARD
+                                       ? std::nextafter(magnitude, std::numeric_limits<double>::infinity())
+                                       : magnitude);
         return input_negative ? -result : result;
     }
 
@@ -793,8 +801,8 @@ double trig_certified(double x, CertifiedTrig function) {
     for (;;) {
         const BigUnsigned one = shift_left(BigUnsigned(1u), work);
         const BigUnsigned scaled = shift_left(BigUnsigned(significand),
-            work - static_cast<std::size_t>(exponent < 53 ? 53 - exponent : 0) +
-            static_cast<std::size_t>(exponent > 53 ? exponent - 53 : 0));
+                                              work - static_cast<std::size_t>(exponent < 53 ? 53 - exponent : 0) +
+                                                  static_cast<std::size_t>(exponent > 53 ? exponent - 53 : 0));
         const auto half_pi = trig_half_pi(one);
         const auto quadrant = quot(scaled, half_pi.upper);
         if (compare(quadrant, quot(scaled, half_pi.lower)) == 0) {
@@ -993,7 +1001,9 @@ double tan_rnd_series(double x) {
 
 namespace {
 
-enum class CertifiedInverseTrig { Arctangent, Arcsine, Arccosine };
+enum class CertifiedInverseTrig { Arctangent,
+                                  Arcsine,
+                                  Arccosine };
 
 // Exact dyadic ratio, including subnormal inputs.
 TanhFixedInterval inverse_input_ratio(double magnitude) {
@@ -1019,8 +1029,8 @@ TanhFixedInterval inverse_subtract(const TanhFixedInterval& a,
 // series. When the upper term is <= one unit, the alternating remainder
 // has magnitude <= one unit.
 TanhFixedInterval inverse_atan_series(const BigUnsigned& numerator,
-                                     const BigUnsigned& denominator,
-                                     std::size_t work) {
+                                      const BigUnsigned& denominator,
+                                      std::size_t work) {
     if (numerator.is_zero())
         return {};
     TanhFixedInterval power{
@@ -1050,9 +1060,9 @@ TanhFixedInterval inverse_atan_series(const BigUnsigned& numerator,
 // Arbitrary nonnegative rational: reciprocal reflection first, then
 // atan(t)=pi/4-atan((1-t)/(1+t)) for 1/2<t<=1.
 TanhFixedInterval inverse_atan_ratio(const BigUnsigned& numerator,
-                                    const BigUnsigned& denominator,
-                                    const TanhFixedInterval& half_pi,
-                                    std::size_t work) {
+                                     const BigUnsigned& denominator,
+                                     const TanhFixedInterval& half_pi,
+                                     std::size_t work) {
     if (numerator.is_zero())
         return {};
     const bool reciprocal = compare(numerator, denominator) > 0;
@@ -1063,9 +1073,9 @@ TanhFixedInterval inverse_atan_ratio(const BigUnsigned& numerator,
         result = inverse_atan_series(a, b, work);
     } else {
         const TanhFixedInterval quarter_pi{shift_right(half_pi.lower, 1u),
-                                            tanh_ceil_shift_right(half_pi.upper, 1u)};
+                                           tanh_ceil_shift_right(half_pi.upper, 1u)};
         result = inverse_subtract(quarter_pi,
-            inverse_atan_series(sub(b, a), add(b, a), work));
+                                  inverse_atan_series(sub(b, a), add(b, a), work));
     }
     return reciprocal ? inverse_subtract(half_pi, result) : result;
 }
@@ -1091,17 +1101,19 @@ double inverse_trig_certified(double x, CertifiedInverseTrig function) {
     // 0<asin(t)-t<t^3 are below half either adjacent spacing.
     if (!arccosine && magnitude <= 0x1p-28) {
         const double tiny_result = arctangent
-            ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
-                   ? std::nextafter(magnitude, 0.0) : magnitude)
-            : (positive_mode == ROUND_UPWARD
-                   ? std::nextafter(magnitude, std::numeric_limits<double>::infinity()) : magnitude);
+                                     ? ((positive_mode == ROUND_DOWNWARD || positive_mode == ROUND_TOWARD_ZERO)
+                                            ? std::nextafter(magnitude, 0.0)
+                                            : magnitude)
+                                     : (positive_mode == ROUND_UPWARD
+                                            ? std::nextafter(magnitude, std::numeric_limits<double>::infinity())
+                                            : magnitude);
         return result_negative ? -tiny_result : tiny_result;
     }
 
     const bool endpoint = arctangent ? std::isinf(x) : magnitude == 1.0;
     const auto input_ratio = (endpoint || x == 0.0)
-                                 ? TanhFixedInterval{}
-                                 : inverse_input_ratio(magnitude);
+                               ? TanhFixedInterval{}
+                               : inverse_input_ratio(magnitude);
     // For asin/acos, sqrt(1-x^2) is bracketed at the integer scale
     // by isqrt(floor((d^2-n^2)*2^(2*work)/d^2)) and its successor.
     // These are exact integer operations, not a rounded FloatDP sqrt.
@@ -1122,7 +1134,7 @@ double inverse_trig_certified(double x, CertifiedInverseTrig function) {
             result = inverse_atan_ratio(input_ratio.lower, input_ratio.upper, half_pi, work);
         } else if (x != 0.0) {
             const auto double_work = Detail::checked_unsigned_add(work, work,
-                                                                 "inverse trig square scale overflow");
+                                                                  "inverse trig square scale overflow");
             const auto root_lower = isqrt(quot(shift_left(radicand, double_work), denominator_squared));
             ready = !root_lower.is_zero();
             if (ready) {
@@ -1130,18 +1142,18 @@ double inverse_trig_certified(double x, CertifiedInverseTrig function) {
                 const auto scaled_numerator = shift_left(input_ratio.lower, work);
                 // asin(t)=atan(t/sqrt(1-t^2)), with monotone atan.
                 const auto lower = inverse_atan_ratio(scaled_numerator,
-                    mul(input_ratio.upper, root_upper), half_pi, work);
+                                                      mul(input_ratio.upper, root_upper), half_pi, work);
                 const auto upper = inverse_atan_ratio(scaled_numerator,
-                    mul(input_ratio.upper, root_lower), half_pi, work);
+                                                      mul(input_ratio.upper, root_lower), half_pi, work);
                 result = {lower.lower, upper.upper};
             }
         }
         if (ready) {
             if (arccosine) {
                 result = input_negative
-                    ? TanhFixedInterval{add(half_pi.lower, result.lower),
-                                        add(half_pi.upper, result.upper)}
-                    : inverse_subtract(half_pi, result);
+                           ? TanhFixedInterval{add(half_pi.lower, result.lower),
+                                               add(half_pi.upper, result.upper)}
+                           : inverse_subtract(half_pi, result);
             }
             const double lower = exp_round_fixed(result.lower, work, positive_mode);
             const double upper = exp_round_fixed(result.upper, work, positive_mode);
