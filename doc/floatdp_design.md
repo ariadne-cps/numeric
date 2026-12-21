@@ -2864,3 +2864,54 @@ A comment-only change to the dedicated performance workflow triggers a
 fresh same-runner ABBA audit with the same baseline, workload, compiler,
 options and flag criteria; no permanent trigger on ordinary source
 changes. No apply-format, propagation or Gitlink changes.
+
+
+## EOP-76: Certified scaled negative FloatMP activations (21 December 2026)
+
+EOP-75 functional CI 18/18 green; Format failed. Repeated performance
+comparison 50755767117 has no screening flags at any tested precision.
+The remaining activation resource defect was identified statically:
+negative sigmoid/softplus below -64 invert the old unscaled exp(|x|)
+enclosure. At x=-2^40 a single endpoint can require about 198 GB despite
+a compact representable FloatMP result. Do not execute that old path.
+
+For -2^64<x<=-1024 reuse the existing scaled outward exp(x) reconstruction.
+All ordinary and centered paths, positive inputs, specials, and the
+existing extreme negative saturation remain. At work=p+extra, if |x|>work,
+0<u=exp(x)<2^-work since e>2. Both u/(1+u) and log(1+u) lie strictly
+between u*(1-u) and u. Multiply the lower normalized mantissa downward
+by the exact work-bit predecessor of 1 (1-2^-work), widened exactly to
+its precision; renormalize the separate Integer scale. The upper endpoint
+is unchanged. Round both endpoints only at the destination and refine
+until they agree. When |x|<=work use the full existing rational activation
+enclosure at that work precision: the exponential scale cost is O(work),
+and the nonlinear correction need not be negligible. No arbitrary
+precision cap or universal resource/termination guarantee is asserted.
+
+For positive activation enclosures below FloatMP::min(p), round upward to
+the minimum, downward/toward zero to zero, nearest by the exact half-min
+boundary (choose zero for an endpoint exactly at half). The scaled
+comparison uses the exact leading exponent min_exponent+p-1 and normalized
+mantissa; the rational fallback uses the native FloatMP/Rational comparison
+without exporting the minimum. Zero lower bounds remain zero. Both endpoint
+rounding maps are monotone. Above the minimum, reuse the native finalizer.
+This extends the existing activation saturation contract through the lower
+range, without changing the checked exponent contract of exp or pow.
+
+New independent reference checks: p=2,53,128 at -2^20/-2^40; p=53 at
+-1024 and its two neighbors; p=65,128 at both adjacent inputs bracketing
+the minimum and half-minimum transitions; p=2,53,128 at -2^64, its
+predecessor in magnitude, and negative native maximum; p=1536 at -1024
+with different retained sigmoid and softplus significands. All four modes
+and both activations (216 evaluations). Independent exact integer oracle:
+work W=max(512,p+512), N=floor(W/3)+40 atanh(1/3) terms with outward
+integer division and upper tail 9/(4*3^(2N+1)); exact quotient binade
+selection; outward exp residual Taylor terms until 2/(N+1)!<2^-W.
+For enormous negative scales use relative factor 1-2^-W; for the wide
+reference use exact rational sigmoid endpoints and alternating two/three
+term log(1+u) bounds. All finite references certify the floor and strict
+midpoint side, and underflow references certify strict threshold separation.
+No previous assertions, fixture files, or dependency pins changed. Local
+oracle verified; native build/test and ordinary benchmark pending. The
+workflow change is comment-only to trigger the identical ABBA audit.
+No apply-format or propagation.

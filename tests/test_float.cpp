@@ -117,6 +117,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_native_tiny_transcendentals();
     void test_floatmp_native_half_pi_limits();
     void test_floatmp_scaled_exponential();
+    void test_floatmp_scaled_activations();
     void test_floatmp_exponential_exponent_boundaries();
     void test_floatmp_scaled_rounding_carry();
     void test_floatmp_ieee_conversion_boundaries();
@@ -2769,6 +2770,150 @@ void TestFloatStandalone::test_floatmp_scaled_exponential() {
     }
 }
 
+// Independent integer outward log(2)/exp residual certificates: the
+// correction for both activations is below the available rounding
+// margins for the short references. At p=1536 it is NOT negligible;
+// the two distinct reference significands include that correction.
+void TestFloatStandalone::test_floatmp_scaled_activations() {
+    using Limb = BigUnsigned::Limb;
+    const auto check = [this](const FloatMP& result, const FloatMP& lower,
+                             FloatMP::Exponent exponent, bool nearest_up,
+                             FloatMP::RoundingModeType mode) {
+        const auto upper = next(up, lower);
+        const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
+            (mode == FloatMP::ROUND_TO_NEAREST && nearest_up);
+        const auto& expected = round_upward ? upper : lower;
+        ARIADNE_TESTING_PROVE(result.is_finite() && !result.is_zero());
+        ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), lower.precision());
+        ARIADNE_TESTING_PROVE(compare(result.significand(), expected.significand()) == 0);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.exponent(),
+            exponent + (expected.exponent() - lower.exponent()));
+    };
+    const auto check_underflow = [this](const FloatMP& result, MultiplePrecision p,
+                                       bool nearest_up, FloatMP::RoundingModeType mode) {
+        const bool round_upward = mode == FloatMP::ROUND_UPWARD ||
+            (mode == FloatMP::ROUND_TO_NEAREST && nearest_up);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.negative(), false);
+        if (round_upward) {
+            ARIADNE_TESTING_PROVE(result == FloatMP::min(p));
+        } else {
+            ARIADNE_TESTING_PROVE(result.is_zero());
+        }
+    };
+    const std::array modes{FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                           FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
+    struct Reference {
+        int power, offset;
+        unsigned bits;
+        Limb low_word, high_word;
+        FloatMP::Exponent exponent;
+        bool nearest_up;
+    };
+    const std::array<Reference, 9u> references = {{
+        {20, 0, 2u, 0x3ULL, 0u, -1512777, false},
+        {20, 0, 53u, 0x1855160f1de291ULL, 0u, -1512828, true},
+        {20, 0, 128u, 0x77ae3edbdac3b9eeULL, 0xc2a8b078ef148dcdULL, -1512903, true},
+        {40, 0, 2u, 0x3ULL, 0u, -1586259972794LL, true},
+        {40, 0, 53u, 0x1c1beeabe4d55dULL, 0u, -1586259972845LL, true},
+        {40, 0, 128u, 0x6257adb9c144a951ULL, 0xe0df755f26aaefc5ULL, -1586259972920LL, true},
+        {10, -1, 53u, 0x19a3a132ee89eeULL, 0u, -1530, false},
+        {10, 0, 53u, 0x19a3a132ee86b9ULL, 0u, -1530, true},
+        {10, 1, 53u, 0x19a3a132ee8050ULL, 0u, -1530, true}
+    }};
+    for (const auto& reference: references) {
+        const MultiplePrecision p(std::size_t{reference.bits});
+        const FloatMP center(TwoExp(reference.power), p);
+        const auto magnitude = reference.offset < 0 ? next(down, center) :
+                               reference.offset > 0 ? next(up, center) : center;
+        const FloatMP lower(Dyadic(Integer::from_magnitude(
+            BigUnsigned(std::array<Limb, 2u>{reference.low_word, reference.high_word}), false),
+            reference.bits - 1u), p);
+        for (auto mode: modes) {
+            check(sigmoid(mode, -magnitude), lower, reference.exponent, reference.nearest_up, mode);
+            check(softplus(mode, -magnitude), lower, reference.exponent, reference.nearest_up, mode);
+        }
+    }
+
+    // At the minimum and at half the minimum, use adjacent representable
+    // arguments from independent log(2) brackets. The correction from u
+    // is much smaller than the strict separation from each boundary.
+    struct BoundaryReference {
+        unsigned bits;
+        Limb input_low, input_high;
+        bool below_minimum, nearest_up;
+        Limb result_low, result_high;
+    };
+    const std::array<BoundaryReference, 8u> boundaries = {{
+        {65u, 0x62e42fefa39ef2a6ULL, 1u, false, false, 0x088fb5cbc5bf1667ULL, 1u},
+        {65u, 0x62e42fefa39ef2a7ULL, 1u, true, true, 0u, 0u},
+        {65u, 0x62e42fefa39ef2a8ULL, 1u, true, true, 0u, 0u},
+        {65u, 0x62e42fefa39ef2a9ULL, 1u, true, false, 0u, 0u},
+        {128u, 0xbaafebb5d8183e3cULL, 0xb17217f7d1cf78fbULL, false, true,
+               0x3c41c494a1e1fd12ULL, 0x8000000000000000ULL},
+        {128u, 0xbaafebb5d8183e3dULL, 0xb17217f7d1cf78fbULL, true, true, 0u, 0u},
+        {128u, 0x1d941ba57bb73194ULL, 0xb17217f7d1cf78fdULL, true, true, 0u, 0u},
+        {128u, 0x1d941ba57bb73195ULL, 0xb17217f7d1cf78fdULL, true, false, 0u, 0u}
+    }};
+    for (const auto& reference: boundaries) {
+        const MultiplePrecision p(std::size_t{reference.bits});
+        const FloatMP magnitude(Dyadic(Integer::from_magnitude(
+            BigUnsigned(std::array<Limb, 2u>{reference.input_low, reference.input_high}), false),
+            reference.bits - 63u), p);
+        for (auto mode: modes) {
+            for (bool logarithmic: {false, true}) {
+                const auto result = logarithmic ? softplus(mode, -magnitude)
+                                                : sigmoid(mode, -magnitude);
+                if (reference.below_minimum) {
+                    check_underflow(result, p, reference.nearest_up, mode);
+                } else {
+                    const FloatMP lower(Dyadic(Integer::from_magnitude(
+                        BigUnsigned(std::array<Limb, 2u>{reference.result_low, reference.result_high}), false),
+                        reference.bits - 1u), p);
+                    check(result, lower, std::numeric_limits<FloatMP::Exponent>::min(),
+                          reference.nearest_up, mode);
+                }
+            }
+        }
+    }
+
+    for (unsigned bits: {2u, 53u, 128u}) {
+        const MultiplePrecision p(std::size_t{bits});
+        const FloatMP cutoff(TwoExp(64), p);
+        for (const auto& magnitude: {next(down, cutoff), cutoff, FloatMP::max(p)}) {
+            for (auto mode: modes) {
+                check_underflow(sigmoid(mode, -magnitude), p, false, mode);
+                check_underflow(softplus(mode, -magnitude), p, false, mode);
+            }
+        }
+    }
+
+    // At -1024, p=1536, the two corrections change the retained
+    // significand by many ulps. Only the lowest word differs.
+    const MultiplePrecision wide(1536_bits);
+    std::array<Limb, 24u> words = {
+        0xc12a2627757caf9dULL, 0x356bd2b78dc9a2b4ULL, 0xd4945cee53fb78caULL,
+        0xf73846b506dc0907ULL, 0x793e302321f4a426ULL, 0xc56b59653053805aULL,
+        0x706ee573740ad1e2ULL, 0x92fc8c91b342dba9ULL, 0xf69d8f34692c8a69ULL,
+        0x2ea0e5ef05164549ULL, 0x966c71dd0a7afc7bULL, 0x25a3a3a9d73dc88cULL,
+        0x41d116f5f0de3c88ULL, 0x7f34a45a61a8c4a7ULL, 0x12faf73b1ff1b1a1ULL,
+        0x5d69a99209b38b63ULL, 0x9caca8eb9751a66eULL, 0x2df03b845e7f9bfcULL,
+        0x558e3a327380e46cULL, 0x9d53a4a3952caa3cULL, 0x51bfc28aa865cf08ULL,
+        0xfce0f447d003150dULL, 0x7a9a997b8f2e642fULL, 0xcd1d09977435cc77ULL
+    };
+    const FloatMP wide_input(-1024, wide);
+    for (bool logarithmic: {false, true}) {
+        if (logarithmic)
+            words[0] = 0xc3bb843a146fd992ULL;
+        const FloatMP lower(Dyadic(Integer::from_magnitude(BigUnsigned(words), false), 1535u), wide);
+        for (auto mode: modes) {
+            const auto result = logarithmic ? softplus(mode, wide_input) : sigmoid(mode, wide_input);
+            check(result, lower, -3013, logarithmic, mode);
+        }
+    }
+}
+
 // The last representable argument magnitude below each native exponent
 // transition and its successor are independently certified. Inputs have
 // highest binary exponent 62; the output scale is never materialized.
@@ -3270,6 +3415,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_tiny_transcendentals);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_half_pi_limits);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_exponential);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_activations);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponential_exponent_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_rounding_carry);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);

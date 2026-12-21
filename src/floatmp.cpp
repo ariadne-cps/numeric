@@ -4818,6 +4818,95 @@ FloatMP log(FloatMP::RoundingModeType mode, const FloatMP& x) {
                      mode, x.precision());
 }
 
+// The caller has already dispatched specials and the existing saturation
+// threshold. In particular -2^64 < x <= -1024, so importing x is bounded
+// by its significand width and the modest width of its integer part.
+FloatMP FloatMP::scaled_negative_activation(Rounding mode, const FloatMP& x,
+                                            bool logarithmic) {
+    using namespace Detail;
+    const auto precision = x.precision();
+    const auto bits = static_cast<unsigned long>(precision.bits());
+    const Fraction input = rational_argument(x);
+    const Integer minimum_scale = Integer(std::numeric_limits<Exponent>::min()) +
+                                  Integer(bits - 1ul);
+    const auto minimum = FloatMP::min(precision);
+
+    // Activations are positive and already have zero/minimum saturation
+    // for extreme negative inputs. Round the gap below the least finite
+    // positive value explicitly, rather than inheriting exp's checked
+    // exponent-range error. At the half-minimum endpoint choose zero.
+    const auto round_scaled = [&](const ScaledPositiveEndpoint& endpoint) {
+        if (cmp(endpoint.scale, minimum_scale) == Comparison::LESS) {
+            if (mode == ROUND_UPWARD ||
+                (mode == ROUND_TO_NEAREST &&
+                 endpoint.scale == minimum_scale - Integer(1) &&
+                 cmp(endpoint.mantissa, FloatMP(1, endpoint.mantissa.precision())) ==
+                     Comparison::GREATER))
+                return minimum;
+            return zero(bits);
+        }
+        // The lower exponent is in range and the endpoints are below
+        // one; neither checked exponent-range classification can occur.
+        int range = 0;
+        return round_scaled_endpoint(endpoint.mantissa, endpoint.scale, mode,
+                                     precision, false, range);
+    };
+    const auto round_fraction = [&](const Fraction& endpoint) {
+        // The general enclosure may have zero as its lower endpoint.
+        if (endpoint.sign() <= 0)
+            return zero(bits);
+        const Rational exact(endpoint.numerator(),
+                             Integer::from_magnitude(endpoint.denominator(), false));
+        if (cmp(minimum, exact) == Comparison::GREATER) {
+            if (mode == ROUND_UPWARD ||
+                (mode == ROUND_TO_NEAREST &&
+                 cmp(minimum, exact + exact) == Comparison::LESS))
+                return minimum;
+            return zero(bits);
+        }
+        return endpoint.rounded(bits, mode);
+    };
+
+    for (unsigned long extra = 32ul;;) {
+        constexpr char error[] = "FloatMP activation working precision overflow";
+        const auto guarded_work = Detail::checked_unsigned_add(
+            Detail::checked_unsigned_add(bits, extra, error), 16ul, error);
+        const auto work = guarded_work - 16ul;
+        if (compare(input, Fraction(-Integer(work))) >= 0) {
+            // When |x| <= work, the old exact-rational reconstruction
+            // costs O(work) bits of exponential scale. The nonlinear
+            // correction need not be negligible, so use the full kernel
+            // at this working precision, not an exp rounded to target.
+            const auto interval = logarithmic ? softplus_interval(input, work, bits)
+                                              : sigmoid_interval(input, work);
+            const auto lower = round_fraction(interval.lower);
+            const auto upper = round_fraction(interval.upper);
+            if (lower == upper)
+                return lower;
+        } else {
+            // Put u=exp(x). Both activations lie between u*(1-u)
+            // and u. Since |x|>work and e>2, u<2^-work. The exact
+            // factor 1-2^-work is the predecessor of one at work bits.
+            // Apply it downward to the lower scaled endpoint, leaving
+            // the upper endpoint unchanged. No exponent-sized shift.
+            auto bounds = exp_scaled_interval(input, work);
+            const auto work_precision = PrecisionType(
+                Detail::checked_unsigned_cast<std::size_t>(work, error));
+            const auto factor = next(down, FloatMP(1, work_precision));
+            auto& lower = bounds.first;
+            lower.mantissa = mul(ROUND_DOWNWARD, lower.mantissa,
+                                 FloatMP(factor, lower.mantissa.precision()));
+            normalize_scaled_endpoint(lower);
+            const auto lo = round_scaled(lower);
+            const auto hi = round_scaled(bounds.second);
+            if (lo == hi)
+                return lo;
+        }
+        extra = Detail::checked_unsigned_add(extra, extra,
+                                            "FloatMP activation refinement overflow");
+    }
+}
+
 FloatMP sigmoid(CurrentRoundingMode, const FloatMP& x) {
     return sigmoid(FloatMP::get_rounding_mode(), x);
 }
@@ -4854,6 +4943,9 @@ FloatMP sigmoid(FloatMP::RoundingModeType mode, const FloatMP& x) {
                  ? FloatMP::min(precision)
                  : FloatMP::zero(bits);
     }
+    // For normalized finite x, |x| >= 1024 iff e+p-1 >= 10.
+    if (x.negative() && x.exponent() >= 10 - static_cast<FloatMP::Exponent>(bits - 1ul))
+        return FloatMP::scaled_negative_activation(mode, x, false);
     // At |x| << 2^-p the exact result lies strictly between 1/2
     // and its adjacent target float. Rounding is therefore determined by
     // sign and direction without constructing an immense exact dyadic.
@@ -4902,6 +4994,8 @@ FloatMP softplus(FloatMP::RoundingModeType mode, const FloatMP& x) {
                  ? FloatMP::min(precision)
                  : FloatMP::zero(bits);
     }
+    if (x.negative() && x.exponent() >= 10 - static_cast<FloatMP::Exponent>(bits - 1ul))
+        return FloatMP::scaled_negative_activation(mode, x, true);
     // The derivative is in (0,1): |softplus(x)-log(2)|<|x|.
     // Build tiny-input enclosures inside the shared adaptive certifier.
     // This avoids both enormous rational imports and a separate capped
