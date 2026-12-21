@@ -57,7 +57,7 @@ jobs:
             cmake --build "$RUNNER_TEMP/build-$label" --parallel "$(nproc)" --target benchmark_floatmp
           done
 
-      # EOP-76: repeat the unchanged comparison after the scaled activation dispatch.
+      # EOP-76: repeat the unchanged comparison after the member-lookup compilation fix.
       - name: Compare ordinary FloatMP workloads
         shell: bash
         run: |

@@ -4894,8 +4894,9 @@ FloatMP FloatMP::scaled_negative_activation(Rounding mode, const FloatMP& x,
                 Detail::checked_unsigned_cast<std::size_t>(work, error));
             const auto factor = next(down, FloatMP(1, work_precision));
             auto& lower = bounds.first;
-            lower.mantissa = mul(ROUND_DOWNWARD, lower.mantissa,
-                                 FloatMP(factor, lower.mantissa.precision()));
+            lower.mantissa = FloatMP::mul(lower.mantissa,
+                                          FloatMP(factor, lower.mantissa.precision()),
+                                          lower.mantissa._precision, ROUND_DOWNWARD);
             normalize_scaled_endpoint(lower);
             const auto lo = round_scaled(lower);
             const auto hi = round_scaled(bounds.second);

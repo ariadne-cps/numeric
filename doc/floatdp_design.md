@@ -2915,3 +2915,23 @@ No previous assertions, fixture files, or dependency pins changed. Local
 oracle verified; native build/test and ordinary benchmark pending. The
 workflow change is comment-only to trigger the identical ABBA audit.
 No apply-format or propagation.
+
+
+### EOP-76 follow-up: fix member lookup in scaled activation product (21 December 2026)
+
+All five functional workflows and the performance audit failed at the
+EOP-76 revision f03c8dd; Format also failed. The maintainer's Ubuntu
+Clang 16 Release log identifies a compilation error at floatmp.cpp:4897:
+inside FloatMP::scaled_negative_activation, member lookup finds the
+four-argument static FloatMP::mul and hides the three-argument friend
+wrapper. Explicitly call the static member with the same two operands,
+the lower mantissa's working precision and ROUND_DOWNWARD. The factor
+has already been widened exactly to that precision, so this is precisely
+the product the friend wrapper would select. The enclosure, normalization,
+underflow policy and refinement are unchanged. No test expectations or
+other production code changed. Independently rechecked the frozen
+finite and minimum/half-minimum reference rows with exact integer
+outward log(2)/exp residual bounds, including the two 1536-bit results;
+all match. The comment-only audit workflow change retriggers the same
+comparison after the compilation fix. Native CI and performance are
+pending. No apply-format or propagation.
