@@ -2935,3 +2935,18 @@ outward log(2)/exp residual bounds, including the two 1536-bit results;
 all match. The comment-only audit workflow change retriggers the same
 comparison after the compilation fix. Native CI and performance are
 pending. No apply-format or propagation.
+
+
+### EOP-76 follow-up: make double.hpp self-contained after formatting (21 December 2026)
+
+The maintainer's Apply format commit a1b2590 reordered includes in
+src/double.cpp, placing its own header first. The header declares
+pow_rnd(double, Nat) but did not include the definition of Nat.
+The pinned Utility typedefs.hpp defines Nat; add that direct dependency
+to the header instead of restoring the accidental transitive include
+order. The maintainer's macOS AppleClang Release log confirms the error
+at double.hpp:58 (unknown type name Nat). Format succeeded at a1b2590
+but all five functional workflows failed. Full CI must confirm whether
+any further issues remain. No mathematical implementation, test, API
+signature or Gitlink changes. Keep the maintainer's formatting.
+No apply-format or propagation.

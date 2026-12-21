@@ -29,6 +29,8 @@
 #ifndef ARIADNE_DOUBLE_HPP
 #define ARIADNE_DOUBLE_HPP
 
+#include "utility/typedefs.hpp"
+
 namespace Ariadne {
 
 // Correctly rounded functions
