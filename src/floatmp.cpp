@@ -3727,9 +3727,11 @@ std::pair<Interval, Interval> sine_cosine_intervals(Fraction x,
     const auto bounded_dyadic = [&](const Interval& value) -> Interval {
         return {
             compare(value.lower, minus_one) <= 0
-                ? minus_one : outward_dyadic_endpoint(value.lower, kernel_work, false),
+                ? minus_one
+                : outward_dyadic_endpoint(value.lower, kernel_work, false),
             compare(value.upper, one) >= 0
-                ? one : outward_dyadic_endpoint(value.upper, kernel_work, true)};
+                ? one
+                : outward_dyadic_endpoint(value.upper, kernel_work, true)};
     };
     results = {bounded_dyadic(results.first), bounded_dyadic(results.second)};
     for (unsigned n = 0; n < halvings; ++n) {
