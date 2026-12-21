@@ -11419,3 +11419,47 @@ outward log(2)/exp residual bounds, including the two 1536-bit results;
 all match. The comment-only audit workflow change retriggers the same
 comparison after the compilation fix. Native CI and performance are
 pending. No apply-format or propagation.
+
+
+### EOP-84 upstream follow-up: bound FloatMP double-angle reconstruction (21 December 2026)
+
+Algebra EOP-84 cd41ef4 introduced a wide-range regression probing
+sin/cos/atan/activations at +/-1024 in DP and MP128 with MP256 references.
+The maintainer observed test_algebra taking 426.17 s. The diagnostic
+Algebra commit eac44d1 exposed a 27,565,591,000 ns MP256 sine reference
+at -1024, while nearby DP compositions took 426458 and 381084 ns and
+sin(0) MP256 took 9667 ns. The production DP path is not the measured
+bottleneck. The Numeric sine_cosine_intervals implementation retained
+exact dyadic fractions throughout double-angle reconstruction: the
+denominator bit length could double at every step. This is a concrete
+upstream algorithmic defect, not a reason to remove the Algebra test.
+
+For h>0 halving steps, use work+2*h+8 absolute dyadic grid bits. After
+the reduced kernel and every double-angle step, intersect with the
+mathematical range [-1,1] and round both endpoints outward to that grid.
+On the bounded box the component interval width grows by at most
+4 times the previous maximum width per step before rounding; the grid
+adds at most two units. The additional 2*h bits compensate this bound
+and eight more bits leave margin for the initial kernel and accumulated
+rounding. The existing final-rounding agreement/refinement loop remains
+the authority for correct rounding, including tangent near poles.
+No fixed cap on adaptive precision or universal time guarantee. Each
+reconstruction step now works on O(work+h)-bit dyadics, not denominator
+lengths exponential in h. The h=0 kernel and near-half fast path are
+unchanged. No change to the existing native argument-reduction limit.
+
+Independent exact integer oracle: 288 evaluations of sin/cos/tan at
++/-2^10, +/-2^20, +/-2^128, p=53,128,256,1024 and all four rounding
+modes. Standalone JS generator uses a 2048-bit outward integer grid,
+Machin's formula for pi with alternating atan tails, certified quadrant
+reduction (not double-angle reconstruction), alternating Taylor tails
+on [-1,1], and interval division for tangent. Both endpoints round
+to identical exact dyadics in each row. Frozen fixture plus native
+test; all previous cases preserved. Ordinary ABBA benchmark workflow
+retriggered with comment-only change; it does not measure large
+arguments. No native build or timings locally. Numeric HEAD before
+this fix is 92e3116 (README-only change after c0d6010). No apply-format,
+dependency pin changes or propagation. Require functional CI, ordinary
+benchmark screening, maintainer format checkpoint and measured Algebra
+rerun after Numeric->Interval->Algebra propagation before resuming
+EOP-85. Continue checking other slow operations separately.

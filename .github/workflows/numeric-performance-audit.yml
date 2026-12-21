@@ -57,7 +57,7 @@ jobs:
             cmake --build "$RUNNER_TEMP/build-$label" --parallel "$(nproc)" --target benchmark_floatmp
           done
 
-      # EOP-76: repeat the unchanged comparison after the member-lookup compilation fix.
+      # EOP-84 upstream follow-up: screen ordinary workloads after bounded trig reconstruction.
       - name: Compare ordinary FloatMP workloads
         shell: bash
         run: |

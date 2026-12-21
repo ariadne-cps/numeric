@@ -3701,20 +3701,43 @@ std::pair<Interval, Interval> sine_cosine_intervals(Fraction x,
         }
     }
 
-    // Double-angle reconstruction needs BOTH values, regardless of
-    // which function the caller eventually requests.
-    const TrigOutputs kernel_outputs = halvings == 0u ? outputs : TrigOutputs::both;
-    // Certification itself decides when the enclosure is tight enough;
-    // one bit per doubling compensates argument-reduction amplification.
-    const auto kernel_work = Detail::checked_unsigned_add(work, static_cast<unsigned long>(halvings),
-                                                          "FloatMP trigonometric reconstruction precision overflow");
-    auto results = small_sine_cosine(x, kernel_work, kernel_outputs);
+    // Preserve the unscaled path, including its working precision.
+    if (halvings == 0u)
+        return small_sine_cosine(x, work, outputs);
+
+    // Double-angle reconstruction needs BOTH values. Exact fractions
+    // without re-quantization double their denominator bit length at
+    // every step, even for an integer argument such as 1024. Keep a
+    // fixed absolute dyadic scale throughout the reconstruction.
+    constexpr char precision_error[] = "FloatMP trigonometric reconstruction precision overflow";
+    const auto guard = Detail::checked_unsigned_add(
+        Detail::checked_unsigned_multiply(static_cast<unsigned long>(halvings), 2ul, precision_error),
+        8ul, precision_error);
+    const auto kernel_work = Detail::checked_unsigned_add(work, guard, precision_error);
+    auto results = small_sine_cosine(x, kernel_work, TrigOutputs::both);
+
+    // Intersect with the exact mathematical range [-1,1] and round
+    // endpoints outward to the working dyadic grid. On this box the
+    // maximum component width of either double-angle interval is at
+    // most four times the previous maximum width; quantization adds
+    // at most two grid units. Two guard bits per doubling and eight
+    // additional bits leave room for these errors. The adaptive final
+    // certifier, not this width estimate, decides when to stop.
+    const Fraction minus_one(-1L), one(1L);
+    const auto bounded_dyadic = [&](const Interval& value) -> Interval {
+        return {
+            compare(value.lower, minus_one) <= 0
+                ? minus_one : outward_dyadic_endpoint(value.lower, kernel_work, false),
+            compare(value.upper, one) >= 0
+                ? one : outward_dyadic_endpoint(value.upper, kernel_work, true)};
+    };
+    results = {bounded_dyadic(results.first), bounded_dyadic(results.second)};
     for (unsigned n = 0; n < halvings; ++n) {
         const Interval sine = multiply(point(Fraction(2L)),
                                        multiply(results.first, results.second));
         const Interval cosine = subtract(multiply(results.second, results.second),
                                          multiply(results.first, results.first));
-        results = {sine, cosine};
+        results = {bounded_dyadic(sine), bounded_dyadic(cosine)};
     }
     return results;
 }

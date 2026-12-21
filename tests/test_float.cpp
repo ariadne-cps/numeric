@@ -118,6 +118,7 @@ class TestFloatStandalone : public Ariadne::Testing::ContextFixture {
     void test_floatmp_native_half_pi_limits();
     void test_floatmp_scaled_exponential();
     void test_floatmp_scaled_activations();
+    void test_floatmp_large_trigonometric_oracle();
     void test_floatmp_exponential_exponent_boundaries();
     void test_floatmp_scaled_rounding_carry();
     void test_floatmp_ieee_conversion_boundaries();
@@ -2777,6 +2778,46 @@ void TestFloatStandalone::test_floatmp_scaled_exponential() {
 // correction for both activations is below the available rounding
 // margins for the short references. At p=1536 it is NOT negligible;
 // the two distinct reference significands include that correction.
+void TestFloatStandalone::test_floatmp_large_trigonometric_oracle() {
+    constexpr char filename[] = ARIADNE_TEST_DATA_DIR "/floatmp_large_trig.tsv";
+    std::ifstream data(filename);
+    if (!data)
+        throw std::runtime_error(std::string("Missing FloatMP oracle: ") + filename);
+    std::set<std::string> unique_keys;
+    std::string line;
+    Nat rows = 0u;
+    while (std::getline(data, line)) {
+        if (line.empty() || line[0] == '#')
+            continue;
+        std::istringstream fields(line);
+        std::size_t bits = 0;
+        char op, mode;
+        std::string input, n, d, extra;
+        if (!(fields >> bits >> op >> mode >> input >> n >> d) || (fields >> extra) ||
+            (op != 'S' && op != 'C' && op != 'T') ||
+            (mode != 'N' && mode != 'D' && mode != 'U' && mode != 'Z'))
+            throw std::runtime_error("Malformed FloatMP large trigonometric oracle row");
+        if (!unique_keys.emplace(std::to_string(bits) + ":" + op + ":" + mode + ":" + input).second)
+            throw std::runtime_error("Duplicate FloatMP large trigonometric oracle row");
+        const MultiplePrecision p(bits);
+        const FloatMP x(Integer(String(input)), p);
+        const Rational expected{Integer(String(n)), Integer(String(d))};
+        const auto rounding = mode == 'N' ? FloatMP::ROUND_TO_NEAREST
+                            : mode == 'D' ? FloatMP::ROUND_DOWNWARD
+                            : mode == 'U' ? FloatMP::ROUND_UPWARD
+                                          : FloatMP::ROUND_TOWARD_ZERO;
+        const FloatMP result = op == 'S' ? sin(rounding, x)
+                             : op == 'C' ? cos(rounding, x)
+                                         : tan(rounding, x);
+        ARIADNE_TESTING_PROVE(result.is_finite());
+        ARIADNE_TESTING_EXPECT_EQUAL(result.precision(), p);
+        ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(result), expected);
+        ++rows;
+    }
+    if (rows != 288u)
+        throw std::runtime_error("Unexpected FloatMP large trigonometric oracle row count");
+}
+
 void TestFloatStandalone::test_floatmp_scaled_activations() {
     using Limb = BigUnsigned::Limb;
     const auto check = [this](const FloatMP& result, const FloatMP& lower,
@@ -3424,6 +3465,7 @@ void TestFloatStandalone::add_cases_before_precision(Ariadne::Testing::Suite& su
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_native_half_pi_limits);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_exponential);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_activations);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_large_trigonometric_oracle);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_exponential_exponent_boundaries);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_scaled_rounding_carry);
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestFloatStandalone, test_floatmp_ieee_conversion_boundaries);
