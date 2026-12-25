@@ -1100,7 +1100,8 @@ long long Detail::floatmp_decimal_magnitude(const FloatMP& x) {
     if (std::isnormal(absolute))
         return static_cast<long long>(std::floor(std::log10(absolute)));
     const double estimated = (static_cast<double>(x.significand().bit_length()) - 1.0 +
-                              static_cast<double>(x.exponent())) * 0.3010299956639812;
+                              static_cast<double>(x.exponent())) *
+                             0.3010299956639812;
     // The exponent and significand width fit the signed exponent domain;
     // scaling by log10(2) keeps the estimate inside signed 64-bit range.
     return static_cast<long long>(std::floor(estimated));

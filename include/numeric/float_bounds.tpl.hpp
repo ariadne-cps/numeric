@@ -32,7 +32,6 @@
 #include <type_traits>
 
 #include "double.hpp"
-#include "numeric/detail/checked_arithmetic.hpp"
 #include "float_ball.hpp"
 #include "float_bounds.hpp"
 #include "float_error.hpp"
@@ -42,6 +41,7 @@
 #include "lower_number.hpp"
 #include "number.hpp"
 #include "number_wrapper.hpp"
+#include "numeric/detail/checked_arithmetic.hpp"
 #include "upper_number.hpp"
 
 namespace Ariadne {
