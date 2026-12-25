@@ -1088,6 +1088,8 @@ inline constexpr FloatMP::RoundingModeType FloatMP::ROUND_TOWARD_ZERO =
     FloatMP::Rounding::TowardZero;
 
 namespace Detail {
+/** @brief Estimate the decimal magnitude for fixed-point display of a nonzero finite FloatMP. */
+long long floatmp_decimal_magnitude(const FloatMP& x);
 /** @brief Mask of sectors j mod 4 for critical points j*pi/2 in a finite ordered FloatMP interval. */
 unsigned floatmp_trig_critical_mask(const FloatMP& lower, const FloatMP& upper);
 } // namespace Detail

@@ -32,6 +32,7 @@
 #include <type_traits>
 
 #include "double.hpp"
+#include "numeric/detail/checked_arithmetic.hpp"
 #include "float_ball.hpp"
 #include "float_bounds.hpp"
 #include "float_error.hpp"
@@ -190,9 +191,15 @@ auto Operations<Bounds<F>>::_write(OutputStream& os, const Bounds<F>& x) -> Outp
         return os << "0.0[:]";
     }
 
-    Int zdgts = abslog10floor(amax.get_d()) + 1;
-
-    Nat fdgts = Nat(std::max(int(Bounds<F>::output_places) - zdgts, 0));
+    long long magnitude;
+    if constexpr (std::is_same_v<F, FloatMP>) {
+        magnitude = is_finite(amax) ? Detail::floatmp_decimal_magnitude(amax) : 0;
+    } else {
+        magnitude = abslog10floor(amax.get_d());
+    }
+    const long long places = std::max(static_cast<long long>(Bounds<F>::output_places) - 1 - magnitude, 0LL);
+    const Nat fdgts = Detail::checked_unsigned_cast<unsigned int>(
+        static_cast<unsigned long long>(places), "Bounds decimal places out of range");
     os << '{';
     write(os, x.lower().raw(), DecimalPlaces{fdgts}, downward);
     os << ':';

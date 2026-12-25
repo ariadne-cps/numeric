@@ -1088,31 +1088,28 @@ std::string print(const FloatMP& x, DecimalPlaces places, FloatMP::RoundingModeT
     return decimal_fixed(x, static_cast<unsigned int>(places), mode);
 }
 
-std::string print(const FloatMP& x, DecimalPrecision figures, FloatMP::RoundingModeType mode) {
-    if (!x.is_finite() || x.is_zero())
-        return decimal_fixed(x, 0, mode);
+long long Detail::floatmp_decimal_magnitude(const FloatMP& x) {
     double absolute;
     {
-        // A directed binary64 conversion can turn a tiny source into the
-        // smallest subnormal, giving it the wrong decimal scale. Use a
-        // nearest conversion for this estimate and restore the caller's mode.
         RoundingSession<FloatMP> session;
         session.set(FloatMP::ROUND_TO_NEAREST);
         absolute = std::fabs(x.get_d());
     }
-    // DecimalPrecision is a count of significant figures rather than places.
-    // For values outside the range of double, derive the base-10 exponent
-    // from the full integer significand and binary exponent.
-    long long magnitude = 0;
-    if (std::isfinite(absolute) && absolute > 0) {
-        magnitude = static_cast<long long>(std::floor(std::log10(absolute)));
-    } else {
-        const double estimated = (static_cast<double>(x.significand().bit_length()) - 1.0 + static_cast<double>(x.exponent())) * 0.3010299956639812;
-        // Both the significand width and exponent fit Exponent. Their
-        // sum times log10(2) lies strictly inside the signed 64-bit range.
-        // An int is insufficient for valid extreme binary exponents.
-        magnitude = static_cast<long long>(std::floor(estimated));
-    }
+    // A subnormal, zero or infinite binary64 conversion cannot reliably
+    // estimate the magnitude of the original finite multiprecision value.
+    if (std::isnormal(absolute))
+        return static_cast<long long>(std::floor(std::log10(absolute)));
+    const double estimated = (static_cast<double>(x.significand().bit_length()) - 1.0 +
+                              static_cast<double>(x.exponent())) * 0.3010299956639812;
+    // The exponent and significand width fit the signed exponent domain;
+    // scaling by log10(2) keeps the estimate inside signed 64-bit range.
+    return static_cast<long long>(std::floor(estimated));
+}
+
+std::string print(const FloatMP& x, DecimalPrecision figures, FloatMP::RoundingModeType mode) {
+    if (!x.is_finite() || x.is_zero())
+        return decimal_fixed(x, 0, mode);
+    const long long magnitude = Detail::floatmp_decimal_magnitude(x);
     const long long places = static_cast<long long>(static_cast<unsigned int>(figures)) - 1 - magnitude;
     const auto decimal_places = places > 0 ? Detail::checked_unsigned_cast<unsigned int>(
                                                  static_cast<unsigned long long>(places), "FloatMP decimal places out of range")

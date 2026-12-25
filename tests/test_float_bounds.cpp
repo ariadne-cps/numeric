@@ -331,6 +331,37 @@ Void TestFloatBounds<PR>::test_tpl_api_and_branches() {
         ARIADNE_TESTING_EXPECT_EQUAL(zero_output.str(), String("0.0[:]"));
     }
 
+    if constexpr (Same<PR, MultiplePrecision>) {
+        // A nonzero MP value may round to zero when converted to binary64.
+        // Stream output must preserve its scale and enclose both endpoints.
+        const auto check_output = [this](const FloatBoundsType& value) {
+            std::ostringstream stream;
+            stream << value;
+            const String printed = stream.str();
+            const auto colon = printed.find(':');
+            ARIADNE_TESTING_PROVE(colon != String::npos);
+            if (colon == String::npos || printed.size() < 3u)
+                return;
+            ARIADNE_TESTING_PROVE(printed.front() == '{' && printed.back() == '}');
+            const Rational lower(Decimal(printed.substr(1u, colon - 1u)));
+            const Rational upper(Decimal(printed.substr(colon + 1u, printed.size() - colon - 2u)));
+            ARIADNE_TESTING_PROVE(lower <= Rational(value.lower_raw()));
+            ARIADNE_TESTING_PROVE(upper >= Rational(value.upper_raw()));
+            if (value.lower_raw() > RawFloatType(0, pr))
+                ARIADNE_TESTING_PROVE(lower > Rational(0));
+            if (value.upper_raw() < RawFloatType(0, pr))
+                ARIADNE_TESTING_PROVE(upper < Rational(0));
+        };
+        const RawFloatType tiny(TwoExp(-1500), pr);
+        const RawFloatType large(TwoExp(1500), pr);
+        check_output(FloatBoundsType(tiny));
+        check_output(FloatBoundsType(-tiny));
+        check_output(FloatBoundsType(-tiny, tiny));
+        check_output(FloatBoundsType(large));
+        check_output(sigmoid(FloatBoundsType(-1000, pr)));
+        check_output(softplus(FloatBoundsType(-1000, pr)));
+    }
+
     // The endpoints meet, but the two intervals are not equal singleton
     // intervals: the second equality in eq() must evaluate to false.
     {

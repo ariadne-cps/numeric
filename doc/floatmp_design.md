@@ -11463,3 +11463,21 @@ dependency pin changes or propagation. Require functional CI, ordinary
 benchmark screening, maintainer format checkpoint and measured Algebra
 rerun after Numeric->Interval->Algebra propagation before resuming
 EOP-85. Continue checking other slow operations separately.
+
+## 25 December 2026 — Native MP Bounds decimal magnitude
+
+Symbolic activation regression at MP128 with sigmoid(-1000) exposed a
+UBSan signed overflow in Bounds streaming: the nonzero MP enclosure
+converted to binary64 zero, abslog10floor returned INT_MIN, and the
+fractional-place subtraction overflowed. Share the native FloatMP
+magnitude estimate already used by DecimalPrecision formatting with
+Bounds. Use the actual binary exponent/significand for subnormal, zero
+or infinite binary64 conversions of finite MP values, and compute the
+common decimal-place count in a wide signed type with a checked cast.
+Directed endpoint rounding and ordinary DP/zero formatting remain
+unchanged. Regression checks exact rational containment of printed
+endpoints for tiny signed and zero-crossing MP bounds, large MP bounds,
+and both sigmoid(-1000) and softplus(-1000); positive tiny lower bounds
+must remain positive. No change to numerical activation kernels. Fixed
+notation still has the existing resource limits for extreme exponents;
+this is not a scientific-notation redesign. Local build not executed.
