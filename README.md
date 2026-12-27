@@ -87,7 +87,7 @@ baseline:
     2>&1 | tee numeric_activation_general.txt
 ```
 
-This runs 24 paired operations: sigmoid, softplus, exp and log in nearest,
+This runs 30 paired operations: tanh, sigmoid, softplus, exp and log in nearest,
 downward and upward modes, separately on negative and positive argument
 groups. Each group uses 32 exact dyadic magnitudes (0 through 64, densely
 sampled at moderate magnitudes); log uses 1+abs(x). The signed inputs are

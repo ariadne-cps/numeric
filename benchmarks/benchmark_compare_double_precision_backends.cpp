@@ -140,7 +140,7 @@ List<ArgumentParser> make_comparison_argument_parsers(ComparisonBenchmarkSelecti
         }));
 
     parsers.append(make_unvalued_argument_parser(
-        "", "activation-general", "Measure only the signed general activation pools and exp/log controls (24 operations)",
+        "", "activation-general", "Measure only the signed general activation pools and exp/log controls (30 operations)",
         [&selection] { selection.activation_general = true; }));
 
     parsers.append(make_unvalued_argument_parser(

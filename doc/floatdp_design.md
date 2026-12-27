@@ -3031,3 +3031,22 @@ near-half neighbors, 700, 799 and 800) at each of 128, 256, 512, 1024 and
 2048 bits: all 120 comparisons matched exactly. This verifies the algebraic
 model, not execution of the C++ implementation. Native CI and local benchmark
 pending. No dependency propagation, CI timing or apply-format.
+
+
+### General activation performance — N1 extension: tanh (27 December 2026)
+
+At the maintainer's request include tanh in the signed general activation
+workload, in all three existing rounding modes. Move the existing tanh
+operation callables into the shared activation helper; the historical
+62-operation battery retains its original operation names, order and
+operands. The general workload retains all previous 24 operations and adds
+six signed tanh measurements (30 in total). The same exact dyadic input
+pools are used in both backends. Compare the earlier 24 operations by name;
+the 30-operation aggregate is not directly comparable with the previous
+24-operation aggregate. No tanh implementation, rounding contract,
+production kernel or CI execution step changed. Assess tanh's general
+performance before deciding whether it needs optimization. The N2a local
+measurement shows a large reduction in DP softplus cost (negative nearest
+389688.812 -> 106731.781 ns; positive nearest 216812.500 -> 26584.656 ns).
+N2b was published separately to improve the common exp refinement; its
+local measurement and complete functional qualification remain pending.

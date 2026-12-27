@@ -160,7 +160,16 @@ void for_each_exp_log_operation(const std::vector<Float>& a,
 template<class Float, class Visit>
 void for_each_activation_operation(const std::vector<Float>& a, Visit&& report) {
     auto index = [](unsigned i) { return i % BackendPool<Float>::pool_size; };
-    // Like tanh, each activation is one scalar operation per rounding mode.
+    report("tanh_nearest", [&](unsigned i) {
+        return tanh(Float::ROUND_TO_NEAREST, a[index(i)]);
+    });
+    report("tanh_down", [&](unsigned i) {
+        return tanh(Float::ROUND_DOWNWARD, a[index(i)]);
+    });
+    report("tanh_up", [&](unsigned i) {
+        return tanh(Float::ROUND_UPWARD, a[index(i)]);
+    });
+    // Each activation is one scalar operation per rounding mode.
     // Any sign-specific numerical algorithm belongs inside the implementation.
     report("sigmoid_nearest", [&](unsigned i) {
         return sigmoid(Float::ROUND_TO_NEAREST, a[index(i)]);
@@ -321,15 +330,6 @@ void for_each_backend_operation(const BackendPool<Float>& pool, Visit&& report) 
     });
     report("tan_up", [&](unsigned i) {
         return tan(Float::ROUND_UPWARD, a[index(i)]);
-    });
-    report("tanh_nearest", [&](unsigned i) {
-        return tanh(Float::ROUND_TO_NEAREST, a[index(i)]);
-    });
-    report("tanh_down", [&](unsigned i) {
-        return tanh(Float::ROUND_DOWNWARD, a[index(i)]);
-    });
-    report("tanh_up", [&](unsigned i) {
-        return tanh(Float::ROUND_UPWARD, a[index(i)]);
     });
     for_each_activation_operation<Float>(a, report);
     report("atan_nearest", [&](unsigned i) {
