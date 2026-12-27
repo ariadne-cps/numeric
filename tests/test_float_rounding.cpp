@@ -3680,7 +3680,10 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
             -0x1.0000000000001p-10, 0x1.0000000000001p-10,
             -0x1.0000000000001p-12, 0x1.0000000000001p-12,
             -0x1.0000000000001p-13, 0x1.0000000000001p-13,
-            -0x1.0000000000001p-30, 0x1.0000000000001p-30};
+            -0x1.0000000000001p-30, 0x1.0000000000001p-30,
+            -0x1p-150, 0x1p-150, -0x1.0000000000001p-100, 0x1.0000000000001p-100,
+            -0x1.fffffffffffffp+4, 0x1.fffffffffffffp+4,
+            -0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1};
         const typename Float::RoundingModeType general_modes[] = {
             near, down, up, toward_zero};
         const FloatMP::RoundingModeType reference_modes[] = {
@@ -3735,6 +3738,17 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
         ARIADNE_TESTING_EXPECT_EQUAL(sigmoid(down, tiny_negative), half_below);
         ARIADNE_TESTING_EXPECT_EQUAL(sigmoid(up, tiny_negative), half);
         ARIADNE_TESTING_EXPECT_EQUAL(sigmoid(toward_zero, tiny_negative), half_below);
+        // An exact positive/negative least subnormal changes log(2) by
+        // less than 2^-1074. The known binary64 neighbors of log(2)
+        // and its nearest-even value are unchanged by this perturbation.
+        const Float log_two_lower(ExactDouble(0x1.62e42fefa39efp-1), precision);
+        const Float log_two_upper(ExactDouble(0x1.62e42fefa39f0p-1), precision);
+        for (const Float& input: {tiny_positive, tiny_negative}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(softplus(near, input), log_two_lower);
+            ARIADNE_TESTING_EXPECT_EQUAL(softplus(down, input), log_two_lower);
+            ARIADNE_TESTING_EXPECT_EQUAL(softplus(up, input), log_two_upper);
+            ARIADNE_TESTING_EXPECT_EQUAL(softplus(toward_zero, input), log_two_lower);
+        }
 
         const Float forty(40, precision);
         const Float minus_eight_hundred(-800, precision);

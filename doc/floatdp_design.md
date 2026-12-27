@@ -3146,3 +3146,36 @@ checked 7776 floor/ceil results for the decomposed division across 18 shift
 sizes, 12 divisors, exact remainder boundaries and deterministic wide
 random products. This checks the arithmetic identity, not native execution.
 CI and local timing of N2e pending. No new CI timing or propagation.
+
+
+### General activation performance — N2f.1: retain the integer grid through final rounding (27 December 2026)
+
+N2e has 18/18 functional jobs green, Format outstanding. Before adding a
+separate fixed-capacity arithmetic specialization, eliminate the remaining
+Rational materialization at the boundaries of the common activation engine.
+Decode the finite binary64 argument exactly into a significand and implicit
+dyadic denominator; preserve the sign in the driver. The exp and log1p
+recurrences now return integer endpoints at the existing common scale,
+without Rational import/export. Sigmoid uses n/(S+n) or S/(S+n) directly.
+Softplus adds a positive original exactly by aligning both operands to the
+finer grid. Round dyadic endpoints by shift and shared guard/sticky-bit
+logic, without general division. The cut is max(width-53, bits-1074, 0),
+with ties to even and upward increment on any discarded bit. The ordinary
+workload can reuse BigUnsigned's existing inline storage; no new parallel
+arithmetic implementation, no promise of allocation-free execution for
+all inputs, and no separate static-width kernel yet. Adaptive precision,
+series, rigorous tails, final endpoint agreement and special cases remain
+unchanged. No production FloatMP conversion or unrelated API change.
+
+Executed a Python exact integer/Fraction model: 2000 finite binary64
+magnitudes below 800 including subnormals, with exact decoding and range
+reduction comparisons; 3070 dyadic rounding cases, 12280 comparisons across
+all four modes versus independent Fraction-to-binary64 nearest and exact
+directed corrections; exact positive grid alignment at six widths. All
+assertions passed. Model checks do not qualify the C++ implementation.
+Extend the MP256 four-mode regression from 41 to 49 arguments and add
+independent binary64 log(2) neighbor assertions for softplus on both signs
+of the least subnormal. Preserve all earlier cases. Local N2e/N2f timing
+and native CI pending. The next fixed-capacity optimization should be
+chosen using actual measurements, with shared recurrence and limb kernels
+rather than an additional numerical engine. No downstream propagation.
