@@ -574,8 +574,8 @@ double log_certified_positive(double x, rounding_mode_t mode) {
             static const auto initial_log_two =
                 log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), 128u);
             const auto log_two = work == 128u
-                ? initial_log_two
-                : log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), work);
+                                   ? initial_log_two
+                                   : log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), work);
             const auto scaled_lower = mul(multiplier, log_two.lower);
             const auto scaled_upper = mul(multiplier, log_two.upper);
             if (negative) {

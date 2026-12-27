@@ -63,8 +63,8 @@ inline BigUnsigned scaled_unsigned_quotient(const BigUnsigned& numerator,
 // Use the existing limb kernels, without constructing a wide divisor.
 /** @brief Round an unsigned quotient by a limb times a power of two. */
 inline BigUnsigned shifted_unsigned_divide(const BigUnsigned& product,
-                                       std::size_t shift,
-                                       BigUnsigned::Limb divisor, bool round_up) {
+                                           std::size_t shift,
+                                           BigUnsigned::Limb divisor, bool round_up) {
     const BigUnsigned high = shift_right(product, shift);
     auto [quotient, remainder] = divrem_limb(high, divisor);
     if (round_up && (remainder != 0u ||

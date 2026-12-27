@@ -1073,14 +1073,15 @@ FloatDP activation_round_ratio(const BigUnsigned& numerator,
     if (db > nb && db - nb > 1075u) {
         // Strictly below half of the smallest subnormal.
         return FloatDP(ExactDouble(mode == FloatDP::ROUND_UPWARD
-                                      ? std::numeric_limits<double>::denorm_min()
-                                      : 0.0), dp);
+                                       ? std::numeric_limits<double>::denorm_min()
+                                       : 0.0),
+                       dp);
     }
     const int candidate = nb >= db ? static_cast<int>(nb - db)
                                    : -static_cast<int>(db - nb);
     const bool below = candidate >= 0
-        ? compare(numerator, shift_left(denominator, static_cast<unsigned>(candidate))) < 0
-        : compare(shift_left(numerator, static_cast<unsigned>(-candidate)), denominator) < 0;
+                         ? compare(numerator, shift_left(denominator, static_cast<unsigned>(candidate))) < 0
+                         : compare(shift_left(numerator, static_cast<unsigned>(-candidate)), denominator) < 0;
     const int exponent = candidate - static_cast<int>(below);
     const int scale = std::max(exponent - 52, -1074);
     auto [quotient, remainder] = divrem(
@@ -1105,7 +1106,7 @@ FloatDP activation_round_ratio(const BigUnsigned& numerator,
 // most 53 bits and never use a scale below the least binary64 subnormal.
 // The shared guard/sticky helper implements exact nearest-even ties.
 FloatDP activation_round_dyadic(const BigUnsigned& numerator, unsigned bits,
-                                 FloatDP::RoundingModeType mode) {
+                                FloatDP::RoundingModeType mode) {
     if (numerator.is_zero()) {
         return FloatDP(0, dp);
     }
@@ -1220,7 +1221,7 @@ ActivationInterval activation_exp_negative_fixed(
         }
     }
     sum_upper = add(sum_upper, Detail::shifted_unsigned_divide(
-        mul(term_upper, twice_numerator), reduced_shift, retained + 1u, true));
+                                   mul(term_upper, twice_numerator), reduced_shift, retained + 1u, true));
     const BigUnsigned fixed_one_squared = shift_left(fixed_one, bits);
     BigUnsigned result_lower = activation_quotient(fixed_one_squared, sum_upper, false);
     BigUnsigned result_upper = activation_quotient(fixed_one_squared, sum_lower, true);
@@ -1252,8 +1253,8 @@ bool sigmoid_unique_rounding(const ActivationInterval& u, bool negative, unsigne
 // If u=n/d, then z=u/(2+u)=n/(2*d+n). Compute the scaled
 // directed quotient directly, without constructing a normalized Rational.
 BigUnsigned activation_log_argument(const BigUnsigned& numerator,
-                                     const BigUnsigned& twice_scale,
-                                     unsigned bits, bool round_up) {
+                                    const BigUnsigned& twice_scale,
+                                    unsigned bits, bool round_up) {
     return activation_quotient(shift_left(numerator, bits),
                                add(twice_scale, numerator), round_up);
 }
@@ -1326,11 +1327,11 @@ FloatDP certify_activation(FloatDP::RoundingModeType mode, FloatDP x,
     const ActivationMagnitude magnitude = activation_magnitude(v);
     // The special-case dispatchers ensure |x| < 800 here.
     const unsigned tail_bits = negative
-        ? (3u * static_cast<unsigned>(std::ceil(std::fabs(v))) + 1u) / 2u
-        : 0u;
+                                 ? (3u * static_cast<unsigned>(std::ceil(std::fabs(v))) + 1u) / 2u
+                                 : 0u;
     FloatDP certified_result(0, dp);
     for (unsigned bits = 96u + tail_bits;; bits = Detail::checked_unsigned_add(
-                                    bits, bits, "FloatDP activation working precision overflow")) {
+                                               bits, bits, "FloatDP activation working precision overflow")) {
         const unsigned terms = bits / 3u + 16u;
         const auto refined = activation_exp_negative_fixed(magnitude, bits, terms);
         if (transform(refined, negative, magnitude, bits, terms, mode, certified_result))
@@ -1384,9 +1385,7 @@ FloatDP sigmoid(FloatDP::RoundingModeType mode, FloatDP x) {
     if (floatdp_certified_transcendental<FloatDPTranscendental::logistic_sigmoid>(
             mode, v, fast))
         return FloatDP(fast);
-    return certify_activation(mode, x, [](const ActivationInterval& u, bool negative, const ActivationMagnitude&,
-                                          unsigned bits, unsigned,
-                                          FloatDP::RoundingModeType rounding, FloatDP& answer) {
+    return certify_activation(mode, x, [](const ActivationInterval& u, bool negative, const ActivationMagnitude&, unsigned bits, unsigned, FloatDP::RoundingModeType rounding, FloatDP& answer) {
         return sigmoid_unique_rounding(u, negative, bits, rounding, answer);
     });
 }
@@ -1412,9 +1411,7 @@ FloatDP softplus(FloatDP::RoundingModeType mode, FloatDP x) {
     if (floatdp_certified_transcendental<FloatDPTranscendental::softplus>(
             mode, v, fast))
         return FloatDP(fast);
-    return certify_activation(mode, x, [](const ActivationInterval& u, bool negative, const ActivationMagnitude& magnitude,
-                                          unsigned bits, unsigned terms,
-                                          FloatDP::RoundingModeType rounding, FloatDP& answer) {
+    return certify_activation(mode, x, [](const ActivationInterval& u, bool negative, const ActivationMagnitude& magnitude, unsigned bits, unsigned terms, FloatDP::RoundingModeType rounding, FloatDP& answer) {
         return softplus_unique_rounding(u, negative, magnitude, bits, terms, rounding, answer);
     });
 }

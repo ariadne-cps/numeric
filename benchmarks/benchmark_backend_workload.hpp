@@ -204,8 +204,7 @@ void for_each_general_activation_operation(unsigned bits, Visit&& report) {
         0, 1, 2, 3, 5, 7, 9, 11,
         13, 15, 17, 19, 21, 23, 25, 27,
         29, 31, 33, 37, 43, 49, 57, 65,
-        79, 97, 127, 159, 191, 255, 640, 1024
-    };
+        79, 97, 127, 159, 191, 255, 640, 1024};
     static_assert(sizeof(numerators) / sizeof(numerators[0]) == BackendPool<Float>::pool_size);
     const auto precision = BackendPool<Float>::precision_at(bits);
     const typename Float::RoundingModeType nearest_mode = Float::ROUND_TO_NEAREST;
