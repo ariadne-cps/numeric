@@ -1176,22 +1176,6 @@ BigUnsigned activation_fixed_divide_limb(const BigUnsigned& a,
     return quotient;
 }
 
-// Divide by j*2^shift using only a binary shift and a one-limb division.
-// If P=2^shift*H+L, then floor(P/(j*2^shift))=floor(H/j).
-// The discarded remainder is nonzero iff L or H%j is nonzero.
-// Use the existing limb kernels, without constructing a wide divisor.
-BigUnsigned activation_shifted_divide(const BigUnsigned& product,
-                                       std::size_t shift,
-                                       BigUnsigned::Limb divisor, bool round_up) {
-    const BigUnsigned high = shift_right(product, shift);
-    auto [quotient, remainder] = divrem_limb(high, divisor);
-    if (round_up && (remainder != 0u ||
-                     BigUnsigned::any_bits_below(product.limbs(), shift))) {
-        quotient = add(quotient, BigUnsigned(1u));
-    }
-    return quotient;
-}
-
 // exp(-a), for exact a>=0 and a<=800. Reduce a/2^k<=1/2
 // by increasing its exact dyadic denominator exponent. The magnitude
 // is already stored as an exact integer times a power of two.
@@ -1221,9 +1205,9 @@ ActivationInterval activation_exp_negative_fixed(
     BigUnsigned sum_lower = fixed_one, sum_upper = fixed_one;
     unsigned retained = 0u;
     for (unsigned j = 1u; j <= terms; ++j) {
-        term_lower = activation_shifted_divide(
+        term_lower = Detail::shifted_unsigned_divide(
             mul(term_lower, numerator), reduced_shift, j, false);
-        term_upper = activation_shifted_divide(
+        term_upper = Detail::shifted_unsigned_divide(
             mul(term_upper, numerator), reduced_shift, j, true);
         sum_lower = add(sum_lower, term_lower);
         sum_upper = add(sum_upper, term_upper);
@@ -1235,7 +1219,7 @@ ActivationInterval activation_exp_negative_fixed(
             break;
         }
     }
-    sum_upper = add(sum_upper, activation_shifted_divide(
+    sum_upper = add(sum_upper, Detail::shifted_unsigned_divide(
         mul(term_upper, twice_numerator), reduced_shift, retained + 1u, true));
     const BigUnsigned fixed_one_squared = shift_left(fixed_one, bits);
     BigUnsigned result_lower = activation_quotient(fixed_one_squared, sum_upper, false);

@@ -3213,3 +3213,39 @@ CI timing. Actual native qualification and performance measurement are
 pending. Next investigate exp's negative tail reconstruction and shared
 limb recurrence cost, without assuming the control timing fluctuations
 are regressions. Evolution and Reasoning remain deferred.
+
+
+### General activation performance — N2g.2: shared exact dyadic recurrence for exp (27 December 2026)
+
+N2g.1 available functional checks green, remainder pending; Format red.
+The general exp certificate formerly materialized a grid-padded reduced
+argument and multiplied each Taylor term by it. The exact reduced
+argument already has a binary64 significand of at most 53 bits and an
+implicit power-of-two denominator. Move the N2e quotient-by-limb-times-
+power-of-two helper into numeric/detail/fixed_point.hpp and reuse it in
+both the existing activation engine and the existing general exp engine.
+Multiply by the one-limb significand, then apply the directed shift and
+limb division. At equal working width, floor and ceiling are exactly
+the same as before, including the composition of two upward roundings.
+Start exp at 96 rather than 128 bits, retaining the existing 64-bit
+refinement increment and endpoint acceptance criterion. No precision cap,
+change to remainder bound, squaring, reciprocal reconstruction, extreme
+input cases, tanh, or public API. The smaller first grid is a heuristic,
+not a claim of lower elapsed time for every argument. No static-width
+parallel engine. Negative-tail reconstruction is left unchanged pending
+measurements rather than optimizing an unmeasured bottleneck.
+
+Executed a Python exact integer model on 768 signed finite inputs
+(boundaries around powers of two and deterministic random arguments).
+All 2,304 equal-grid enclosure/term-count comparisons at 128/192/256
+bits match the previous recurrence. All 3,072 final binary64 mode
+comparisons match the previous adaptive model; 725 of 768 inputs certify
+at the new 96-bit first grid, 43 require refinement. Separately derived
+12 signed exact binary64 oracle cases using the direct positive Fraction
+Taylor series on abs(x), no range reduction, a geometric upper bound of
+twice the first omitted term, and reciprocal endpoints for x<0. Both
+endpoints agreed in all four rounding modes, and the new model matched.
+Add those 12 cases to test_floatdp_exp_extremes, including bounds wrapper
+and ambient-mode preservation checks through the existing test helper.
+These are executed independent model comparisons, not native C++ execution
+or measured timing. Native CI and matched maintainer timing pending.

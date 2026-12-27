@@ -323,22 +323,30 @@ double exp_round_fixed(const BigUnsigned& value, std::size_t work,
 }
 
 // Certified fallback for 2^-55 < |x| < 1024. Reduce |x| by an exact
-// power of two until t<1/2. Reuse the positive outward Taylor recurrence
-// and outward squaring already used by the independent tanh kernel.
+// power of two until t<1/2. Use the positive outward Taylor recurrence
+// with an exact one-limb dyadic argument and the existing outward squaring.
 double exp_certified_finite(double x, rounding_mode_t mode) {
     int exponent;
     const double fraction = std::frexp(std::abs(x), &exponent);
     const auto significand = static_cast<BigUnsigned::Limb>(std::ldexp(fraction, 53));
     const int halvings = exponent >= 0 ? exponent + 1 : 0;
-    // 53+halvings-exponent <= 107 in this input range.
+    // The reduced argument is the exact 53-bit significand times
+    // 2^(-denominator_bits), independent of the working grid. Multiply
+    // each term by the single-limb significand rather than by a padded
+    // fixed-point integer, then divide by k*2^denominator_bits with the
+    // same directed quotient helper used by sigmoid and softplus.
     const std::size_t denominator_bits = static_cast<std::size_t>(53 + halvings - exponent);
-    for (std::size_t work = 128u;;) {
+    const BigUnsigned argument(significand);
+    // The initial width is a performance choice. A narrower first pass
+    // must still certify both rounded endpoints; ambiguous cases refine.
+    for (std::size_t work = 96u;;) {
         const BigUnsigned one = shift_left(BigUnsigned(1u), work);
-        const BigUnsigned argument = shift_left(BigUnsigned(significand), work - denominator_bits);
         TanhFixedInterval term{one, one};
         TanhFixedInterval exponential{one, one};
         for (BigUnsigned::Limb k = 1u;; ++k) {
-            term = tanh_next_exp_term(term, argument, work, k);
+            term = {
+                Detail::shifted_unsigned_divide(mul(term.lower, argument), denominator_bits, k, false),
+                Detail::shifted_unsigned_divide(mul(term.upper, argument), denominator_bits, k, true)};
             exponential.lower = add(exponential.lower, term.lower);
             exponential.upper = add(exponential.upper, term.upper);
             // Once the upper term is at most one fixed-point unit,

@@ -57,5 +57,22 @@ inline BigUnsigned scaled_unsigned_quotient(const BigUnsigned& numerator,
     return quotient;
 }
 
+// Divide by j*2^shift using only a binary shift and a one-limb division.
+// If P=2^shift*H+L, then floor(P/(j*2^shift))=floor(H/j).
+// The discarded remainder is nonzero iff L or H%j is nonzero.
+// Use the existing limb kernels, without constructing a wide divisor.
+/** @brief Round an unsigned quotient by a limb times a power of two. */
+inline BigUnsigned shifted_unsigned_divide(const BigUnsigned& product,
+                                       std::size_t shift,
+                                       BigUnsigned::Limb divisor, bool round_up) {
+    const BigUnsigned high = shift_right(product, shift);
+    auto [quotient, remainder] = divrem_limb(high, divisor);
+    if (round_up && (remainder != 0u ||
+                     BigUnsigned::any_bits_below(product.limbs(), shift))) {
+        quotient = add(quotient, BigUnsigned(1u));
+    }
+    return quotient;
+}
+
 } // namespace Ariadne::Detail
 #endif

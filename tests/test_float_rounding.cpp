@@ -4051,6 +4051,25 @@ Void TestFloatRounding<PR>::test_floatdp_exp_extremes() {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     check(nan, {nan, nan, nan, nan});
 
+    // Independently certified by exact Fraction Taylor terms directly
+    // on abs(x), without binary range reduction. Bound the omitted
+    // positive tail by twice the first omitted term once the ratio is
+    // <=1/2, then use an outward reciprocal for negative arguments.
+    // The cases straddle limb shifts, reduction boundaries and the
+    // region immediately above the tiny-argument shortcut.
+    check(-0x1.0000000000001p-54, {0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1, 0x1.0000000000000p+0, 0x1.fffffffffffffp-1});
+    check(0x1.0000000000001p-54, {0x1.0000000000000p+0, 0x1.0000000000000p+0, 0x1.0000000000001p+0, 0x1.0000000000000p+0});
+    check(-0x1.0000000000001p-13, {0x1.fff0003fff555p-1, 0x1.fff0003fff555p-1, 0x1.fff0003fff556p-1, 0x1.fff0003fff555p-1});
+    check(0x1.0000000000001p-13, {0x1.0008002000555p+0, 0x1.0008002000555p+0, 0x1.0008002000556p+0, 0x1.0008002000555p+0});
+    check(-0x1.0000000000001p-12, {0x1.ffe000fffaaacp-1, 0x1.ffe000fffaaabp-1, 0x1.ffe000fffaaacp-1, 0x1.ffe000fffaaabp-1});
+    check(0x1.0000000000001p-12, {0x1.0010008002aabp+0, 0x1.0010008002aabp+0, 0x1.0010008002aacp+0, 0x1.0010008002aabp+0});
+    check(-0x1.0000000000001p-11, {0x1.ffc003ffd556bp-1, 0x1.ffc003ffd556ap-1, 0x1.ffc003ffd556bp-1, 0x1.ffc003ffd556ap-1});
+    check(0x1.0000000000001p-11, {0x1.0020020015560p+0, 0x1.0020020015560p+0, 0x1.0020020015561p+0, 0x1.0020020015560p+0});
+    check(-0x1.0000000000001p+0, {0x1.78b56362cef36p-2, 0x1.78b56362cef36p-2, 0x1.78b56362cef37p-2, 0x1.78b56362cef36p-2});
+    check(0x1.0000000000001p+0, {0x1.5bf0a8b14576bp+1, 0x1.5bf0a8b14576ap+1, 0x1.5bf0a8b14576bp+1, 0x1.5bf0a8b14576ap+1});
+    check(-0x1.fffffffffffffp+5, {0x1.969d47321e4fep-93, 0x1.969d47321e4fep-93, 0x1.969d47321e4ffp-93, 0x1.969d47321e4fep-93});
+    check(0x1.fffffffffffffp+5, {0x1.425982cf597a5p+92, 0x1.425982cf597a4p+92, 0x1.425982cf597a5p+92, 0x1.425982cf597a4p+92});
+
     // Adjacent binary64 inputs around the overflow, normal/subnormal,
     // least-subnormal and zero/least-subnormal transitions.
     // Certified independently by the direct positive Taylor series
