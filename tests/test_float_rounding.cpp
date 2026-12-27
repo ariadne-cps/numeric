@@ -3662,7 +3662,7 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
         ARIADNE_TESTING_EXPECT_EQUAL(
             softplus(up, negative_half),
             Float(ExactDouble(0x1.e5746fdb5c064p-2), precision));
-        // General softplus inputs outside the narrow fixed85 window.
+        // General activation inputs outside the narrow fixed85 window.
         // The independently implemented MP directed endpoints must select
         // exactly one binary64 result in each rounding mode. This tests
         // the actual rounded result, rather than only endpoint ordering.
@@ -3678,11 +3678,17 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
             const FloatMP reference_x(ExactDouble(input), reference_precision);
             const Rational lower(softplus(FloatMP::ROUND_DOWNWARD, reference_x));
             const Rational upper(softplus(FloatMP::ROUND_UPWARD, reference_x));
+            const Rational sigmoid_lower(sigmoid(FloatMP::ROUND_DOWNWARD, reference_x));
+            const Rational sigmoid_upper(sigmoid(FloatMP::ROUND_UPWARD, reference_x));
             for (const auto mode: general_modes) {
                 const Float expected_lower(lower, mode, precision);
                 const Float expected_upper(upper, mode, precision);
                 ARIADNE_TESTING_EXPECT_EQUAL(expected_lower, expected_upper);
                 ARIADNE_TESTING_EXPECT_EQUAL(softplus(mode, x), expected_lower);
+                const Float expected_sigmoid_lower(sigmoid_lower, mode, precision);
+                const Float expected_sigmoid_upper(sigmoid_upper, mode, precision);
+                ARIADNE_TESTING_EXPECT_EQUAL(expected_sigmoid_lower, expected_sigmoid_upper);
+                ARIADNE_TESTING_EXPECT_EQUAL(sigmoid(mode, x), expected_sigmoid_lower);
             }
         }
 

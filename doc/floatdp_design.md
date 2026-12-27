@@ -3005,3 +3005,29 @@ This is a cross-backend regression reference, not a new independent formal
 proof of the MP kernel. All previous tests retained. No CI performance
 execution, dependency propagation or apply-format. Local matched benchmark
 and native CI pending.
+
+
+### General activation performance — N2b: integer fixed-point exp refinement (27 December 2026)
+
+N2a has 13 successful functional checks and five pending, with Format red at
+inspection; no functional failures. Convert the shared exp(-abs(x)) adaptive
+refinement to the same exact unsigned fixed-point arithmetic as log1p_fixed.
+Reduce the exact rational magnitude n/d by doubling d until 2*n<=d. For the
+scale S=2^bits, initial term and sum are S. The next scaled Taylor term is
+floor/ceil(T*n/(d*j)); sum additions are exact. The previous positive tail
+bound is preserved by adding ceil(2*T_upper*n/(d*(N+1))). Reciprocals use
+floor(S*S/sum_upper) and ceil(S*S/sum_lower). Repeated outward squaring
+uses the N2a scaled product helper, converting to Rational only at the two
+endpoint boundaries. The previous rational recurrence gives exactly these
+same grid endpoints. Remove the now-unused rational-to-grid helper; no
+production FloatMP conversion or changes to the first directed exp attempt,
+term count, adaptive precision sequence, final rounding or activation special
+cases. Both sigmoid and softplus share this refinement. Extend the existing
+N2a cross-backend regression to sigmoid, using MP256 outward endpoints and
+all four DP modes on the identical 14 signed and tail inputs. No earlier
+assertions removed. A separate exact Python Fraction/integer model compared
+old and new recurrence endpoints for 24 magnitudes (including 2^-1074,
+near-half neighbors, 700, 799 and 800) at each of 128, 256, 512, 1024 and
+2048 bits: all 120 comparisons matched exactly. This verifies the algebraic
+model, not execution of the C++ implementation. Native CI and local benchmark
+pending. No dependency propagation, CI timing or apply-format.

@@ -1023,9 +1023,9 @@ FloatDP acos(FloatDP::RoundingModeType mode, FloatDP x) {
 
 // Activation certification is independent of FloatMP. Use the existing
 // directed FloatDP transcendental operations as fast outward endpoints;
-// ambiguous cases refine with *exact rational* Taylor bounds. The native
-// Rational implementation supplies exact arithmetic, not another floating
-// point engine. Every accepted result is rounded only once from a proven
+// ambiguous cases refine with exact integer fixed-point Taylor bounds.
+// Rational endpoints supply exact arithmetic at the interface, not another
+// floating point engine. Every accepted result is rounded only once from a proven
 // enclosure of the mathematical activation.
 namespace {
 
@@ -1043,75 +1043,6 @@ bool activation_unique_rounding(const ActivationInterval& interval,
         return false;
     answer = lower;
     return true;
-}
-
-// Bound a nonnegative exact rational by dyadic endpoints of fixed width.
-// Each intermediate rational denominator is bounded by 2^bits instead of
-// growing factorially as in the original exact Taylor implementation.
-// Integer division and remainder are exact; all errors are outward.
-Rational activation_dyadic_round(const Rational& value,
-                                 unsigned bits, bool round_up) {
-    const Integer& numerator = value.numerator_reference();
-    // Every caller builds nonnegative Taylor terms, sums, reciprocals
-    // or squares from |x| and exp(-|x|); negativity is impossible here.
-    auto [quotient, remainder] = divrem(
-        shift_left(numerator.magnitude(), bits), value.denominator_reference());
-    if (round_up && !remainder.is_zero()) {
-        quotient = add(quotient, BigUnsigned(1u));
-    }
-    return Rational::from_dyadic(
-        Integer::from_magnitude(std::move(quotient), false), bits);
-}
-
-// exp(-a), for exact a>=0 and a<=800. Reduce to a/2^k<=1/2,
-// bound exp(a/2^k) with positive Taylor terms, then invert and
-// reconstruct using k outward-rounded squarings.
-// For t_n=a^n/n!, the omitted positive tail is <2*t_(N+1) when
-// a<=1/2. Every retained term is bounded by a directed dyadic
-// recurrence. Neither denominators nor arithmetic widths grow
-// with the number of Taylor terms.
-ActivationInterval activation_exp_negative_fixed(
-    Rational magnitude, unsigned bits, unsigned terms) {
-    const Rational one(1);
-    unsigned halvings = 0u;
-    while (magnitude > Rational(1, 2)) {
-        magnitude = magnitude / Rational(2);
-        ++halvings;
-    }
-    Rational term_lower(1), term_upper(1);
-    Rational sum_lower(1), sum_upper(1);
-    for (unsigned n = 1u; n <= terms; ++n) {
-        const Rational divisor(static_cast<int>(n));
-        term_lower = activation_dyadic_round(
-            term_lower * magnitude / divisor, bits, false);
-        term_upper = activation_dyadic_round(
-            term_upper * magnitude / divisor, bits, true);
-        sum_lower = sum_lower + term_lower;
-        sum_upper = sum_upper + term_upper;
-    }
-    const Rational next_upper = term_upper * magnitude /
-                                Rational(static_cast<int>(terms + 1u));
-    sum_upper = activation_dyadic_round(
-        sum_upper + Rational(2) * next_upper, bits, true);
-    ActivationInterval result{
-        activation_dyadic_round(one / sum_upper, bits, false),
-        activation_dyadic_round(one / sum_lower, bits, true)};
-    for (unsigned k = 0u; k < halvings; ++k) {
-        result.lower = activation_dyadic_round(
-            result.lower * result.lower, bits, false);
-        result.upper = activation_dyadic_round(
-            result.upper * result.upper, bits, true);
-    }
-    return result;
-}
-
-// sigmoid(-a)=u/(1+u) and sigmoid(a)=1/(1+u), u=exp(-a).
-ActivationInterval sigmoid_bounds(const ActivationInterval& u,
-                                  bool negative) {
-    const Rational one(1);
-    return negative
-             ? ActivationInterval{u.lower / (one + u.lower), u.upper / (one + u.upper)}
-             : ActivationInterval{one / (one + u.upper), one / (one + u.lower)};
 }
 
 // Unsigned fixed-point arithmetic on the common scale S=2^bits.
@@ -1148,6 +1079,56 @@ BigUnsigned activation_fixed_divide_limb(const BigUnsigned& a,
 
 Rational activation_fixed_rational(BigUnsigned value, unsigned bits) {
     return Rational::from_dyadic(Integer::from_magnitude(std::move(value), false), bits);
+}
+
+// exp(-a), for exact a>=0 and a<=800. Reduce a/2^k<=1/2
+// by enlarging its exact denominator, not repeatedly normalizing Rational.
+// Retain the previous directed recurrence and the positive Taylor tail
+// bound 2*t_(N+1). For a reduced argument n/d and scaled term T,
+// the next scaled term is floor/ceil(T*n/(d*j)). All sums are
+// exact on the common grid, and reciprocal endpoints reverse order.
+ActivationInterval activation_exp_negative_fixed(
+    const Rational& magnitude, unsigned bits, unsigned terms) {
+    const BigUnsigned& numerator = magnitude.numerator_reference().magnitude();
+    BigUnsigned denominator = magnitude.denominator_reference();
+    const BigUnsigned twice_numerator = shift_left(numerator, 1u);
+    unsigned halvings = 0u;
+    while (compare(twice_numerator, denominator) > 0) {
+        denominator = shift_left(denominator, 1u);
+        ++halvings;
+    }
+    const BigUnsigned fixed_one = shift_left(BigUnsigned(1u), bits);
+    BigUnsigned term_lower = fixed_one, term_upper = fixed_one;
+    BigUnsigned sum_lower = fixed_one, sum_upper = fixed_one;
+    for (unsigned j = 1u; j <= terms; ++j) {
+        const BigUnsigned divisor = mul(denominator, BigUnsigned(j));
+        term_lower = activation_quotient(mul(term_lower, numerator), divisor, false);
+        term_upper = activation_quotient(mul(term_upper, numerator), divisor, true);
+        sum_lower = add(sum_lower, term_lower);
+        sum_upper = add(sum_upper, term_upper);
+    }
+    const BigUnsigned tail_divisor = mul(denominator, BigUnsigned(terms + 1u));
+    sum_upper = add(sum_upper, activation_quotient(
+        mul(term_upper, twice_numerator), tail_divisor, true));
+    const BigUnsigned fixed_one_squared = shift_left(fixed_one, bits);
+    BigUnsigned result_lower = activation_quotient(fixed_one_squared, sum_upper, false);
+    BigUnsigned result_upper = activation_quotient(fixed_one_squared, sum_lower, true);
+    for (unsigned k = 0u; k < halvings; ++k) {
+        result_lower = activation_fixed_product(result_lower, result_lower, bits, false);
+        result_upper = activation_fixed_product(result_upper, result_upper, bits, true);
+    }
+    return {
+        activation_fixed_rational(std::move(result_lower), bits),
+        activation_fixed_rational(std::move(result_upper), bits)};
+}
+
+// sigmoid(-a)=u/(1+u) and sigmoid(a)=1/(1+u), u=exp(-a).
+ActivationInterval sigmoid_bounds(const ActivationInterval& u,
+                                  bool negative) {
+    const Rational one(1);
+    return negative
+             ? ActivationInterval{u.lower / (one + u.lower), u.upper / (one + u.upper)}
+             : ActivationInterval{one / (one + u.upper), one / (one + u.lower)};
 }
 
 // If u=n/d, then z=u/(2+u)=n/(2*d+n). Compute the scaled
@@ -1200,7 +1181,7 @@ ActivationInterval softplus_bounds(const ActivationInterval& u,
 }
 
 // Certify with FloatDP-directed exp where possible; on ambiguous
-// rounding use the independent exact-rational refinement above.
+// rounding use the independent integer fixed-point refinement above.
 template<class Transform>
 FloatDP certify_activation(FloatDP::RoundingModeType mode, FloatDP x,
                            Transform&& transform) {
