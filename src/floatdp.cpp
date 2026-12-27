@@ -1034,11 +1034,35 @@ struct ActivationInterval {
     Rational upper;
 };
 
+// The legacy FloatDP(Rational, ROUND_TO_NEAREST, dp) conversion
+// truncates towards zero. Activation certificates require genuine IEEE
+// nearest-even rounding. Their exact endpoints are nonnegative and finite
+// (bounded by 41 before the activation saturation shortcuts), so the
+// adjacent upper binary64 is finite, including at the subnormal boundary.
+// Do not change the legacy conversion contract for unrelated callers.
+FloatDP activation_round_endpoint(const Rational& value,
+                                   FloatDP::RoundingModeType mode) {
+    if (mode != FloatDP::ROUND_TO_NEAREST) {
+        return FloatDP(value, mode, dp);
+    }
+    const double truncated = value.get_d();
+    const Rational base{ExactDouble(truncated)};
+    if (cmp(value, base) == Comparison::EQUAL) {
+        return FloatDP(ExactDouble(truncated), dp);
+    }
+    const double adjacent = std::nextafter(truncated, std::numeric_limits<double>::infinity());
+    const Rational midpoint = (base + Rational(ExactDouble(adjacent))) / Rational(2);
+    const Comparison position = cmp(value, midpoint);
+    const bool increment = position == Comparison::GREATER ||
+        (position == Comparison::EQUAL && (std::bit_cast<std::uint64_t>(truncated) & 1u) != 0u);
+    return FloatDP(ExactDouble(increment ? adjacent : truncated), dp);
+}
+
 bool activation_unique_rounding(const ActivationInterval& interval,
                                 FloatDP::RoundingModeType mode,
                                 FloatDP& answer) {
-    const FloatDP lower(interval.lower, mode, dp);
-    const FloatDP upper(interval.upper, mode, dp);
+    const FloatDP lower = activation_round_endpoint(interval.lower, mode);
+    const FloatDP upper = activation_round_endpoint(interval.upper, mode);
     if (lower.get_d() != upper.get_d())
         return false;
     answer = lower;

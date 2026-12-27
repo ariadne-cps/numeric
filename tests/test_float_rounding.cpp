@@ -3673,22 +3673,40 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
             2.3125, 17.25, 39.5};
         const typename Float::RoundingModeType general_modes[] = {
             near, down, up, toward_zero};
+        const FloatMP::RoundingModeType reference_modes[] = {
+            FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+            FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
+        const char mode_labels[] = {'N', 'D', 'U', 'Z'};
+        static_assert(std::size(general_modes) == std::size(reference_modes));
+        // FloatDP's legacy Rational constructor truncates in nearest mode.
+        // Project both MP256 enclosure endpoints with the independently
+        // tested IEEE binary64 conversion FloatMP::get_d instead.
         for (double input: general_inputs) {
             const Float x(ExactDouble(input), precision);
             const FloatMP reference_x(ExactDouble(input), reference_precision);
-            const Rational lower(softplus(FloatMP::ROUND_DOWNWARD, reference_x));
-            const Rational upper(softplus(FloatMP::ROUND_UPWARD, reference_x));
-            const Rational sigmoid_lower(sigmoid(FloatMP::ROUND_DOWNWARD, reference_x));
-            const Rational sigmoid_upper(sigmoid(FloatMP::ROUND_UPWARD, reference_x));
-            for (const auto mode: general_modes) {
-                const Float expected_lower(lower, mode, precision);
-                const Float expected_upper(upper, mode, precision);
+            const FloatMP lower = softplus(FloatMP::ROUND_DOWNWARD, reference_x);
+            const FloatMP upper = softplus(FloatMP::ROUND_UPWARD, reference_x);
+            const FloatMP sigmoid_lower = sigmoid(FloatMP::ROUND_DOWNWARD, reference_x);
+            const FloatMP sigmoid_upper = sigmoid(FloatMP::ROUND_UPWARD, reference_x);
+            for (std::size_t i = 0u; i < std::size(general_modes); ++i) {
+                const auto mode = general_modes[i];
+                RoundingSession<FloatMP> reference_session;
+                reference_session.set(reference_modes[i]);
+                const Float expected_lower(ExactDouble(lower.get_d()), precision);
+                const Float expected_upper(ExactDouble(upper.get_d()), precision);
+                const Float expected_sigmoid_lower(ExactDouble(sigmoid_lower.get_d()), precision);
+                const Float expected_sigmoid_upper(ExactDouble(sigmoid_upper.get_d()), precision);
+                const Float actual_softplus = softplus(mode, x);
+                const Float actual_sigmoid = sigmoid(mode, x);
+                if (expected_lower != expected_upper || actual_softplus != expected_lower ||
+                    expected_sigmoid_lower != expected_sigmoid_upper || actual_sigmoid != expected_sigmoid_lower) {
+                    this->ctx().inspect("activation input", input);
+                    this->ctx().inspect("rounding mode", std::string(1u, mode_labels[i]));
+                }
                 ARIADNE_TESTING_EXPECT_EQUAL(expected_lower, expected_upper);
-                ARIADNE_TESTING_EXPECT_EQUAL(softplus(mode, x), expected_lower);
-                const Float expected_sigmoid_lower(sigmoid_lower, mode, precision);
-                const Float expected_sigmoid_upper(sigmoid_upper, mode, precision);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual_softplus, expected_lower);
                 ARIADNE_TESTING_EXPECT_EQUAL(expected_sigmoid_lower, expected_sigmoid_upper);
-                ARIADNE_TESTING_EXPECT_EQUAL(sigmoid(mode, x), expected_sigmoid_lower);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual_sigmoid, expected_sigmoid_lower);
             }
         }
 
