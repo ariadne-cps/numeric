@@ -3050,3 +3050,37 @@ measurement shows a large reduction in DP softplus cost (negative nearest
 389688.812 -> 106731.781 ns; positive nearest 216812.500 -> 26584.656 ns).
 N2b was published separately to improve the common exp refinement; its
 local measurement and complete functional qualification remain pending.
+
+
+### General activation performance — N2c: exact quotient rounding (27 December 2026)
+
+N2b and the tanh extension were measured locally: nearest DP softplus
+negative/positive 31016.938/14798.188 ns, sigmoid 25666.656/7914.062 ns.
+The tanh DP/MP53 median ratio is below one in every measured mode. The
+preceding correctness repair restores genuine nearest-even activation
+endpoint rounding and independently projects the MP256 test enclosure via
+FloatMP::get_d. At inspection its available functional checks are green;
+remaining checks pending, Format red.
+
+Replace activation endpoint conversion with a shared exact unsigned ratio
+rounder. For nonnegative finite n/d below 64, bit lengths and an exact
+shifted comparison select its binade; divide n*2^(-scale) by d, with
+scale=max(floor(log2(n/d))-52,-1074). The quotient is the truncated
+significand. Nonzero remainder increments in upward mode; in nearest mode
+compare twice the remainder to d, resolving exact ties by quotient parity.
+Downward and toward-zero retain the quotient. A strict below-half-subnormal
+shortcut preserves upward rounding. The resulting ldexp is exact, with
+at most 2^53 significand, including carry and subnormals. No ambient-mode
+change, FloatMP production conversion or unrelated Rational API change.
+Sigmoid endpoints now round n/(d+n) or d/(d+n) directly, without constructing
+normalized Rational quotients. The common adaptive driver still requires
+both endpoints to round identically; softplus uses the same ratio rounder.
+The exponential/logarithmic recurrence and fixed85/saturation paths are
+unchanged. Retain all 14 general cross-backend regression inputs and add
+11 cases covering subnormal output, underflow, tiny threshold and saturation.
+Independent Python integer model checked 5030 nonnegative ratios in all
+four modes against Python Fraction to nearest-even binary64 plus exact
+directed corrections (20120 comparisons, all pass). Includes exact ties,
+subnormal and binade boundaries, and deterministic random wide ratios.
+This is a mathematical model check, not execution of the C++ kernel.
+Native CI and matched local benchmark pending. No propagation or CI timing.

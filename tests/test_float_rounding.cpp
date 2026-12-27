@@ -3670,7 +3670,10 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
         const double general_inputs[] = {
             -700.0, -128.0, -64.0, -17.25, -2.3125, -0.8125,
             -0.0625, -0x1p-70, 0x1p-70, 0.0625, 0.8125,
-            2.3125, 17.25, 39.5};
+            2.3125, 17.25, 39.5,
+            // Include the normal/subnormal transition and rounding to zero.
+            -708.0, -709.0, -744.0, -745.0, -746.0, -799.0,
+            -0x1p-60, 0x1p-60, 1.0, -1.0, 40.0};
         const typename Float::RoundingModeType general_modes[] = {
             near, down, up, toward_zero};
         const FloatMP::RoundingModeType reference_modes[] = {

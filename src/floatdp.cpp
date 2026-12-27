@@ -1034,39 +1034,71 @@ struct ActivationInterval {
     Rational upper;
 };
 
-// The legacy FloatDP(Rational, ROUND_TO_NEAREST, dp) conversion
-// truncates towards zero. Activation certificates require genuine IEEE
-// nearest-even rounding. Their exact endpoints are nonnegative and finite
-// (bounded by 41 before the activation saturation shortcuts), so the
-// adjacent upper binary64 is finite, including at the subnormal boundary.
-// Do not change the legacy conversion contract for unrelated callers.
+// Round the exact nonnegative ratio n/d directly to binary64. Activation
+// endpoints are finite, less than 64, so the binary scaling exponent is
+// always negative. No Rational normalization or ambient mode changes are
+// needed. The quotient gives the truncated significand; the exact remainder
+// determines directed rounding and nearest-even, including subnormal ties.
+// This is local to the activation certificate; the legacy Rational
+// conversion contract elsewhere is unchanged.
+FloatDP activation_round_ratio(const BigUnsigned& numerator,
+                               const BigUnsigned& denominator,
+                               FloatDP::RoundingModeType mode) {
+    if (numerator.is_zero()) {
+        return FloatDP(0, dp);
+    }
+    const std::size_t nb = numerator.bit_length();
+    const std::size_t db = denominator.bit_length();
+    if (db > nb && db - nb > 1075u) {
+        // Strictly below half of the smallest subnormal.
+        return FloatDP(ExactDouble(mode == FloatDP::ROUND_UPWARD
+                                      ? std::numeric_limits<double>::denorm_min()
+                                      : 0.0), dp);
+    }
+    const int candidate = nb >= db ? static_cast<int>(nb - db)
+                                   : -static_cast<int>(db - nb);
+    const bool below = candidate >= 0
+        ? compare(numerator, shift_left(denominator, static_cast<unsigned>(candidate))) < 0
+        : compare(shift_left(numerator, static_cast<unsigned>(-candidate)), denominator) < 0;
+    const int exponent = candidate - static_cast<int>(below);
+    const int scale = std::max(exponent - 52, -1074);
+    auto [quotient, remainder] = divrem(
+        shift_left(numerator, static_cast<unsigned>(-scale)), denominator);
+    std::uint64_t significand = quotient.limb(0u);
+    if (!remainder.is_zero()) {
+        if (mode == FloatDP::ROUND_UPWARD) {
+            ++significand;
+        } else if (mode == FloatDP::ROUND_TO_NEAREST) {
+            const int midpoint = compare(shift_left(remainder, 1u), denominator);
+            if (midpoint > 0 || (midpoint == 0 && (significand & 1u) != 0u)) {
+                ++significand;
+            }
+        }
+    }
+    // Both the integer (at most 2^53) and its scaled result are exact
+    // binary64 numbers, even when rounding carries into the next binade.
+    return FloatDP(ExactDouble(std::ldexp(static_cast<double>(significand), scale)), dp);
+}
+
 FloatDP activation_round_endpoint(const Rational& value,
                                    FloatDP::RoundingModeType mode) {
-    if (mode != FloatDP::ROUND_TO_NEAREST) {
-        return FloatDP(value, mode, dp);
+    return activation_round_ratio(value.numerator_reference().magnitude(),
+                                  value.denominator_reference(), mode);
+}
+
+bool activation_accept_rounding(FloatDP lower, FloatDP upper, FloatDP& answer) {
+    if (lower.get_d() != upper.get_d()) {
+        return false;
     }
-    const double truncated = value.get_d();
-    const Rational base{ExactDouble(truncated)};
-    if (cmp(value, base) == Comparison::EQUAL) {
-        return FloatDP(ExactDouble(truncated), dp);
-    }
-    const double adjacent = std::nextafter(truncated, std::numeric_limits<double>::infinity());
-    const Rational midpoint = (base + Rational(ExactDouble(adjacent))) / Rational(2);
-    const Comparison position = cmp(value, midpoint);
-    const bool increment = position == Comparison::GREATER ||
-        (position == Comparison::EQUAL && (std::bit_cast<std::uint64_t>(truncated) & 1u) != 0u);
-    return FloatDP(ExactDouble(increment ? adjacent : truncated), dp);
+    answer = lower;
+    return true;
 }
 
 bool activation_unique_rounding(const ActivationInterval& interval,
                                 FloatDP::RoundingModeType mode,
                                 FloatDP& answer) {
-    const FloatDP lower = activation_round_endpoint(interval.lower, mode);
-    const FloatDP upper = activation_round_endpoint(interval.upper, mode);
-    if (lower.get_d() != upper.get_d())
-        return false;
-    answer = lower;
-    return true;
+    return activation_accept_rounding(activation_round_endpoint(interval.lower, mode),
+                                      activation_round_endpoint(interval.upper, mode), answer);
 }
 
 // Unsigned fixed-point arithmetic on the common scale S=2^bits.
@@ -1147,12 +1179,22 @@ ActivationInterval activation_exp_negative_fixed(
 }
 
 // sigmoid(-a)=u/(1+u) and sigmoid(a)=1/(1+u), u=exp(-a).
-ActivationInterval sigmoid_bounds(const ActivationInterval& u,
-                                  bool negative) {
-    const Rational one(1);
-    return negative
-             ? ActivationInterval{u.lower / (one + u.lower), u.upper / (one + u.upper)}
-             : ActivationInterval{one / (one + u.upper), one / (one + u.lower)};
+// If u=n/d, these are exactly n/(d+n) and d/(d+n).
+// Round the unnormalized integer ratios directly. The positive branch
+// reverses the endpoints, as before; no intermediate Rational or GCD.
+FloatDP sigmoid_round_endpoint(const Rational& u, bool negative,
+                               FloatDP::RoundingModeType mode) {
+    const BigUnsigned& n = u.numerator_reference().magnitude();
+    const BigUnsigned& d = u.denominator_reference();
+    return activation_round_ratio(negative ? n : d, add(d, n), mode);
+}
+
+bool sigmoid_unique_rounding(const ActivationInterval& u, bool negative,
+                             FloatDP::RoundingModeType mode, FloatDP& answer) {
+    const auto& lower = negative ? u.lower : u.upper;
+    const auto& upper = negative ? u.upper : u.lower;
+    return activation_accept_rounding(sigmoid_round_endpoint(lower, negative, mode),
+                                      sigmoid_round_endpoint(upper, negative, mode), answer);
 }
 
 // If u=n/d, then z=u/(2+u)=n/(2*d+n). Compute the scaled
@@ -1218,8 +1260,7 @@ FloatDP certify_activation(FloatDP::RoundingModeType mode, FloatDP x,
     const ActivationInterval fast{
         static_cast<Rational>(elo), static_cast<Rational>(ehi)};
     FloatDP certified_result(0, dp);
-    if (activation_unique_rounding(transform(fast, negative, original, 0u, 0u),
-                                   mode, certified_result))
+    if (transform(fast, negative, original, 0u, 0u, mode, certified_result))
         return certified_result;
     // The exact-rational fallback used unbounded factorial denominators,
     // taking minutes inside the shared high-iteration benchmark. Fixed-width
@@ -1234,8 +1275,7 @@ FloatDP certify_activation(FloatDP::RoundingModeType mode, FloatDP x,
         const unsigned terms = bits / 3u + 16u;
         const auto refined = activation_exp_negative_fixed(
             negative ? Rational(0) - original : original, bits, terms);
-        if (activation_unique_rounding(
-                transform(refined, negative, original, bits, terms), mode, certified_result))
+        if (transform(refined, negative, original, bits, terms, mode, certified_result))
             return certified_result;
     }
 }
@@ -1286,8 +1326,9 @@ FloatDP sigmoid(FloatDP::RoundingModeType mode, FloatDP x) {
     if (floatdp_certified_transcendental<FloatDPTranscendental::logistic_sigmoid>(
             mode, v, fast))
         return FloatDP(fast);
-    return certify_activation(mode, x, [](const ActivationInterval& u, bool negative, const Rational&, unsigned, unsigned) {
-        return sigmoid_bounds(u, negative);
+    return certify_activation(mode, x, [](const ActivationInterval& u, bool negative, const Rational&, unsigned, unsigned,
+                                          FloatDP::RoundingModeType rounding, FloatDP& answer) {
+        return sigmoid_unique_rounding(u, negative, rounding, answer);
     });
 }
 
@@ -1312,9 +1353,11 @@ FloatDP softplus(FloatDP::RoundingModeType mode, FloatDP x) {
     if (floatdp_certified_transcendental<FloatDPTranscendental::softplus>(
             mode, v, fast))
         return FloatDP(fast);
-    return certify_activation(mode, x, [](const ActivationInterval& u, bool, const Rational& original, unsigned bits, unsigned terms) {
-        return softplus_bounds(u, original, bits == 0u ? 128u : bits,
-                               terms == 0u ? 64u : terms);
+    return certify_activation(mode, x, [](const ActivationInterval& u, bool, const Rational& original, unsigned bits, unsigned terms,
+                                          FloatDP::RoundingModeType rounding, FloatDP& answer) {
+        return activation_unique_rounding(
+            softplus_bounds(u, original, bits == 0u ? 128u : bits,
+                            terms == 0u ? 64u : terms), rounding, answer);
     });
 }
 
