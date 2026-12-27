@@ -3117,3 +3117,32 @@ MP256 regression input list from 25 to 33, including small/medium signed
 arguments, tails and points just outside the narrow fixed85 window. No
 previous cases or assertions removed. Native CI and matched local timing
 pending. No CI benchmark execution or downstream propagation.
+
+
+### General activation performance — N2e: dyadic reduction and limb division (27 December 2026)
+
+N2d has 18/18 functional checks green, Format outstanding. Maintainer's
+local N2d general benchmark completed: DP nearest negative/positive
+softplus 19979.156/13872.406 ns, sigmoid 19662.781/7394.531 ns.
+MP53 remains faster in these four rows; tanh DP remains faster.
+The ordinary activation exp series receives an exact finite binary64
+magnitude, with a power-of-two rational denominator even after sign
+reflection. Represent range reduction by the denominator exponent instead
+of constructing successively doubled integer denominators. Select the
+number of halvings from the exact bit length of twice the numerator and
+whether its lower bits are nonzero. For a scaled product P and divisor
+j*2^k, use P=2^k*H+L: floor(P/(j*2^k))=floor(H/j), and a nonzero
+remainder is exactly (L!=0 or H%j!=0). This preserves both directed
+endpoints of every recurrence term and the existing certified tail, while
+eliminating repeated construction of general multiprecision divisors.
+Use the shared BigUnsigned one-limb division and allocation-free sticky-bit
+query; the latter also replaces the shift-back/compare in the shared
+fixed-point product. No change to public arithmetic, adaptive grid policy,
+term stopping rules, certificates, rounding modes, or fixed85 fast path.
+Extend the MP256 four-mode activation regression with eight signed dyadic
+inputs whose reduced denominators straddle a limb boundary. The 33 earlier
+arguments are retained. The exact Python integer model independently
+checked 7776 floor/ceil results for the decomposed division across 18 shift
+sizes, 12 divisors, exact remainder boundaries and deterministic wide
+random products. This checks the arithmetic identity, not native execution.
+CI and local timing of N2e pending. No new CI timing or propagation.

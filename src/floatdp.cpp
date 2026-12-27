@@ -1117,7 +1117,7 @@ BigUnsigned activation_fixed_product(const BigUnsigned& a, const BigUnsigned& b,
                                      unsigned bits, bool round_up) {
     const BigUnsigned product = mul(a, b);
     BigUnsigned result = shift_right(product, bits);
-    if (round_up && compare(shift_left(result, bits), product) != 0) {
+    if (round_up && BigUnsigned::any_bits_below(product.limbs(), bits)) {
         result = add(result, BigUnsigned(1u));
     }
     return result;
@@ -1132,34 +1132,62 @@ BigUnsigned activation_fixed_divide_limb(const BigUnsigned& a,
     return quotient;
 }
 
+// Divide by j*2^shift using only a binary shift and a one-limb division.
+// If P=2^shift*H+L, then floor(P/(j*2^shift))=floor(H/j).
+// The discarded remainder is nonzero iff L or H%j is nonzero.
+// Use the existing limb kernels, without constructing a wide divisor.
+BigUnsigned activation_shifted_divide(const BigUnsigned& product,
+                                       std::size_t shift,
+                                       BigUnsigned::Limb divisor, bool round_up) {
+    const BigUnsigned high = shift_right(product, shift);
+    auto [quotient, remainder] = divrem_limb(high, divisor);
+    if (round_up && (remainder != 0u ||
+                     BigUnsigned::any_bits_below(product.limbs(), shift))) {
+        quotient = add(quotient, BigUnsigned(1u));
+    }
+    return quotient;
+}
+
 Rational activation_fixed_rational(BigUnsigned value, unsigned bits) {
     return Rational::from_dyadic(Integer::from_magnitude(std::move(value), false), bits);
 }
 
 // exp(-a), for exact a>=0 and a<=800. Reduce a/2^k<=1/2
-// by enlarging its exact denominator, not repeatedly normalizing Rational.
-// Retain the previous directed recurrence and the positive Taylor tail
-// bound 2*t_(N+1). For a reduced argument n/d and scaled term T,
-// the next scaled term is floor/ceil(T*n/(d*j)). All sums are
-// exact on the common grid, and reciprocal endpoints reverse order.
+// by increasing its exact dyadic denominator exponent. The magnitude
+// originates only from an exact finite binary64 value, hence d=2^k.
+// Retain the previous directed recurrence and positive Taylor tail
+// bound 2*t_(N+1). For the reduced argument n/2^k and scaled term T,
+// the next term is floor/ceil(T*n/(j*2^k)). All sums are exact on
+// the common grid, and reciprocal endpoints reverse order.
 ActivationInterval activation_exp_negative_fixed(
     const Rational& magnitude, unsigned bits, unsigned terms) {
     const BigUnsigned& numerator = magnitude.numerator_reference().magnitude();
-    BigUnsigned denominator = magnitude.denominator_reference();
+    const BigUnsigned& denominator = magnitude.denominator_reference();
+    // A reduced Rational imported from binary64 has a power-of-two
+    // denominator, also after the exact sign change in the driver.
+    const std::size_t denominator_bits = denominator.bit_length() - 1u;
     const BigUnsigned twice_numerator = shift_left(numerator, 1u);
     unsigned halvings = 0u;
-    while (compare(twice_numerator, denominator) > 0) {
-        denominator = shift_left(denominator, 1u);
-        ++halvings;
+    // For N>0, N<=2^k iff its bit length is <=k, or it is
+    // exactly 2^k. Keep the existing exact comparison at the boundary.
+    const std::size_t twice_width = twice_numerator.bit_length();
+    if (twice_width > denominator_bits) {
+        const std::size_t top = twice_width - 1u;
+        halvings = static_cast<unsigned>(top - denominator_bits);
+        if (BigUnsigned::any_bits_below(twice_numerator.limbs(), top)) {
+            ++halvings;
+        }
     }
+    const std::size_t reduced_shift = denominator_bits + halvings;
     const BigUnsigned fixed_one = shift_left(BigUnsigned(1u), bits);
     BigUnsigned term_lower = fixed_one, term_upper = fixed_one;
     BigUnsigned sum_lower = fixed_one, sum_upper = fixed_one;
     unsigned retained = 0u;
     for (unsigned j = 1u; j <= terms; ++j) {
-        const BigUnsigned divisor = mul(denominator, BigUnsigned(j));
-        term_lower = activation_quotient(mul(term_lower, numerator), divisor, false);
-        term_upper = activation_quotient(mul(term_upper, numerator), divisor, true);
+        term_lower = activation_shifted_divide(
+            mul(term_lower, numerator), reduced_shift, j, false);
+        term_upper = activation_shifted_divide(
+            mul(term_upper, numerator), reduced_shift, j, true);
         sum_lower = add(sum_lower, term_lower);
         sum_upper = add(sum_upper, term_upper);
         retained = j;
@@ -1170,9 +1198,8 @@ ActivationInterval activation_exp_negative_fixed(
             break;
         }
     }
-    const BigUnsigned tail_divisor = mul(denominator, BigUnsigned(retained + 1u));
-    sum_upper = add(sum_upper, activation_quotient(
-        mul(term_upper, twice_numerator), tail_divisor, true));
+    sum_upper = add(sum_upper, activation_shifted_divide(
+        mul(term_upper, twice_numerator), reduced_shift, retained + 1u, true));
     const BigUnsigned fixed_one_squared = shift_left(fixed_one, bits);
     BigUnsigned result_lower = activation_quotient(fixed_one_squared, sum_upper, false);
     BigUnsigned result_upper = activation_quotient(fixed_one_squared, sum_lower, true);
