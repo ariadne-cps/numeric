@@ -131,6 +131,96 @@ struct BackendPool {
     }
 };
 
+/** @brief Shared exp/log control operations, with a positive log input pool. */
+template<class Float, class Visit>
+void for_each_exp_log_operation(const std::vector<Float>& a,
+                                const std::vector<Float>& positive, Visit&& report) {
+    auto index = [](unsigned i) { return i % BackendPool<Float>::pool_size; };
+    report("exp_nearest", [&](unsigned i) {
+        return exp(Float::ROUND_TO_NEAREST, a[index(i)]);
+    });
+    report("exp_down", [&](unsigned i) {
+        return exp(Float::ROUND_DOWNWARD, a[index(i)]);
+    });
+    report("exp_up", [&](unsigned i) {
+        return exp(Float::ROUND_UPWARD, a[index(i)]);
+    });
+    report("log_nearest", [&](unsigned i) {
+        return log(Float::ROUND_TO_NEAREST, positive[index(i)]);
+    });
+    report("log_down", [&](unsigned i) {
+        return log(Float::ROUND_DOWNWARD, positive[index(i)]);
+    });
+    report("log_up", [&](unsigned i) {
+        return log(Float::ROUND_UPWARD, positive[index(i)]);
+    });
+}
+
+/** @brief Shared activation operations, one scalar per rounding mode. */
+template<class Float, class Visit>
+void for_each_activation_operation(const std::vector<Float>& a, Visit&& report) {
+    auto index = [](unsigned i) { return i % BackendPool<Float>::pool_size; };
+    // Like tanh, each activation is one scalar operation per rounding mode.
+    // Any sign-specific numerical algorithm belongs inside the implementation.
+    report("sigmoid_nearest", [&](unsigned i) {
+        return sigmoid(Float::ROUND_TO_NEAREST, a[index(i)]);
+    });
+    report("sigmoid_down", [&](unsigned i) {
+        return sigmoid(Float::ROUND_DOWNWARD, a[index(i)]);
+    });
+    report("sigmoid_up", [&](unsigned i) {
+        return sigmoid(Float::ROUND_UPWARD, a[index(i)]);
+    });
+    report("softplus_nearest", [&](unsigned i) {
+        return softplus(Float::ROUND_TO_NEAREST, a[index(i)]);
+    });
+    report("softplus_down", [&](unsigned i) {
+        return softplus(Float::ROUND_DOWNWARD, a[index(i)]);
+    });
+    report("softplus_up", [&](unsigned i) {
+        return softplus(Float::ROUND_UPWARD, a[index(i)]);
+    });
+}
+
+/** @brief Diagnostic activation battery using identical exact dyadic inputs in DP and MP53.
+ *  @details Negative and positive groups are kept separate to expose the
+ *  cost of general certification, including the moderate scaled differences
+ *  used by smooth monitoring. Zero and moderate saturation/tail arguments
+ *  are included. Log uses 1+abs(x), so the controls always have valid inputs.
+ *  The historical near-half battery is unchanged and remains the default.
+ */
+template<class Float, class Visit>
+void for_each_general_activation_operation(unsigned bits, Visit&& report) {
+    constexpr int numerators[] = {
+        0, 1, 2, 3, 5, 7, 9, 11,
+        13, 15, 17, 19, 21, 23, 25, 27,
+        29, 31, 33, 37, 43, 49, 57, 65,
+        79, 97, 127, 159, 191, 255, 640, 1024
+    };
+    static_assert(sizeof(numerators) / sizeof(numerators[0]) == BackendPool<Float>::pool_size);
+    const auto precision = BackendPool<Float>::precision_at(bits);
+    const typename Float::RoundingModeType nearest_mode = Float::ROUND_TO_NEAREST;
+    std::vector<Float> positive;
+    positive.reserve(BackendPool<Float>::pool_size);
+    for (int numerator: numerators) {
+        positive.emplace_back(Rational(Integer(16 + numerator), Integer(16)), nearest_mode, precision);
+    }
+    for (int sign: {-1, 1}) {
+        std::vector<Float> a;
+        a.reserve(BackendPool<Float>::pool_size);
+        for (int numerator: numerators) {
+            a.emplace_back(Rational(Integer(sign * numerator), Integer(16)), nearest_mode, precision);
+        }
+        const std::string prefix = sign < 0 ? "negative_" : "positive_";
+        auto named_report = [&](const char* name, auto&& operation) {
+            const std::string qualified = prefix + name;
+            report(qualified.c_str(), operation);
+        };
+        for_each_exp_log_operation<Float>(a, positive, named_report);
+        for_each_activation_operation<Float>(a, named_report);
+    }
+}
+
 /** @brief Invoke the callback for every configured arithmetic backend operation. */
 template<class Float, class Visit>
 void for_each_backend_operation(const BackendPool<Float>& pool, Visit&& report) {
@@ -204,24 +294,7 @@ void for_each_backend_operation(const BackendPool<Float>& pool, Visit&& report) 
     report("sqrt_up", [&](unsigned i) {
         return sqrt(Float::ROUND_UPWARD, a[index(i)]);
     });
-    report("exp_nearest", [&](unsigned i) {
-        return exp(Float::ROUND_TO_NEAREST, a[index(i)]);
-    });
-    report("exp_down", [&](unsigned i) {
-        return exp(Float::ROUND_DOWNWARD, a[index(i)]);
-    });
-    report("exp_up", [&](unsigned i) {
-        return exp(Float::ROUND_UPWARD, a[index(i)]);
-    });
-    report("log_nearest", [&](unsigned i) {
-        return log(Float::ROUND_TO_NEAREST, a[index(i)]);
-    });
-    report("log_down", [&](unsigned i) {
-        return log(Float::ROUND_DOWNWARD, a[index(i)]);
-    });
-    report("log_up", [&](unsigned i) {
-        return log(Float::ROUND_UPWARD, a[index(i)]);
-    });
+    for_each_exp_log_operation<Float>(a, a, report);
     report("sin_nearest", [&](unsigned i) {
         return sin(Float::ROUND_TO_NEAREST, a[index(i)]);
     });
@@ -258,26 +331,7 @@ void for_each_backend_operation(const BackendPool<Float>& pool, Visit&& report) 
     report("tanh_up", [&](unsigned i) {
         return tanh(Float::ROUND_UPWARD, a[index(i)]);
     });
-    // Like tanh, each activation is one scalar operation per rounding mode.
-    // Any sign-specific numerical algorithm belongs inside the implementation.
-    report("sigmoid_nearest", [&](unsigned i) {
-        return sigmoid(Float::ROUND_TO_NEAREST, a[index(i)]);
-    });
-    report("sigmoid_down", [&](unsigned i) {
-        return sigmoid(Float::ROUND_DOWNWARD, a[index(i)]);
-    });
-    report("sigmoid_up", [&](unsigned i) {
-        return sigmoid(Float::ROUND_UPWARD, a[index(i)]);
-    });
-    report("softplus_nearest", [&](unsigned i) {
-        return softplus(Float::ROUND_TO_NEAREST, a[index(i)]);
-    });
-    report("softplus_down", [&](unsigned i) {
-        return softplus(Float::ROUND_DOWNWARD, a[index(i)]);
-    });
-    report("softplus_up", [&](unsigned i) {
-        return softplus(Float::ROUND_UPWARD, a[index(i)]);
-    });
+    for_each_activation_operation<Float>(a, report);
     report("atan_nearest", [&](unsigned i) {
         return atan(Float::ROUND_TO_NEAREST, a[index(i)]);
     });

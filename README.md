@@ -77,6 +77,28 @@ cmake --build build-release --parallel --target benchmarks
 ./build-release/benchmarks/benchmark_compare_double_precision_backends --bits 53 --iterations 1000 --samples 7 --warmups 1 --details
 ```
 
+The paired FloatDP/FloatMP benchmark also supports a diagnostic general
+activation workload, without changing its original 62-operation near-half
+baseline:
+
+```bash
+./build-release/benchmarks/benchmark_compare_double_precision_backends \
+    --activation-general -i 32 -n 5 --warmups 1 --details \
+    2>&1 | tee numeric_activation_general.txt
+```
+
+This runs 24 paired operations: sigmoid, softplus, exp and log in nearest,
+downward and upward modes, separately on negative and positive argument
+groups. Each group uses 32 exact dyadic magnitudes (0 through 64, densely
+sampled at moderate magnitudes); log uses 1+abs(x). The signed inputs are
+identical for DP53 and MP53 and the groups are reported separately. Use an
+iteration count divisible by 32 so each pool is covered equally. The general
+certification path can be much more expensive than the historical near-half
+fast path: start with this small campaign before increasing repetitions.
+The workload is diagnostic, not an exhaustive extreme-exponent or rounding
+correctness test, and is not run in CI. The paired report disables logger
+line wrapping so piped output retains its columns.
+
 BigUnsigned and Rational are **absolute, noncomparative** benchmarks. They
 measure the native implementations without GMP, reference backends, speedup
 ratios or slowdown thresholds. BigUnsigned includes the historical unsigned

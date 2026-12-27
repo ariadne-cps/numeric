@@ -2950,3 +2950,25 @@ but all five functional workflows failed. Full CI must confirm whether
 any further issues remain. No mathematical implementation, test, API
 signature or Gitlink changes. Keep the maintainer's formatting.
 No apply-format or propagation.
+
+
+### General activation performance diagnosis — N1 (27 December 2026)
+
+Standalone STL's local DP/MP53 comparison exposed a large inversion in smooth
+monitoring performance. A macOS ARM64 sampling profile of the approximate DP
+segment placed 12,582 of 12,629 samples inside FloatDP softplus, including 5,018
+exclusive samples in BigUnsigned::gcd_bounded. The existing Numeric paired
+benchmark only exercises near-half operands and therefore the narrow certified
+fast path. Add an opt-in general activation workload to the existing paired
+executable, preserving the original default battery and its operation order.
+The new workload shares the exact same scalar operation callables, distinguishes
+negative and positive groups, uses exact dyadic inputs with equal 53-bit
+representation, and includes exp/log controls and all three existing rounding
+modes. This is a representative synthetic pool, not a capture of exact STL
+arguments or an exhaustive extreme-tail correctness workload. No production
+numerical kernel, rounding contract, dependency, or CI execution step changed.
+Measure the pre-optimization baseline locally before modifying the activation
+certificate. Preserve special cases, directed and nearest rounding, and the
+adaptive certification fallback when optimizing. Do not optimize STL by
+substituting DP/MP conversions or uncertified approximations. No propagation to
+Evolution or Reasoning is planned for this campaign.

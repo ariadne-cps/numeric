@@ -90,6 +90,7 @@ struct ComparisonBenchmarkSelection {
     std::vector<unsigned> precisions{53u};
     bool summary_only = false;
     bool details = false;
+    bool activation_general = false;
     double max_slowdown = std::numeric_limits<double>::infinity();
 };
 
@@ -139,6 +140,10 @@ List<ArgumentParser> make_comparison_argument_parsers(ComparisonBenchmarkSelecti
         }));
 
     parsers.append(make_unvalued_argument_parser(
+        "", "activation-general", "Measure only the signed general activation pools and exp/log controls (24 operations)",
+        [&selection] { selection.activation_general = true; }));
+
+    parsers.append(make_unvalued_argument_parser(
         "", "summary-only", "Print only aggregate slowdowns",
         [&selection] { selection.summary_only = true; }));
 
@@ -174,6 +179,9 @@ int main(int argc, const char* argv[]) {
         if (!command_line.acquire(argc, argv))
             return 0;
 
+        // Do not wrap report rows when the maintainer captures stderr/stdout
+        // through tee: wide paired tables must retain every column.
+        Logger::instance().configuration().set_handles_multiline_output(false);
         const unsigned iterations = selection.iterations;
         const unsigned samples = selection.samples;
         const auto& precisions = selection.precisions;
@@ -184,7 +192,8 @@ int main(int argc, const char* argv[]) {
         // FloatDP has a single supported precision (53 bits), so
         // configuration progress messages add no information here.
         LOGGING_PRINTLN("FloatDP / FloatMP comparison | iterations="
-                        << iterations << " | samples=" << samples)
+                        << iterations << " | samples=" << samples
+                        << " | workload=" << (selection.activation_general ? "general-activation" : "historical-near-half"))
         // FloatDP is fixed to 53 bits. Register this axis even when it has
         // only one value, so comparison rows retain their configuration.
         Benchmarking::Parameter<unsigned> precision_axis(
@@ -197,8 +206,7 @@ int main(int argc, const char* argv[]) {
         matrix.for_each([&](const Benchmarking::Configuration& configuration) {
             const unsigned bits = configuration.value(precision_axis);
             auto workload = [&]<class Backend>(auto&& record) {
-                BackendPool<Backend> pool(bits);
-                for_each_backend_operation(pool, [&](const char* name, auto&& operation) {
+                auto report = [&](const char* name, auto&& operation) {
                     // The record callback invokes Runner synchronously while
                     // the pool and operation closure are still alive.
                     record(name, [] {}, [&] {
@@ -206,7 +214,13 @@ int main(int argc, const char* argv[]) {
                                 auto value=operation(i);
                                 Benchmarking::keep_alive(value);
                             } }, [] {}, static_cast<double>(iterations));
-                });
+                };
+                if (selection.activation_general) {
+                    for_each_general_activation_operation<Backend>(bits, report);
+                } else {
+                    BackendPool<Backend> pool(bits);
+                    for_each_backend_operation(pool, report);
+                }
             };
             battery.run(configuration, runner, samples, workload);
         });
