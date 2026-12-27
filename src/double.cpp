@@ -558,7 +558,16 @@ double log_certified_positive(double x, rounding_mode_t mode) {
         const auto local = log_ratio_fixed(numerator, denominator, work);
         TanhFixedInterval magnitude = local;
         if (n != 0) {
-            const auto log_two = log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), work);
+            // The common first-pass enclosure of log(2) depends only on
+            // the integer grid, not on x or the floating rounding mode.
+            // Immutable local static initialization is thread-safe. Cache
+            // both rigorous endpoints, never a rounded binary64 constant.
+            // Rare refinements still use the same series at their own width.
+            static const auto initial_log_two =
+                log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), 128u);
+            const auto log_two = work == 128u
+                ? initial_log_two
+                : log_ratio_fixed(BigUnsigned(1u), BigUnsigned(3u), work);
             const auto scaled_lower = mul(multiplier, log_two.lower);
             const auto scaled_upper = mul(multiplier, log_two.upper);
             if (negative) {

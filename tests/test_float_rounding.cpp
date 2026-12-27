@@ -4291,6 +4291,29 @@ Void TestFloatRounding<PR>::test_floatdp_log_extremes() {
         ARIADNE_TESTING_EXPECT_EQUAL(image.upper_raw().get_d(), std::bit_cast<double>(entry.expected[2]));
         verify_ambient();
     }
+    // Reuse the cached log(2) enclosure in both signs, across binades
+    // and all combinations of ambient/requested rounding mode. The frozen
+    // oracle encodings, not a result of a preceding log call, remain the
+    // reference. The scoped session also restores the original mode.
+    for (const auto ambient: modes) {
+        RoundingSession<FloatDP> session;
+        session.set(ambient);
+        for (const auto& entry: cases) {
+            if (entry.input != 0x3fe0000000000000ULL &&
+                entry.input != 0x4000000000000000ULL &&
+                entry.input != 0x3fefffffffffffffULL &&
+                entry.input != 0x7fefffffffffffffULL) {
+                continue;
+            }
+            const FloatDP input(ExactDouble(std::bit_cast<double>(entry.input)), dp);
+            for (std::size_t i = 0u; i < modes.size(); ++i) {
+                const FloatDP actual = log(modes[i], input);
+                ARIADNE_TESTING_EXPECT_EQUAL(std::bit_cast<std::uint64_t>(actual.get_d()), entry.expected[i]);
+                ARIADNE_TESTING_PROVE(FloatDP::get_rounding_mode() == ambient);
+            }
+        }
+    }
+    verify_ambient();
     const double positive_infinity = std::numeric_limits<double>::infinity();
     const double quiet_nan_value = std::numeric_limits<double>::quiet_NaN();
     for (auto mode: modes) {

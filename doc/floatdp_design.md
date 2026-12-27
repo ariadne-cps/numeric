@@ -3179,3 +3179,37 @@ of the least subnormal. Preserve all earlier cases. Local N2e/N2f timing
 and native CI pending. The next fixed-capacity optimization should be
 chosen using actual measurements, with shared recurrence and limb kernels
 rather than an additional numerical engine. No downstream propagation.
+
+
+### General activation performance — N2g.1: reuse the certified log(2) enclosure (27 December 2026)
+
+The maintainer's N2f.1 benchmark (32 iterations, five samples) shows DP
+faster than MP53 in every one of the 18 signed tanh/sigmoid/softplus rows.
+Nearest DP negative/positive sigmoid 4411.469/2710.938 ns and softplus
+6161.438/4717.438 ns. All 30 paired operation medians sum to 148714.875 ns
+for DP and 174423.187 ns for MP53. The 12 activation rows for sigmoid and
+softplus alone sum to 52634.126 and 98028.656 ns, respectively. Absolute
+control and MP timings vary between runs. Defer a separate fixed-capacity
+activation specialization: the observed inversion is resolved on this
+workload without duplicating an arithmetic engine. Retain the option if
+later profiling establishes a need. N2f.1 CI had 10 successful functional
+checks, eight pending and Format red at initial inspection.
+
+The remaining general DP exp/log controls are slower than MP53 in all
+12 rows. In src/double.cpp the existing log_certified_positive evaluates
+log_ratio_fixed(1,3,work) anew for every nonzero range-reduction exponent.
+This is the same certified enclosure of log(2) for every argument at the
+same grid width. Cache its immutable 128-bit first-pass interval using a
+function-local static; thread-safe initialization and exact integer-only
+construction do not depend on the caller's floating rounding mode. Higher
+adaptive widths still use the existing series at their own width. Keep
+both endpoints (not a rounded scalar), the same initial grid, range
+reduction, series, tail bound, final rounding, and fallback. Extend the
+existing frozen log oracle test with four cases (both signs, near one,
+and largest finite) under every combination of ambient and requested
+rounding modes: 64 additional exact bit-pattern checks plus ambient-mode
+preservation. No changes to exp or tanh, no new benchmark executable or
+CI timing. Actual native qualification and performance measurement are
+pending. Next investigate exp's negative tail reconstruction and shared
+limb recurrence cost, without assuming the control timing fluctuations
+are regressions. Evolution and Reasoning remain deferred.
