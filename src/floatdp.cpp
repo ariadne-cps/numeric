@@ -1021,9 +1021,8 @@ FloatDP acos(FloatDP::RoundingModeType mode, FloatDP x) {
     return FloatDP::_apply_rnd(&acos_rnd, mode, x);
 }
 
-// Activation certification is independent of FloatMP. Use the existing
-// directed FloatDP transcendental operations as fast outward endpoints;
-// ambiguous cases refine with exact integer fixed-point Taylor bounds.
+// Activation certification is independent of FloatMP. Outside the narrow
+// fixed85 shortcut, evaluate a common adaptive integer fixed-point enclosure.
 // Rational endpoints supply exact arithmetic at the interface, not another
 // floating point engine. Every accepted result is rounded only once from a proven
 // enclosure of the mathematical activation.
@@ -1156,14 +1155,22 @@ ActivationInterval activation_exp_negative_fixed(
     const BigUnsigned fixed_one = shift_left(BigUnsigned(1u), bits);
     BigUnsigned term_lower = fixed_one, term_upper = fixed_one;
     BigUnsigned sum_lower = fixed_one, sum_upper = fixed_one;
+    unsigned retained = 0u;
     for (unsigned j = 1u; j <= terms; ++j) {
         const BigUnsigned divisor = mul(denominator, BigUnsigned(j));
         term_lower = activation_quotient(mul(term_lower, numerator), divisor, false);
         term_upper = activation_quotient(mul(term_upper, numerator), divisor, true);
         sum_lower = add(sum_lower, term_lower);
         sum_upper = add(sum_upper, term_upper);
+        retained = j;
+        // The entire omitted positive tail is still bounded by twice
+        // the next term. Once the upper term is at most one grid unit,
+        // further individually rounded terms only inflate the bound.
+        if (term_upper.bit_length() <= 1u) {
+            break;
+        }
     }
-    const BigUnsigned tail_divisor = mul(denominator, BigUnsigned(terms + 1u));
+    const BigUnsigned tail_divisor = mul(denominator, BigUnsigned(retained + 1u));
     sum_upper = add(sum_upper, activation_quotient(
         mul(term_upper, twice_numerator), tail_divisor, true));
     const BigUnsigned fixed_one_squared = shift_left(fixed_one, bits);
@@ -1226,6 +1233,11 @@ ActivationInterval log1p_fixed(const ActivationInterval& u,
         sum_upper = add(sum_upper, activation_fixed_divide_limb(power_upper, divisor, true));
         power_lower = activation_fixed_product(power_lower, square_lower, bits, false);
         power_upper = activation_fixed_product(power_upper, square_upper, bits, true);
+        // power_upper bounds the first omitted power, so the existing
+        // tail certificate applies at this earlier stopping point.
+        if (power_upper.bit_length() <= 1u) {
+            break;
+        }
     }
     // Both endpoints are already on the grid, so the final outward
     // rounding of the old upper expression was an exact identity.
@@ -1246,35 +1258,30 @@ ActivationInterval softplus_bounds(const ActivationInterval& u,
     return value;
 }
 
-// Certify with FloatDP-directed exp where possible; on ambiguous
-// rounding use the independent integer fixed-point refinement above.
+// Use a single general certificate, with an inexpensive initial grid
+// and adaptive refinement if the two endpoint roundings disagree.
+// There is no need to evaluate directed binary64 exp twice before
+// constructing a second, more accurate enclosure. For a negative
+// argument, the exact output scales roughly as exp(-abs(x)). Since
+// e^2 < 8, 3*ceil(abs(x))/2 extra bits give a conservative starting
+// absolute grid for the tail. This is only a work-size heuristic;
+// correctness is decided by the same endpoint test at every precision.
 template<class Transform>
 FloatDP certify_activation(FloatDP::RoundingModeType mode, FloatDP x,
                            Transform&& transform) {
     const double v = x.get_d();
     const bool negative = std::signbit(v);
-    const FloatDP argument(ExactDouble(-std::fabs(v)), dp);
-    const FloatDP elo = exp(FloatDP::ROUND_DOWNWARD, argument);
-    const FloatDP ehi = exp(FloatDP::ROUND_UPWARD, argument);
     const Rational original = static_cast<Rational>(x);
-    const ActivationInterval fast{
-        static_cast<Rational>(elo), static_cast<Rational>(ehi)};
+    const Rational magnitude = negative ? Rational(0) - original : original;
+    // The special-case dispatchers ensure |x| < 800 here.
+    const unsigned tail_bits = negative
+        ? (3u * static_cast<unsigned>(std::ceil(std::fabs(v))) + 1u) / 2u
+        : 0u;
     FloatDP certified_result(0, dp);
-    if (transform(fast, negative, original, 0u, 0u, mode, certified_result))
-        return certified_result;
-    // The exact-rational fallback used unbounded factorial denominators,
-    // taking minutes inside the shared high-iteration benchmark. Fixed-width
-    // dyadics keep each Taylor operation bounded while retaining proof
-    // of every outward rounding step. Refinement raises precision, not
-    // the size of recursively multiplied rational denominators.
-    // Nonzero dyadic x gives non-dyadic sigmoid/softplus values, so a
-    // converging enclosure eventually selects one binary64 result. An
-    // absolute 1024-bit cap fails even for the normal result at x=-700.
-    for (unsigned bits = 128u;; bits = Detail::checked_unsigned_add(
+    for (unsigned bits = 96u + tail_bits;; bits = Detail::checked_unsigned_add(
                                     bits, bits, "FloatDP activation working precision overflow")) {
         const unsigned terms = bits / 3u + 16u;
-        const auto refined = activation_exp_negative_fixed(
-            negative ? Rational(0) - original : original, bits, terms);
+        const auto refined = activation_exp_negative_fixed(magnitude, bits, terms);
         if (transform(refined, negative, original, bits, terms, mode, certified_result))
             return certified_result;
     }
@@ -1356,8 +1363,7 @@ FloatDP softplus(FloatDP::RoundingModeType mode, FloatDP x) {
     return certify_activation(mode, x, [](const ActivationInterval& u, bool, const Rational& original, unsigned bits, unsigned terms,
                                           FloatDP::RoundingModeType rounding, FloatDP& answer) {
         return activation_unique_rounding(
-            softplus_bounds(u, original, bits == 0u ? 128u : bits,
-                            terms == 0u ? 64u : terms), rounding, answer);
+            softplus_bounds(u, original, bits, terms), rounding, answer);
     });
 }
 

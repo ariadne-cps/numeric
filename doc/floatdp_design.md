@@ -3084,3 +3084,36 @@ directed corrections (20120 comparisons, all pass). Includes exact ties,
 subnormal and binade boundaries, and deterministic random wide ratios.
 This is a mathematical model check, not execution of the C++ kernel.
 Native CI and matched local benchmark pending. No propagation or CI timing.
+
+
+### General activation performance — N2d: one adaptive certificate and bounded series work (27 December 2026)
+
+N2c has 18/18 functional jobs green, Format outstanding. Remove the initial
+pair of directed binary64 exp calls and the separate sentinel transform
+pass. The general path now uses one adaptive exact integer certificate
+starting at 96 grid bits; for negative input add ceil(3*ceil(abs(x))/2)
+bits to account for exponential decay (e^2<8). The starting grid is a
+performance choice, not a precision guarantee: acceptance still requires
+the two exact enclosure endpoints to round identically, and ambiguity
+still doubles the working width without a new cap. The exact magnitude
+is computed once. The existing fixed85 fast path and special cases stay.
+Stop the exp series when its retained upper term is at most one grid
+unit, bounding the whole omitted tail by twice the next term at the
+actual retained index; the log series stops when the first omitted upper
+power is at most one grid unit and retains the same 3*power tail bound.
+The upper endpoints remain outward; the lower sum discards only positive
+terms, and rounding every further tiny positive term upward would merely
+accumulate grid units. Reuse the same quotient rounder and transforms.
+No alternate backend, production MP conversion, or public API change.
+
+Executed a separate Python integer/Fraction model comparing early and full
+series on 145 magnitudes at six widths (96,128,256,512,1024,2048): all 1740
+exp/log enclosure-containment checks pass. On 67 signed general and deep
+tail inputs, 536 final values (both activations, four modes) agree with the
+full-series model, all 67 certify in one joint pass. Model median retained
+terms 22 exp and 12 log. This is evidence about the mathematical model,
+not execution or timing of the C++ implementation. Extend the existing
+MP256 regression input list from 25 to 33, including small/medium signed
+arguments, tails and points just outside the narrow fixed85 window. No
+previous cases or assertions removed. Native CI and matched local timing
+pending. No CI benchmark execution or downstream propagation.
