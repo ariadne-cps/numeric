@@ -3662,6 +3662,30 @@ Void TestFloatRounding<PR>::test_sigmoid_softplus() {
         ARIADNE_TESTING_EXPECT_EQUAL(
             softplus(up, negative_half),
             Float(ExactDouble(0x1.e5746fdb5c064p-2), precision));
+        // General softplus inputs outside the narrow fixed85 window.
+        // The independently implemented MP directed endpoints must select
+        // exactly one binary64 result in each rounding mode. This tests
+        // the actual rounded result, rather than only endpoint ordering.
+        const MultiplePrecision reference_precision(256u);
+        const double general_inputs[] = {
+            -700.0, -128.0, -64.0, -17.25, -2.3125, -0.8125,
+            -0.0625, -0x1p-70, 0x1p-70, 0.0625, 0.8125,
+            2.3125, 17.25, 39.5};
+        const typename Float::RoundingModeType general_modes[] = {
+            near, down, up, toward_zero};
+        for (double input: general_inputs) {
+            const Float x(ExactDouble(input), precision);
+            const FloatMP reference_x(ExactDouble(input), reference_precision);
+            const Rational lower(softplus(FloatMP::ROUND_DOWNWARD, reference_x));
+            const Rational upper(softplus(FloatMP::ROUND_UPWARD, reference_x));
+            for (const auto mode: general_modes) {
+                const Float expected_lower(lower, mode, precision);
+                const Float expected_upper(upper, mode, precision);
+                ARIADNE_TESTING_EXPECT_EQUAL(expected_lower, expected_upper);
+                ARIADNE_TESTING_EXPECT_EQUAL(softplus(mode, x), expected_lower);
+            }
+        }
+
         // For every nonzero |x| < 2^-60, the exact sigmoid is strictly
         // between 1/2 and its next representable value. Directed modes
         // must select the correct adjacent binary64 number.

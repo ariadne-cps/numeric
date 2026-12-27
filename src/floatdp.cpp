@@ -1114,47 +1114,84 @@ ActivationInterval sigmoid_bounds(const ActivationInterval& u,
              : ActivationInterval{one / (one + u.upper), one / (one + u.lower)};
 }
 
+// Unsigned fixed-point arithmetic on the common scale S=2^bits.
+// The integers represent exact dyadics, not approximate FloatMP values.
+// Each outward rounding is the corresponding exact quotient or shift;
+// addition of equally scaled integers needs no normalization or GCD.
+BigUnsigned activation_quotient(const BigUnsigned& numerator,
+                                const BigUnsigned& denominator, bool round_up) {
+    auto [quotient, remainder] = divrem(numerator, denominator);
+    if (round_up && !remainder.is_zero()) {
+        quotient = add(quotient, BigUnsigned(1u));
+    }
+    return quotient;
+}
+
+BigUnsigned activation_fixed_product(const BigUnsigned& a, const BigUnsigned& b,
+                                     unsigned bits, bool round_up) {
+    const BigUnsigned product = mul(a, b);
+    BigUnsigned result = shift_right(product, bits);
+    if (round_up && compare(shift_left(result, bits), product) != 0) {
+        result = add(result, BigUnsigned(1u));
+    }
+    return result;
+}
+
+BigUnsigned activation_fixed_divide_limb(const BigUnsigned& a,
+                                         BigUnsigned::Limb divisor, bool round_up) {
+    auto [quotient, remainder] = divrem_limb(a, divisor);
+    if (round_up && remainder != 0u) {
+        quotient = add(quotient, BigUnsigned(1u));
+    }
+    return quotient;
+}
+
+Rational activation_fixed_rational(BigUnsigned value, unsigned bits) {
+    return Rational::from_dyadic(Integer::from_magnitude(std::move(value), false), bits);
+}
+
+// If u=n/d, then z=u/(2+u)=n/(2*d+n). Compute the scaled
+// directed quotient directly, without constructing a normalized Rational.
+BigUnsigned activation_log_argument(const Rational& u, unsigned bits, bool round_up) {
+    const BigUnsigned& numerator = u.numerator_reference().magnitude();
+    const BigUnsigned& denominator = u.denominator_reference();
+    return activation_quotient(shift_left(numerator, bits),
+                               add(shift_left(denominator, 1u), numerator), round_up);
+}
+
 // log(1+u)=2*sum_{n>=0} z^(2n+1)/(2n+1),
 // z=u/(2+u) in [0,1/3] for u in [0,1].
-// Round every intermediate term outward to a fixed dyadic width
-// instead of constructing unbounded exact rational powers.
-// The omitted tail is <=3*z^(2*N+1) for 0<=z<=1/2.
-// The widened constant remains valid when upward dyadic rounding
-// places z just above 1/3.
-ActivationInterval log1p_rational(const ActivationInterval& u,
-                                  unsigned bits, unsigned terms) {
-    const Rational two_value(2);
-    const Rational z_lower = activation_dyadic_round(
-        u.lower / (two_value + u.lower), bits, false);
-    const Rational z_upper = activation_dyadic_round(
-        u.upper / (two_value + u.upper), bits, true);
-    const Rational square_lower = activation_dyadic_round(
-        z_lower * z_lower, bits, false);
-    const Rational square_upper = activation_dyadic_round(
-        z_upper * z_upper, bits, true);
-    Rational power_lower = z_lower, power_upper = z_upper;
-    Rational sum_lower(0), sum_upper(0);
+// The same directed dyadic recurrence and term count as the former
+// Rational implementation are evaluated entirely on integer magnitudes.
+// The omitted tail is <=3*z^(2*N+1) for 0<=z<=1/2, including
+// the upward-rounded z just above 1/3.
+ActivationInterval log1p_fixed(const ActivationInterval& u,
+                               unsigned bits, unsigned terms) {
+    const BigUnsigned z_lower = activation_log_argument(u.lower, bits, false);
+    const BigUnsigned z_upper = activation_log_argument(u.upper, bits, true);
+    const BigUnsigned square_lower = activation_fixed_product(z_lower, z_lower, bits, false);
+    const BigUnsigned square_upper = activation_fixed_product(z_upper, z_upper, bits, true);
+    BigUnsigned power_lower = z_lower, power_upper = z_upper;
+    BigUnsigned sum_lower(0u), sum_upper(0u);
     for (unsigned n = 0u; n < terms; ++n) {
-        const Rational divisor(static_cast<int>(2u * n + 1u));
-        sum_lower = sum_lower + activation_dyadic_round(
-                                    power_lower / divisor, bits, false);
-        sum_upper = sum_upper + activation_dyadic_round(
-                                    power_upper / divisor, bits, true);
-        power_lower = activation_dyadic_round(
-            power_lower * square_lower, bits, false);
-        power_upper = activation_dyadic_round(
-            power_upper * square_upper, bits, true);
+        const BigUnsigned::Limb divisor = 2u * static_cast<BigUnsigned::Limb>(n) + 1u;
+        sum_lower = add(sum_lower, activation_fixed_divide_limb(power_lower, divisor, false));
+        sum_upper = add(sum_upper, activation_fixed_divide_limb(power_upper, divisor, true));
+        power_lower = activation_fixed_product(power_lower, square_lower, bits, false);
+        power_upper = activation_fixed_product(power_upper, square_upper, bits, true);
     }
+    // Both endpoints are already on the grid, so the final outward
+    // rounding of the old upper expression was an exact identity.
     return {
-        two_value * sum_lower,
-        activation_dyadic_round(
-            two_value * sum_upper + Rational(3) * power_upper, bits, true)};
+        activation_fixed_rational(shift_left(sum_lower, 1u), bits),
+        activation_fixed_rational(
+            add(shift_left(sum_upper, 1u), add(shift_left(power_upper, 1u), power_upper)), bits)};
 }
 
 ActivationInterval softplus_bounds(const ActivationInterval& u,
                                    const Rational& x, unsigned bits,
                                    unsigned terms) {
-    ActivationInterval value = log1p_rational(u, bits, terms);
+    ActivationInterval value = log1p_fixed(u, bits, terms);
     if (x > Rational(0)) {
         value.lower = value.lower + x;
         value.upper = value.upper + x;

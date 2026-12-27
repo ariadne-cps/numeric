@@ -2972,3 +2972,36 @@ certificate. Preserve special cases, directed and nearest rounding, and the
 adaptive certification fallback when optimizing. Do not optimize STL by
 substituting DP/MP conversions or uncertified approximations. No propagation to
 Evolution or Reasoning is planned for this campaign.
+
+
+### General activation performance — N2a: integer fixed-point log1p certificate (27 December 2026)
+
+N1 local general-activation baseline (32 iterations, five samples, one warmup):
+negative softplus nearest/down/up DP 389688.812/395825.500/389544.281 ns,
+MP53 8401.062/8295.562/8252.594 ns; positive softplus DP
+216812.500/220451.812/221108.062 ns, MP53 8291.656/8627.594/8627.625 ns.
+Negative sigmoid DP 138506.500/114962.250/99259.125 ns versus MP53
+5380.188/5260.406/5070.312 ns. The gap is reproduced outside STL.
+
+Replace log1p_rational with log1p_fixed, retaining the same absolute dyadic
+scale S=2^bits, initial directed z=u/(2+u), term count, rounding direction,
+positive series and upper tail bound. For u=n/d, compute floor/ceil(S*n/(2*d+n))
+by integer division; scaled products are floor/ceil(A*B/S), and division by
+2*k+1 uses the existing one-limb division. Same-scale addition is exact.
+The upper endpoint 2*sum+3*power is already on the grid. These are precisely
+the old outward-rounded dyadic recurrences without intermediate Rational
+normalizations. Convert to Rational only at the two output endpoints for
+existing unique rounding and addition of the positive original argument.
+No change to the adaptive exp enclosure, sigmoid transform, fixed85 fast
+path, special cases, term count, or destination rounding. No FloatMP
+production conversion. This is the first scoped N2 increment; the remaining
+exp recurrence and sigmoid certificate can be assessed separately.
+
+Add general signed DP softplus regression cases, including near-zero,
+moderate and deep-tail values, checking nearest/down/up/toward-zero against
+both directed endpoints of the independent existing MP256 implementation
+projected to binary64. Require both endpoints to agree, not merely overlap.
+This is a cross-backend regression reference, not a new independent formal
+proof of the MP kernel. All previous tests retained. No CI performance
+execution, dependency propagation or apply-format. Local matched benchmark
+and native CI pending.
