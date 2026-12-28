@@ -295,6 +295,17 @@ class Float<MultiplePrecision> {
     /** @brief Round the short quotient using the remainder. */
     static void round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
                             Exponent scale, Rounding mode);
+    //! Store a short normalized significand, applying an optional rounding carry.
+    static void finish_short_rounding(FloatMP& result, std::uint64_t retained, bool increment);
+    //! Increase a normalized magnitude by one ulp, including carry to infinity.
+    static void increment_normalized(FloatMP& result);
+    //! Round one exact product to its directed endpoints and optionally nearest.
+    static void round_product_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
+                                       BigUnsigned::LimbView magnitude, Exponent scale);
+    //! Common exact product producer for single and coupled rounding.
+    template<bool Multiple>
+    static void multiply_into(FloatMP& result, const FloatMP& a, const FloatMP& b,
+                              Rounding mode, FloatMP* upper, FloatMP* nearest);
     //! Align two short exact magnitudes and round their signed sum once.
     //! EqualScale specializes the same kernel for coincident input exponents.
     template<std::size_t H, std::size_t L, bool EqualScale = false>
@@ -1144,6 +1155,11 @@ class Float<MultiplePrecision> {
     friend FloatMP mul(RoundingModeType mode, const FloatMP& a, const FloatMP& b) {
         return mul(a, b, a._precision < b._precision ? a._precision : b._precision, mode);
     }
+    //! Internal coupled product rounding for validated wrappers.
+    //! Outputs are distinct from each other and the inputs, constructed at
+    //! min(a.precision(), b.precision()); nearest may be null.
+    friend void floatmp_mul_roundings(const FloatMP& a, const FloatMP& b,
+                                     FloatMP& lower, FloatMP& upper, FloatMP* nearest);
     /** @brief Return the quotient of the operands. */
     friend FloatMP div(RoundingModeType mode, const FloatMP& a, const FloatMP& b) {
         return div(a, b, a._precision < b._precision ? a._precision : b._precision, mode);

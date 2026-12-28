@@ -134,6 +134,11 @@ void FloatMP::round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
         increment = floatmp_rounding_increment(mode, result._negative,
                                                magnitude, dropped, (retained & 1u) != 0u);
     }
+    finish_short_rounding(result, retained, increment);
+}
+
+void FloatMP::finish_short_rounding(FloatMP& result, std::uint64_t retained, bool increment) {
+    const auto precision = result._precision;
     if (increment)
         ++retained;
     // A 64-bit carry wraps to zero; narrower carries remain in the limb.
@@ -166,7 +171,8 @@ void FloatMP::round_scaled_integer(FloatMP& result, Exponent scale, Rounding mod
         return;
     }
     const std::size_t dropped = static_cast<std::size_t>(shift_amount(shift));
-    const bool inexact = floatmp_any_bits_below(result._significand, dropped);
+    const bool inexact = mode != Rounding::TowardZero &&
+                         floatmp_any_bits_below(result._significand, dropped);
     bool increment = false;
     if (inexact) {
         switch (mode.value()) {
@@ -187,8 +193,16 @@ void FloatMP::round_scaled_integer(FloatMP& result, Exponent scale, Rounding mod
     }
     result._significand = shift_right(result._significand, dropped);
     if (increment)
-        result._significand = add_big_unsigned(
-            result._significand, BigUnsigned(1u));
+        increment_normalized(result);
+}
+
+void FloatMP::increment_normalized(FloatMP& result) {
+    const auto precision = result._precision;
+    if (precision <= 64u) {
+        finish_short_rounding(result, result._significand.limb(0u), true);
+        return;
+    }
+    result._significand = add_big_unsigned(result._significand, BigUnsigned(1u));
     if (bit_length(result._significand) > static_cast<Exponent>(precision)) {
         result._significand = shift_right(result._significand, 1u);
         // Crossing the maximal finite exponent by a rounded carry yields infinity.
@@ -689,32 +703,100 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
     return result;
 }
 
+// Read rounding evidence before the truncating rounder can overwrite
+// the borrowed exact product. The adjacent endpoint and nearest value
+// come from the same retained significand, not a second multiplication.
+void FloatMP::round_product_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
+                                     BigUnsigned::LimbView magnitude, Exponent scale) {
+    const auto precision = lower._precision;
+    const auto width = floatmp_exponent_from_bit_length(
+        (magnitude.size() - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(magnitude.back())));
+    const auto shift = checked_sub(width, static_cast<Exponent>(precision));
+    bool inexact = false;
+    bool nearest_away = false;
+    if (shift > 0) {
+        const auto dropped = static_cast<std::size_t>(shift);
+        if (nearest != nullptr) {
+            const bool guard = floatmp_test_bit(magnitude, dropped - 1u);
+            const bool tail = floatmp_any_bits_below(magnitude, dropped - 1u);
+            inexact = guard || tail;
+            nearest_away = guard && (tail || floatmp_test_bit(magnitude, dropped));
+        } else {
+            inexact = floatmp_any_bits_below(magnitude, dropped);
+        }
+    }
+    if (precision <= 64u)
+        round_short(lower, magnitude, scale, Rounding::TowardZero);
+    else
+        round_scaled_integer(lower, scale, Rounding::TowardZero);
+    // The truncation is the upper endpoint for negative values and the
+    // lower endpoint otherwise. Only one normalized increment is needed.
+    upper = lower;
+    if (inexact)
+        increment_normalized(lower._negative ? lower : upper);
+    if (nearest != nullptr) {
+        const bool take_lower = lower._negative == nearest_away;
+        *nearest = take_lower ? lower : upper;
+    }
+}
+
+template<bool Multiple>
+void FloatMP::multiply_into(FloatMP& result, const FloatMP& a, const FloatMP& b,
+                            Rounding mode, FloatMP* upper, FloatMP* nearest) {
+    const auto p = result._precision;
+    const bool neg = a._negative != b._negative;
+    if (a.is_nan() || b.is_nan() || (a.is_inf() && b.is_zero()) || (a.is_zero() && b.is_inf())) {
+        result.set_zero(false);
+        result._kind = Kind::NaN;
+    } else if (a.is_inf() || b.is_inf()) {
+        result.set_zero(neg);
+        result._kind = Kind::Infinity;
+    } else if (a.is_zero() || b.is_zero()) {
+        result.set_zero(neg);
+    } else {
+        result._kind = Kind::Finite;
+        result._negative = neg;
+        if (p <= 64u && a._significand.size() <= 2u && b._significand.size() <= 2u) {
+            std::array<BigUnsigned::Limb, 4u> product;
+            const auto count = a._significand.size() + b._significand.size();
+            BigUnsigned::mul_into(a._significand.limbs(), b._significand.limbs(),
+                                  BigUnsigned::MutableLimbView(product.data(), count));
+            auto used = count;
+            while (product[used - 1u] == 0u)
+                --used;
+            const BigUnsigned::LimbView magnitude(product.data(), used);
+            const auto scale = checked_add(a._exponent, b._exponent);
+            if constexpr (Multiple)
+                round_product_multiple(result, *upper, nearest, magnitude, scale);
+            else
+                round_short(result, magnitude, scale, mode);
+        } else {
+            result._significand = mul_big_unsigned(a._significand, b._significand);
+            const auto scale = checked_add(a._exponent, b._exponent);
+            if constexpr (Multiple)
+                round_product_multiple(result, *upper, nearest, result._significand.limbs(), scale);
+            else
+                round_scaled_integer(result, scale, mode);
+        }
+        return;
+    }
+    if constexpr (Multiple) {
+        *upper = result;
+        if (nearest != nullptr)
+            *nearest = result;
+    }
+}
+
 FloatMP FloatMP::mul(const FloatMP& a, const FloatMP& b,
                      unsigned long p, Rounding mode) {
-    if (a.is_nan() || b.is_nan() || (a.is_inf() && b.is_zero()) || (a.is_zero() && b.is_inf()))
-        return nan(p);
-    const bool neg = a._negative != b._negative;
-    if (a.is_inf() || b.is_inf())
-        return infinity(p, neg);
-    if (a.is_zero() || b.is_zero())
-        return zero(p, neg);
     FloatMP result(p);
-    result._negative = neg;
-    if (p <= 64u && a._significand.size() <= 2u && b._significand.size() <= 2u) {
-        std::array<BigUnsigned::Limb, 4u> product;
-        const auto count = a._significand.size() + b._significand.size();
-        BigUnsigned::mul_into(a._significand.limbs(), b._significand.limbs(),
-                              BigUnsigned::MutableLimbView(product.data(), count));
-        auto used = count;
-        while (product[used - 1u] == 0u)
-            --used;
-        round_short(result, BigUnsigned::LimbView(product.data(), used),
-                    checked_add(a._exponent, b._exponent), mode);
-        return result;
-    }
-    result._significand = mul_big_unsigned(a._significand, b._significand);
-    round_scaled_integer(result, checked_add(a._exponent, b._exponent), mode);
+    multiply_into<false>(result, a, b, mode, nullptr, nullptr);
     return result;
+}
+
+void floatmp_mul_roundings(const FloatMP& a, const FloatMP& b,
+                          FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
+    FloatMP::multiply_into<true>(lower, a, b, FloatMP::Rounding::TowardZero, &upper, nearest);
 }
 
 FloatMP FloatMP::div(const FloatMP& a, const FloatMP& b,

@@ -29,6 +29,9 @@
 #ifndef ARIADNE_FLOAT_BALL_HPP
 #define ARIADNE_FLOAT_BALL_HPP
 
+#include <array>
+#include <type_traits>
+
 #include "float.decl.hpp"
 #include "float_bounds.hpp"
 #include "float_factory.hpp"
@@ -771,11 +774,21 @@ struct Operations<Ball<F, FE>> {
         return Ball<F, FE>(rv, re);
     }
 
+    //! Return nearest, upper and lower products with identical operands.
+    static std::array<F, 3u> _rounded_product(const F& x, const F& y) {
+        if constexpr (std::is_same_v<F, FloatMP>) {
+            const PR pr(min(x.precision(), y.precision()));
+            std::array<F, 3u> result{F(pr), F(pr), F(pr)};
+            floatmp_mul_roundings(x, y, result[2u], result[1u], &result[0u]);
+            return result;
+        } else {
+            return {mul(near, x, y), mul(up, x, y), mul(down, x, y)};
+        }
+    }
+
     /** @brief Return the product of the operands. */
     static Ball<F, FE> _mul(const Ball<F, FE>& x, const Ball<F, FE>& y) {
-        auto rv = mul(near, x._v, y._v);
-        auto ru = mul(up, x._v, y._v);
-        auto rl = mul(down, x._v, y._v);
+        auto [rv, ru, rl] = _rounded_product(x._v, y._v);
         auto re0 = _make_error(hlf(sub(up, ru, rl)));
         auto re1 = add(up, re0, mul(up, x._e, y._e));
         auto re2 = add(up, mul(up, _make_error(abs(x._v)), y._e), mul(up, x._e, _make_error(abs(y._v))));
@@ -813,9 +826,7 @@ struct Operations<Ball<F, FE>> {
 
     /** @brief Return the product of the operands. */
     static Ball<F, FE> _mul(const F& x, const F& y, PRE pre) {
-        auto rv = mul(near, x, y);
-        auto ru = mul(up, x, y);
-        auto rl = mul(down, x, y);
+        auto [rv, ru, rl] = _rounded_product(x, y);
         auto re = FE(hlf(sub(up, ru, rl)), up, pre);
         return Ball<F, FE>(rv, re);
     }

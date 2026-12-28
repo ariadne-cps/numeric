@@ -40,6 +40,7 @@
 #include "numeric/floatmp.hpp"
 #include "numeric/rounded_float.hpp"
 #include "numeric/float_bounds.hpp"
+#include "numeric/float_ball.hpp"
 
 using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
@@ -408,6 +409,25 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
                const auto& x = positive_dense[i % pool_size];
                return PositiveBounds<FloatMP>(FloatMP(x.lower_raw()), FloatMP(x.upper_raw()));
            });
+    // Coupled roundings of the same exact product, not products of
+    // distinct interval endpoints. Prepare all inputs outside timing.
+    using V = Ball<FloatMP, FloatMP>;
+    std::vector<V> ball_sparse, ball_dense;
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        ball_sparse.emplace_back(mp_values[i]);
+        ball_dense.emplace_back(mp_alternate[i]);
+    }
+    const auto point_products = [&](const char* label, const std::vector<FloatMP>& a,
+                                    const std::vector<V>& balls) {
+        record(selection, runner, bits, "point_bounds", "mul", label,
+               [&](unsigned i) { return mul(a[i % pool_size], a[(i + 1u) % pool_size]); });
+        record(selection, runner, bits, "point_bounds", "sqr", label,
+               [&](unsigned i) { return sqr(a[i % pool_size]); });
+        record(selection, runner, bits, "ball", "mul", label,
+               [&](unsigned i) { return mul(balls[i % pool_size], balls[(i + 1u) % pool_size]); });
+    };
+    point_products("sparse", mp_values, ball_sparse);
+    point_products("dense", mp_alternate, ball_dense);
     const auto measure_bounds = [&](const char* label, const std::vector<B>& a,
                                     const std::vector<B>& b) {
         record(selection, runner, bits, "bounds", "add", label,

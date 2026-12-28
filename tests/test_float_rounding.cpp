@@ -496,6 +496,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_directed_residuals();
     Void test_short_add_sub_window();
     Void test_short_fma_window();
+    Void test_coupled_product_rounding();
     Void test_arithmetic();
     Void test_cosine();
     Void test_arctan();
@@ -3171,6 +3172,76 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
         ARIADNE_TESTING_PROVE(is_inf(fma(up, tiny, one, largest)));
         ARIADNE_TESTING_PROVE(fma(down, -tiny, one, largest) == next(down, largest));
     }
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_coupled_product_rounding() {
+    // The scalar directed results are the compatibility oracle; an
+    // independent exact rational product checks the numerical contract
+    // for finite ordinary operands. Compare zero signs and NaN kinds too.
+    const auto check_same = [&](const FloatMP& actual, const FloatMP& expected) {
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), expected.precision());
+        ARIADNE_TESTING_PROVE(actual.kind() == expected.kind());
+        if (!expected.is_nan()) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual, expected);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+        }
+    };
+    const auto check = [&](const FloatMP& a, const FloatMP& b, bool ordinary) {
+        const auto pr = min(a.precision(), b.precision());
+        const FloatMP lo = mul(down, a, b), hi = mul(up, a, b), mid = mul(near, a, b);
+        FloatMP actual_lo(pr), actual_hi(pr), actual_mid(pr);
+        floatmp_mul_roundings(a, b, actual_lo, actual_hi, &actual_mid);
+        check_same(actual_lo, lo);
+        check_same(actual_hi, hi);
+        check_same(actual_mid, mid);
+        const auto bounds = mul(a, b);
+        check_same(bounds.lower_raw(), lo);
+        check_same(bounds.upper_raw(), hi);
+        if (ordinary) {
+            const Rational exact = static_cast<Rational>(a) * static_cast<Rational>(b);
+            check_same(lo, FloatMP(exact, FloatMP::ROUND_DOWNWARD, pr));
+            check_same(hi, FloatMP(exact, FloatMP::ROUND_UPWARD, pr));
+            check_same(mid, FloatMP(exact, FloatMP::ROUND_TO_NEAREST, pr));
+            const Ball<FloatMP, FloatMP> x(a), y(b);
+            const auto product = mul(x, y);
+            check_same(product.value_raw(), mid);
+            const auto error_precision = product.error_raw().precision();
+            check_same(product.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, error_precision));
+        }
+    };
+    const std::array<std::pair<unsigned, unsigned>, 9u> widths{{
+        {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
+        {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u}
+    }};
+    for (const auto& pair: widths) {
+        const MultiplePrecision pa(pair.first), pb(pair.second);
+        const FloatMP a(Rational(7, 11), FloatMP::ROUND_TO_NEAREST, pa);
+        const FloatMP b(Rational(13, 19), FloatMP::ROUND_TO_NEAREST, pb);
+        const FloatMP one_a(1, pa), one_b(1, pb);
+        const FloatMP dense_a(pow(Integer(2), Nat(pair.first)) - Integer(1), pa);
+        const FloatMP dense_b(pow(Integer(2), Nat(pair.second)) - Integer(1), pb);
+        for (const FloatMP& x: {a, -a, one_a, -one_a, dense_a, -dense_a}) {
+            for (const FloatMP& y: {b, -b, one_b, -one_b, dense_b, -dense_b})
+                check(x, y, true);
+            const auto square = sqr(x);
+            check_same(square.lower_raw(), sqr(down, x));
+            check_same(square.upper_raw(), sqr(up, x));
+        }
+        const FloatMP za(0, pa), zb(0, pb), ia = FloatMP::inf(pa), ib = FloatMP::inf(pb);
+        for (const FloatMP& x: {za, -za, ia, -ia, FloatMP::nan(pa), a}) {
+            for (const FloatMP& y: {zb, -zb, ib, -ib, FloatMP::nan(pb), b})
+                check(x, y, false);
+        }
+    }
+    // A halfway product whose away-from-zero endpoint crosses the
+    // maximal exponent. The truncating endpoint is still finite.
+    const FloatMP edge = shft(FloatMP::max(MultiplePrecision(3u)), Int(-1));
+    const FloatMP one(1, MultiplePrecision(2u));
+    check(edge, one, false);
+    check(-edge, one, false);
+    ARIADNE_TESTING_PROVE(is_inf(mul(up, edge, one)));
+    ARIADNE_TESTING_PROVE(is_inf(mul(down, -edge, one)));
 }
 
 template<class PR>
@@ -6128,6 +6199,10 @@ int main(int argc, char** argv) {
     suite.add("FloatMP / short FMA / exact and sticky windows", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
         fixture.test_short_fma_window();
+    });
+    suite.add("FloatMP / coupled product / directed and nearest", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_coupled_product_rounding();
     });
     const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
                                                std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,

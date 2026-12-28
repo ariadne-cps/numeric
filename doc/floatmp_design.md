@@ -12877,3 +12877,68 @@ add/sub regressions, nonzero gaps and wider controls.
 Do not start a prolonged instruction-tuning campaign.
 CI and local performance qualification pending. No
 Format, dependency or downstream changes.
+
+
+### N3b.2 acceptance (28 December 2026)
+
+The four local ABBA logs (2,036 matched rows each) showed
+all 32 equal-scale short FMA classes improving, median
+-16.62% (31 strict wins); short add/sub -6.04%, 235/256
+mean wins; short FMA overall -2.20%, 224/304 mean wins.
+Controls median +0.34%. Matched cumulative comparison
+across separate campaigns (subject to environmental
+variation): short add/sub 2.16x, 255/256 wins versus N2;
+short FMA 1.62x, 299/304 wins versus N3a.1, no strict
+loss. Residual MP64 add gap 1 toward zero remains slower
+than N2 (15.708 to 17.764 ns); wide FMA window medians
++2.43/+2.54% at MP65/128 versus the N3b baseline, and
+rec(crossing) control anomaly recurred. Record and revisit
+with N5/final qualification rather than further short
+instruction tuning. No N3b.3. Estimated measured work
+78.04 s, 93.64 s including estimated warmups; executable
+identity not supplied. N3b.1 all five workflows passed;
+N3b.2 at development start: macOS success, Windows success, Ubuntu success, Coverage success, Sanitizers success.
+Performance acceptance is distinct from full CI status.
+
+## N4a.1 -- Coupled exact-product rounding (28 December 2026)
+
+Base 752fc6a. Scalar point Bounds mul/sqr used two exact
+products and Ball multiplication used three (nearest,
+upward, downward). Introduce the common multiply_into
+producer, with compile-time single/coupled selection.
+The existing short borrowed product and wide owned
+product both feed the same rounding machinery. For
+coupled outputs, inspect guard/sticky/parity before the
+borrowed magnitude is invalidated, truncate once with
+round_short/round_scaled_integer, copy only the normalized
+result, and increment at most one directed endpoint.
+Nearest selects one of those endpoints; ties are even.
+Share short rounding carry and normalized increment with
+the scalar paths; toward-zero wide rounding avoids a
+discarded-bit scan and a redundant carry-width check.
+No distinct multiplication algorithm for each wrapper
+or precision, no extra exact product for the nearest
+case. Preserve scalar result precision and signed
+special values, checked exponent arithmetic and rounding
+carry to signed infinity. The internal output-reference
+function takes distinct outputs constructed at the
+minimum input precision, not aliases of either input.
+
+Adopt coupled product for FloatMP point Bounds mul/sqr
+and the central products of both Ball multiplication
+overloads. Do not compare arbitrary interval endpoints
+to find singleton coincidences: different endpoint
+products do not share an exact computation, and that
+dispatch has its own cost. Preserve Ball's existing
+error formula and all FloatDP arithmetic calls. Other
+operations (add/sub/div/rec) are not yet coupled; N4a
+remains open. Add independent exact Rational and scalar
+compatibility tests, including mixed widths, signs,
+specials, short/multilimb, and rounding carry at the
+maximal exponent. Add six representative point
+Bounds/Ball benchmark rows per width; preserve existing
+lifecycle and nonpoint interval controls. Measure local
+OLD/NEW with identical benchmark source across short,
+inline multilimb and heap representations. CI and
+performance qualification pending. No downstream,
+dependency, Format or CI measurement changes.
