@@ -11861,11 +11861,13 @@ range 1.401 to 7.440 ns, largest relative increase 7.140%
 (104.200 -> 111.640 ns, 512-bit dense negative, nearest constructor).
 The 512-bit signed-minimum assignment anomaly reduces to a small
 difference in BAAB. No claim of absence of regressions. Maintainer
-agrees to proceed without a separate special-case patch: preserve
-N1b, track these ten configurations as known performance debt and
-revisit the general large-to-small magnitude rounding/storage path in
-N5, with the same OLD/NEW class-specific measurements. No additional
-run on the unchanged N1b implementation requested. Ubuntu, macOS,
+explicitly accepts N1b as complete without any performance debt or
+mandatory corrective follow-up. These ten measurements are retained
+only as historical evidence, not as open issues or gates for N5.
+N5 shall independently pursue general multilimb and memory
+improvements based on its own evidence; no N1b-specific remeasurement
+or recovery is required. No additional run on the unchanged N1b
+implementation requested. Ubuntu, macOS,
 Windows, Sanitizers, Coverage green at 11a9c17; Format red.
 
 ## N1c.1 — Exact mixed FloatMP/FloatDP comparison (28 December 2026)
@@ -11980,3 +11982,65 @@ samples, to keep the matrix practical; run ABBA locally with identical
 benchmark source and registration on OLD and NEW, no timed CI runs.
 No performance claim before measurement. Functional CI pending.
 Format remains disabled; no downstream propagation.
+
+### N1c.2 qualification update (28 December 2026)
+
+At a035c94 all five functional workflows (Ubuntu, macOS, Windows,
+Sanitizers and Coverage) succeeded. Format remains disabled.
+Local ABBA, prescribed OLD f7a460f and NEW a035c94: four complete
+CSV logs of 9,360 rows each, 8,667 directly affected and 693 Rational
+controls; configurations and order match across runs. Control keys
+have 126 duplicate occurrences because source provenance is not in
+the control label; match by identical row order, not by aggregation
+on the non-unique key. Average the two run medians for each variant.
+All 8,667 affected rows improve, with both NEW medians below both
+OLD medians. Median speedup 3.0746x, range 1.3385x–20.9863x;
+MP53 3.0644x. Source medians: ExactDouble 4.1123x, Integer
+3.0963x, signed builtin 2.7484x, unsigned builtin 2.7504x.
+Median by precision: 2:3.3228, 24:3.0775, 53:3.0644, 64:3.0378,
+65:3.0684, 128:2.9994, 256:3.0780, 257:3.0865, 512:3.0648.
+
+Rational control timings increased by a median 2.5142% (0.825 ns):
+563/693 higher average medians, 499 with both NEW medians above
+both OLD medians, 56 above +10%, 11 above +20%. Worst row:
+MP128 binary_field_1023_dense_positive_aligned, 19.15935 ->
+28.417725 ns (+48.3230%, +9.258375 ns). The other three MP128
+binary_field_1023 dense/sparse signed rows also increase >44%.
+These are observed timings, not proof of a particular compiler
+or microarchitectural cause; the logs do not establish executable
+hashes. The maintainer approves one small common-kernel improvement
+before N1d; no separate Rational/Integer implementations.
+
+## N1c.3 — Allocation-free aligned scaled comparison (28 December 2026)
+
+Base a035c945656275393931e7f70ae0515c4e78711c.
+The N1c.2 shared scaled-magnitude comparison still materializes a
+shifted BigUnsigned when leading binary positions coincide; even
+zero shifts construct a temporary. This cost is unnecessary.
+Preserve the overflow-safe leading-position test and compare the
+equal-width aligned values using borrowed limb views: compare the
+narrow magnitude with the high bits of the wide magnitude after a
+virtual right shift, then use the existing any_bits_below helper
+to break an otherwise exact tie. For a single resulting limb use
+one bounded scalar shift; zero exponent uses the existing direct
+comparison. Both exponent signs use the same helper with reversed
+operands/sign where appropriate. No dynamic allocation, copying
+or materialization of shifted magnitude in this kernel. Rational
+still performs its existing cross product; special values and sign
+handling are unchanged. MP/MP and binary64 comparison code is not
+altered. This optimization avoids a proven unnecessary operation;
+recovery of the Rational performance regression is a hypothesis
+until locally measured, and the original cause may include compiler
+inlining decisions. No platform-specific compiler attributes.
+
+Add independent Rational-ordering tests for Integer and genuine
+Rational operands, both signs and operand directions. Test zero,
+positive and negative exponents, widths straddling 64 and 256 bits,
+shift gaps 0/1/63/64/65/127/128/129/255/256/257, exact ties,
+neighbors and zero/sparse/dense discarded tails. Existing tests
+remain intact. Compare pre-N1c.2, N1c.2 and this revision using
+the same existing exact_compare benchmark and its class rows on
+the maintainer's machine; begin with representative precisions
+including MP128, where the Rational slowdown was largest. No
+timed CI measurements. Functional and performance qualification
+pending. Format stays disabled; no downstream propagation.

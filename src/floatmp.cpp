@@ -869,45 +869,66 @@ Integer cast_integer(const FloatMP& value) {
 }
 
 namespace {
-// Compare positive left * 2^exponent with positive right. Only align
-// actual significands when their leading binary positions coincide.
-int compare_scaled_magnitude_to_integer(const BigUnsigned& left, std::int64_t exponent,
-                                        const BigUnsigned& right) {
+// Compare positive (left << shift) with right, whose leading binary
+// position is already known to be the same. Read the aligned high words
+// directly from right instead of constructing a shifted BigUnsigned.
+// Any discarded nonzero low bit makes right strictly greater on a tie.
+inline int compare_shifted_equal_width(const BigUnsigned& left, std::size_t shift,
+                                       const BigUnsigned& right) {
+    const auto lhs = left.limbs();
+    const auto rhs = right.limbs();
+    if (rhs.size() == 1u) {
+        // Equal resulting widths imply a single source limb and shift <64.
+        const auto word = lhs[0u] << shift;
+        return word < rhs[0u] ? -1 : word > rhs[0u] ? 1 : 0;
+    }
+    if (shift == 0u)
+        return compare(left, right);
+
+    const auto words = shift / 64u;
+    const auto offset = static_cast<unsigned>(shift % 64u);
+    for (std::size_t i = lhs.size(); i != 0u; --i) {
+        const auto j = i - 1u + words;
+        // The equal-width precondition guarantees j < rhs.size().
+        auto aligned = rhs[j] >> offset;
+        if (offset != 0u && j + 1u < rhs.size())
+            aligned |= rhs[j + 1u] << (64u - offset);
+        if (lhs[i - 1u] != aligned)
+            return lhs[i - 1u] < aligned ? -1 : 1;
+    }
+    return floatmp_any_bits_below(rhs, shift) ? -1 : 0;
+}
+
+// Compare positive left * 2^exponent with positive right. A different
+// leading binary position decides the order without any alignment.
+inline int compare_scaled_magnitude_to_integer(const BigUnsigned& left, std::int64_t exponent,
+                                               const BigUnsigned& right) {
+    if (exponent == 0)
+        return compare(left, right);
     const auto left_width = left.bit_length();
     const auto right_width = right.bit_length();
-    int order = 0;
-    if (exponent >= 0) {
+    if (exponent > 0) {
         const auto scale = static_cast<std::uint64_t>(exponent);
-        if (left_width > right_width)
-            order = 1;
-        else {
-            const auto gap = right_width - left_width;
-            if (std::cmp_greater(scale, gap))
-                order = 1;
-            else if (std::cmp_less(scale, gap))
-                order = -1;
-            else
-                order = compare(shift_left(left, gap), right);
-        }
-    } else {
-        // Unsigned magnitude handles INT64_MIN without negating it.
-        const auto scale = static_cast<std::uint64_t>(-(exponent + 1)) + 1u;
-        if (left_width < right_width)
-            order = -1;
-        else {
-            const auto gap = left_width - right_width;
-            if (std::cmp_greater(scale, gap))
-                order = -1;
-            else if (std::cmp_less(scale, gap))
-                order = 1;
-            else
-                order = compare(left, shift_left(right, gap));
-        }
+        if (left_width >= right_width)
+            return 1;
+        const auto gap = right_width - left_width;
+        if (std::cmp_greater(scale, gap))
+            return 1;
+        if (std::cmp_less(scale, gap))
+            return -1;
+        return compare_shifted_equal_width(left, gap, right);
     }
-    // An actual shift occurs only at equal resulting bit widths.
-    // Its allocation is bounded by the existing cross-product widths,
-    // never by the independent native exponent.
-    return order;
+
+    // Unsigned magnitude handles INT64_MIN without negating it.
+    const auto scale = static_cast<std::uint64_t>(-(exponent + 1)) + 1u;
+    if (left_width <= right_width)
+        return -1;
+    const auto gap = left_width - right_width;
+    if (std::cmp_greater(scale, gap))
+        return -1;
+    if (std::cmp_less(scale, gap))
+        return 1;
+    return -compare_shifted_equal_width(right, gap, left);
 }
 } // namespace
 

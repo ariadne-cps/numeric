@@ -5507,6 +5507,68 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / exact scaled comparison across limb boundaries", [](Ariadne::Testing::Context&) {
+        // The reference uses two exact Rational operands, never the
+        // FloatMP mixed comparison being tested.
+        const auto check = [](const FloatMP& value, const auto& operand) {
+            const Rational a(value);
+            const Rational b(operand);
+            if (cmp(value, operand) != cmp(a, b) ||
+                cmp(operand, value) != cmp(b, a))
+                throw std::runtime_error("scaled mixed comparison mismatch");
+        };
+        for (unsigned cmp_width: {2u, 53u, 64u, 65u, 128u, 256u, 257u, 512u}) {
+            const auto leading = shift_left(BigUnsigned(1u), cmp_width - 1u);
+            const auto dense = sub(shift_left(BigUnsigned(1u), cmp_width), BigUnsigned(1u));
+            for (const auto& coefficient: {leading, dense}) {
+                const Integer seed = Integer::from_magnitude(coefficient, false);
+                const FloatMP unscaled(seed, MultiplePrecision(cmp_width));
+                for (unsigned cmp_gap: {0u, 1u, 63u, 64u, 65u, 127u, 128u, 129u, 255u, 256u, 257u}) {
+                    const Int displacement = static_cast<Int>(cmp_gap);
+                    const auto shifted = shift_left(coefficient, cmp_gap);
+                    const Integer shifted_integer = Integer::from_magnitude(shifted, false);
+                    const auto check_integer_neighborhood = [&](const FloatMP& value, const Integer& middle) {
+                        for (const auto& probe: {middle - Integer(1), middle, middle + Integer(1)}) {
+                            check(value, probe);
+                            check(-value, -probe);
+                        }
+                    };
+                    const auto check_rational_neighborhood = [&](const FloatMP& value, const Rational& epsilon) {
+                        const Rational exact(value);
+                        // Non-dyadic probes also exercise the cross product
+                        // and alignment in the general Rational path.
+                        for (const auto& probe: {exact - epsilon, exact, exact + epsilon}) {
+                            check(value, probe);
+                            check(-value, -probe);
+                        }
+                    };
+                    const auto positive_scale = shft(unscaled, displacement);
+                    check_integer_neighborhood(positive_scale, shifted_integer);
+                    check_rational_neighborhood(positive_scale, Rational(1, 3));
+
+                    if (cmp_gap == 0u)
+                        continue;
+                    // Identical retained prefix with zero, one low bit,
+                    // a high discarded bit or a dense discarded tail.
+                    // Tests shifts on either side of every limb boundary,
+                    // including exact multiples of 64 and heap storage.
+                    const auto tail_top = shift_left(BigUnsigned(1u), cmp_gap - 1u);
+                    const auto tail_dense = sub(shift_left(BigUnsigned(1u), cmp_gap), BigUnsigned(1u));
+                    const Integer epsilon_denominator = Integer::from_magnitude(
+                        shift_left(BigUnsigned(3u), cmp_gap), false);
+                    const Rational epsilon(Integer(1), epsilon_denominator);
+                    for (const auto& tail: {BigUnsigned{}, BigUnsigned(1u), tail_top, tail_dense}) {
+                        const auto magnitude = add(shifted, tail);
+                        const Integer wide = Integer::from_magnitude(magnitude, false);
+                        const FloatMP exact_wide(wide, MultiplePrecision(cmp_width + cmp_gap));
+                        const auto negative_scale = shft(exact_wide, -displacement);
+                        check_integer_neighborhood(negative_scale, seed);
+                        check_rational_neighborhood(negative_scale, epsilon);
+                    }
+                }
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {
