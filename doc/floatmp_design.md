@@ -11481,3 +11481,74 @@ and both sigmoid(-1000) and softplus(-1000); positive tiny lower bounds
 must remain positive. No change to numerical activation kernels. Fixed
 notation still has the existing resource limits for extreme exponents;
 this is not a scientific-notation redesign. Local build not executed.
+
+## N0a — Integration-oriented performance baseline (28 December 2026)
+
+Start from Numeric main `287518ae73ba5358e1b86eeaecd285b814ad3cc3`,
+all six workflow runs green. The previous analysis used 0e10cfe;
+the 12 intervening commits include FloatDP improvements and a separate
+general activation diagnostic. Retain the current scalar and activation
+batteries unchanged: old M147.1 ratios are historical and cannot be
+the current DP53/MP53 baseline.
+
+Add a separate executable, `benchmark_floatmp_integration_workload`.
+It uses the shared Benchmarking Runner and absolute CLI parsers; it
+reports median, MAD, min/max, sample and warmup counts, and actual
+`sizeof(F)` and `sizeof(Bounds<F>)` in unwrapped stdout CSV. DP53
+runs once; MP defaults to 53,64,65,128,256,257,512 bits. The limb
+and inline-storage boundaries are intentional. The exact binary64
+sources span signs and 17 binades; close operands differ by one
+binary64 step; the gap operand differs by 160 exponent bits.
+Non-dyadic rational sources are rounded once at the selected precision
+to exercise nontrivial low limbs. Workloads include object construction,
+copy/assignment, comparisons including literal zero, directed arithmetic,
+cancellation, FMA, point-to-Bounds operations, nondegenerate interval
+operations over all nine sign-class combinations, and eight-stage
+scalar and interval Horner chains. Horner is a small recurrence proxy,
+not a Taylor-model or integrator benchmark. Each Horner sample is
+normalized per complete eight-stage chain, not per FMA.
+
+Outside the timer, compare representative scalar enclosures, interval
+corner results and three exact Horner evaluation points against Rational
+arithmetic on the actual stored operands. This is a preflight sanity
+check, not a proof of all interval results or a replacement for existing
+independent frozen oracles. The loop retains every result via the
+existing benchmark barrier. No changes to arithmetic, fixtures, CI
+workflows or dependency pins; the existing Release benchmark build
+target compiles the new executable.
+
+Local maintainer commands (no recursive submodule initialization):
+```sh
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DBUILD_PYTHON_BINDINGS=OFF
+cmake --build build-release --target benchmark_floatmp_integration_workload --parallel
+./build-release/benchmarks/benchmark_floatmp_integration_workload --bits 53,64,65,128,256,257,512 --iterations 20000 --samples 31 --warmups 2 2>&1 | tee floatmp-integration-N0a.log
+```
+
+For machine-readable CSV without Runner logging, capture stdout and
+stderr separately (stdout uses CSV; stderr may include diagnostic logs).
+Use --backend mp --bits 53 --operation horner_bounds_8 (or another
+printed operation) to isolate a workload for a local sampling profiler.
+Record CPU, compiler, flags, revision and executable hash; compare
+revisions on the same host with fixed inputs and alternating runs.
+No performance timings in CI. The initial benchmark is source-reviewed,
+not locally compiled or measured; CI build and local run are pending.
+Do not declare N0 complete until Numeric results and representative
+Algebra/Function and Integration profiles identify actual hotspots.
+Reuse Integration's benchmark_picard_native_precision for the initial
+DP53/MP53 paired case if still available at the selected downstream
+revision; pin the full dependency chain for before/after comparisons.
+Collect allocation and copy evidence separately (sampling and allocation
+profiling, not inferred from sizeof); record numerical work counts and
+enclosure quality to separate changes in work from operation latency.
+
+Campaign order: N0 baseline, N1 direct exact binary64/integer imports
+and mixed comparisons, N2 wrapper/object lifecycle, N3 short arithmetic,
+N4 paired directed rounding and validated FMA, N5 multilimb rounding
+and in-place reuse, N6 storage only if measured evidence warrants it,
+N7 general-argument transcendental and end-to-end qualification.
+Maintain this journal at every intervention, preserve all rounding
+modes, native exponent range and exact/special-value contracts; use
+the same numerical implementation at every precision with justified
+internal limb specializations. No DP approximation substituted for MP.
+Prioritize by measured integration contribution; no arbitrary speedup
+gate before establishing the baseline.
