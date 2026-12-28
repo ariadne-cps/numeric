@@ -11568,3 +11568,28 @@ Coverage and Sanitizers succeeded; Ubuntu, macOS, Windows and Format
 failed. Only the reported compilation defect is addressed here;
 new full build and benchmark measurements remain pending. No
 apply-format or CI workflow changes.
+
+### N0 scope decision — Numeric only (28 December 2026)
+
+The maintainer explicitly removes N0b, N0c and N0d from the campaign.
+This supersedes the earlier profiling and downstream qualification
+requirements in N0a. Retain the N0a benchmark and existing Numeric
+batteries as local measurement tools; no separate baseline-collection
+or profiling phase is required before starting N1. N0a remains subject
+to compilation and functional verification; timing data may be collected
+locally when evaluating individual optimization candidates, not as a
+mandatory preliminary profiling campaign.
+
+All implementation, tests, benchmarks, qualification and journal
+updates for N0–N7 are confined to Numeric. Do not modify Algebra,
+Function, Integration or other downstream repositories, update their
+Gitlinks, propagate Numeric commits, or require downstream measurements
+as a gate during this campaign. Rigorous integration remains the
+motivating workload, represented by the Numeric scalar, validated and
+recurrence benchmarks. N7 qualification is Numeric-only; a separate
+downstream integration decision is outside the present campaign.
+Proceed to N1 (exact binary64/integer imports and mixed comparisons)
+after addressing known functional failures, then N2–N7 in order, with
+local Numeric before/after benchmarks as appropriate. Preserve the
+historical journal, all numeric contracts and independent regression
+oracles. No CI timing jobs or apply-format.
