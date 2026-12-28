@@ -450,6 +450,70 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
     // noncoincident rounding boundaries even when p > high.precision.
     const std::uint64_t high_bits = static_cast<std::uint64_t>(high._precision);
     const std::uint64_t low_bits = static_cast<std::uint64_t>(low._precision);
+
+    // Short inputs and destination: align into a bounded borrowed window,
+    // with no owning Integer or BigUnsigned intermediary. When the small
+    // operand is below all relevant rounding boundaries, retain only its
+    // signed nonzero contribution. Three extra bits also cover the smaller
+    // spacing immediately below a power of two.
+    if (p <= 64u && high_bits <= 64u && low_bits <= 64u) {
+        const auto padding = (p > high_bits ? p - high_bits : 0u) + 3u;
+        const bool sticky = gap >= low_bits + padding;
+        // padding <= 65, and an exact alignment has gap <= 128.
+        const auto shift = static_cast<unsigned>(sticky ? padding : gap);
+        const auto word = shift / 64u;
+        const auto offset = shift % 64u;
+        const auto h = high._significand.limb(0u);
+        const auto l = sticky ? std::uint64_t{1} : low._significand.limb(0u);
+        std::array<BigUnsigned::Limb, 3u> words{};
+        words[word] = h << offset;
+        if (offset != 0u)
+            words[word + 1u] = h >> (64u - offset);
+
+        FloatMP result(p);
+        result._negative = high_negative;
+        if (high_negative == low_negative) {
+            const auto before = words[0u];
+            words[0u] += l;
+            // At most one carry; the complete aligned sum fits 192 bits.
+            bool carry = words[0u] < before;
+            for (std::size_t i = 1u; carry && i < words.size(); ++i)
+                carry = ++words[i] == 0u;
+        } else if (words[2u] == 0u && words[1u] == 0u && words[0u] < l) {
+            words[0u] = l - words[0u];
+            result._negative = low_negative;
+        } else {
+            const auto before = words[0u];
+            words[0u] -= l;
+            bool borrow = before < l;
+            for (std::size_t i = 1u; borrow && i < words.size(); ++i)
+                borrow = words[i]-- == 0u;
+        }
+        const std::size_t used = words[2u] != 0u ? 3u : words[1u] != 0u ? 2u : words[0u] != 0u ? 1u : 0u;
+        if (used == 0u) {
+            result.set_zero(mode == Rounding::Downward);
+            return result;
+        }
+        const BigUnsigned::LimbView magnitude(words.data(), used);
+        if (!sticky) {
+            round_short(result, magnitude, low._exponent, mode);
+        } else {
+            // The artificial scale high.exponent-padding may itself be
+            // outside the native exponent range. Check the normalized
+            // exponent first, then apply any rounding carry separately,
+            // as in the general signed-sticky path.
+            const auto width = static_cast<Exponent>(
+                (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(words[used - 1u])));
+            const auto unrounded = width - static_cast<Exponent>(p);
+            const auto base = checked_add(high._exponent, unrounded - static_cast<Exponent>(shift));
+            round_short(result, magnitude, 0, mode);
+            if (result._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
+                return infinity(p, result._negative);
+            result._exponent = checked_add(base, result._exponent - unrounded);
+        }
+        return result;
+    }
+
     const bool far_apart = gap > high_bits && gap - high_bits > low_bits &&
                            gap - high_bits - low_bits > static_cast<std::uint64_t>(p) + 2u;
     if (far_apart) {

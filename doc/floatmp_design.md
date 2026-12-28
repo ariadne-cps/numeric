@@ -12664,3 +12664,94 @@ especially against pre-N2d.2 74bdee1 and immediate base
 26c9579. Local maintainer timings only. Functional and
 performance qualification pending; no downstream or
 Format changes, no standalone documentation commit.
+
+
+### N2d.4 acceptance and reduced remaining campaign (28 December 2026)
+
+All five active workflows passed on f21eca2. The full six-run
+ABCCBA campaign (1,996 matched rows per run) showed 636/660
+target improvements vs the pre-N2d.2 baseline, with median
+time change -6.06%; constructor median -12.44% versus N2d.3.
+The targeted repeat (53,65,128,256 bits, 800 rows per run,
+20,000 iterations, 15 samples, 3 warmups) showed 254/264
+target improvements, median -5.08% versus OLD and -1.30%
+versus MID, constructor -14.90% versus MID. The previously
+large alternate_large copy-assignment regressions at MP128
+and MP256 did not reproduce. At MP65 both FloatMP and
+BigUnsigned were slow in one NEW run, normal in the other;
+cause not established. Residual MP256 rec(zero) +11.41%
+and MP65 nonfinite construction +0.60%; MP256 toward-zero
+narrowing control remains slower since N2d.3. Accept N2
+with these residuals recorded, not a universal nonregression
+claim. No further N2d.5. Executable identities not attested
+in the uploaded logs.
+
+The maintainer approved a reduced N3--N7 plan after reviewing
+the actual FloatMP and BigUnsigned implementations and
+October/December journals. Do not redo M144/M147/M149/M150,
+the existing scalar ratio/short rounder, BigUnsigned B-series
+native and portable kernels, or the centered transcendental
+optimizations. Prioritize removal of complete owning
+intermediates or repeated exact computations, not instruction
+level tuning. Revised sequence:
+- N3a short add/sub and exponent gaps; N3b short FMA residual
+  owning intermediates, reuse the existing rounder.
+- N4a paired directed rounding of a shared exact operation;
+  N4b genuinely fused interval endpoints, distinguish enclosure
+  tightness from time and maintain special-value semantics.
+- N5a short multilimb division preparation and quotient/remainder
+  ownership (reuse existing BigUnsigned division); N5b direct
+  multilimb rounding if profitable. G6 truncated exact-residual
+  division was rejected at 128--1024 bits; do not repeat it.
+- N6 deferred unless evidence warrants storage redesign; M119,
+  inline storage and N2 already address ownership extensively.
+- N7a general-argument certified transcendental kernels, only
+  if material opportunities remain outside the established
+  centered and extreme-input paths; N7b final Numeric-only
+  correctness/performance qualification and Format restoration.
+No exhaustive phase per operation, no arbitrary speedup
+threshold, no downstream or CI measurements. Preserve the
+independent frozen numerical oracles and measure each candidate
+against its immediate base, across changed and fallback classes.
+
+## N3a.1 -- Bounded short addition/subtraction window (28 December 2026)
+
+Base f21eca2. The existing p<=64 shifted combine constructs
+an owning magnitude; larger gaps can construct multiple
+BigUnsigned and Integer values. For two normalized single-limb
+inputs and p<=64, form the exact aligned sum/difference directly
+in at most three stack limbs. Let h and l denote the input
+precision in bits and pad=max(p-h,0)+3. For exponent gap
+g>=l+pad the smaller magnitude in high-operand units is strictly
+less than 2^-pad. Substitute that unit with the same sign:
+both values are on the same side of every rounding boundary,
+including the half-spacing binade below a power of two.
+This follows from the integer high significand and the target
+p-bit grid; the added three bits place the perturbation strictly
+below the closest noncoincident boundary. For g<l+pad, align
+exactly; g<=128, since l<=64, h>=2 and p<=64. The maximum
+aligned high magnitude fits 192 bits, and a one-limb low operand
+cannot overflow that bound. Carry/borrow and exact cancellation
+are handled directly; the existing round_short remains the
+single rounding authority. In the sticky case normalize at
+scale zero, check the unrounded exponent using the net offset,
+and preserve the existing checked exponent/carry-to-infinity
+contract without forming an out-of-range artificial scale.
+All other operands and destinations use the prior paths.
+Special-value dispatch is unchanged.
+
+Independent integer-model experiment (not a compiled Numeric
+test): 120,000 deterministic randomized pairs with input and
+destination widths 2--64, dense/random/power-of-two dominant
+significands, both signs, exact and sticky cutoff neighbors,
+and gaps up to 1499; 480,000 four-mode comparisons between
+the exact dyadic sum and bounded-window sum, zero mismatches.
+Add an exact Rational reference test at representative widths,
+mixed precision including a multilimb fallback, both signs,
+cancellation, cutoff boundaries and in-place destination widths,
+plus native exponent extremes without Rational export.
+Extend existing lifecycle benchmark with 64 named add/sub
+gap classes per precision, all four modes, matched source
+on OLD and NEW; retain all existing control rows.
+Functional CI and local performance qualification pending.
+No Format, dependency, or downstream changes.

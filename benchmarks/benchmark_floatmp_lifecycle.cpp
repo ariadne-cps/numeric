@@ -294,6 +294,30 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     measure_rounded_pair("special", mp_values, special_values, rounded_sparse, rounded_special);
     R::set_rounding_mode(saved_mode);
 
+    // Exact exponent-gap classes. Use preconstructed normalized inputs;
+    // add and sub exercise both same-sign carry and opposite-sign borrow.
+    // Preserve all existing lifecycle/interval controls.
+    std::vector<FloatMP> gap_high, gap_low;
+    const FloatMP leading = shft(FloatMP(1, pr), static_cast<Int>(bits - 1u));
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        const FloatMP magnitude = (i & 2u) == 0u ? abs(mp_alternate[i]) : leading;
+        gap_high.emplace_back((i & 1u) == 0u ? magnitude : -magnitude);
+        gap_low.emplace_back((i & 1u) == 0u ? leading : -leading);
+    }
+    for (unsigned gap: {0u, 1u, 63u, 64u, 128u, 129u, 160u, 1024u}) {
+        std::vector<FloatMP> shifted;
+        for (const auto& value: gap_low)
+            shifted.emplace_back(shft(value, -static_cast<Int>(gap)));
+        for (std::size_t m = 0u; m < modes.size(); ++m) {
+            const auto mode = modes[m];
+            const std::string label = "gap_" + std::to_string(gap) + "_" + mode_names[m];
+            record(selection, runner, bits, "floatmp", "add_window", label.c_str(),
+                   [&](unsigned i) { return add(mode, gap_high[i % pool_size], shifted[i % pool_size]); });
+            record(selection, runner, bits, "floatmp", "sub_window", label.c_str(),
+                   [&](unsigned i) { return sub(mode, gap_high[i % pool_size], shifted[i % pool_size]); });
+        }
+    }
+
     // Independent endpoint ownership and complete interval operations.
     // The preconstructed operands are the same in both revisions.
     using B = Bounds<FloatMP>;

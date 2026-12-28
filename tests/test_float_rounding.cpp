@@ -494,6 +494,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_rounding_session();
     Void test_double_rounding();
     Void test_directed_residuals();
+    Void test_short_add_sub_window();
     Void test_arithmetic();
     Void test_cosine();
     Void test_arctan();
@@ -2990,6 +2991,81 @@ Void TestFloatRounding<DoublePrecision>::test_double_rounding() {
 
 template<class PR>
 Void TestFloatRounding<PR>::test_double_rounding() {
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_short_add_sub_window() {
+    // All exact reference values are computed as Rationals of the actual
+    // stored operands, then independently rounded by the ratio constructor.
+    // Include mixed-width inputs and in-place operations, which retain the
+    // destination precision instead of selecting the smaller precision.
+    const std::array<std::pair<unsigned, unsigned>, 10u> widths{{
+        {2u, 2u}, {7u, 7u}, {24u, 24u}, {53u, 53u}, {64u, 64u},
+        {2u, 64u}, {64u, 2u}, {53u, 64u}, {64u, 53u}, {64u, 65u}
+    }};
+    for (const auto& pair: widths) {
+        const MultiplePrecision ph(pair.first), pl(pair.second);
+        const MultiplePrecision pr(std::min(pair.first, pair.second));
+        const Integer leading_high = pow(Integer(2), Nat(pair.first - 1u));
+        const Integer leading_low = pow(Integer(2), Nat(pair.second - 1u));
+        const std::array<FloatMP, 3u> highs{
+            FloatMP(leading_high, ph), FloatMP(leading_high + Integer(1), ph),
+            FloatMP(leading_high + leading_high - Integer(1), ph)};
+        const std::array<FloatMP, 2u> lows{
+            FloatMP(leading_low, pl), FloatMP(leading_low + leading_low - Integer(1), pl)};
+        // The shifted low operand has exactly this stored exponent gap.
+        // Include each limb boundary, both sides of the sticky cutoff,
+        // and large gaps. Public and in-place destinations can differ.
+        const unsigned edge = pair.second + 3u;
+        const unsigned widened_edge = edge + (pair.second > pair.first ? pair.second - pair.first : 0u);
+        for (unsigned gap: {0u, 1u, 63u, 64u, 65u, 127u, 128u, 129u, 160u, 1024u,
+                            edge - 1u, edge, edge + 1u, widened_edge - 1u, widened_edge, widened_edge + 1u}) {
+            for (const auto& high: highs) {
+                for (const auto& low: lows) {
+                    const FloatMP shifted = shft(low, -static_cast<Int>(gap));
+                    for (bool negative: {false, true}) {
+                        const FloatMP a = negative ? -high : high;
+                        const FloatMP b = negative ? -shifted : shifted;
+                        const Rational x = static_cast<Rational>(a), y = static_cast<Rational>(b);
+                        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                            const auto check = [&](const FloatMP& actual, const Rational& exact, MultiplePrecision target) {
+                                ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), target);
+                                ARIADNE_TESTING_EXPECT_EQUAL(actual, FloatMP(exact, mode, target));
+                                if (exact == Rational(0))
+                                    ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), mode == FloatMP::ROUND_DOWNWARD);
+                            };
+                            check(add(mode, a, b), x + y, pr);
+                            check(sub(mode, a, b), x - y, pr);
+                            check(sub(mode, b, a), y - x, pr);
+                            check(add(mode, a, -b), x - y, pr);
+                            FloatMP destination(b);
+                            isub(mode, destination, a);
+                            check(destination, y - x, pl);
+                            destination = a;
+                            iadd(mode, destination, b);
+                            check(destination, x + y, ph);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Test the full native exponent gap without exporting enormous
+    // rationals, including the directed overflow at the largest value.
+    for (unsigned bits: {2u, 53u, 64u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP largest = FloatMP::max(pr);
+        const FloatMP smallest = FloatMP::min(pr);
+        ARIADNE_TESTING_PROVE(add(near, largest, smallest) == largest);
+        ARIADNE_TESTING_PROVE(add(down, largest, smallest) == largest);
+        ARIADNE_TESTING_PROVE(is_inf(add(up, largest, smallest)));
+        ARIADNE_TESTING_PROVE(sub(down, largest, smallest) == next(down, largest));
+        ARIADNE_TESTING_PROVE(sub(up, largest, smallest) == largest);
+        ARIADNE_TESTING_PROVE(add(up, -largest, smallest) == next(up, -largest));
+        ARIADNE_TESTING_PROVE(is_inf(sub(down, -largest, smallest)));
+    }
 }
 
 template<class PR>
@@ -5940,6 +6016,10 @@ int main(int argc, char** argv) {
         add("test_activation_benchmark_inputs", &Fixture::test_activation_benchmark_inputs);
     };
     register_precision("FloatDP", dp);
+    suite.add("FloatMP / short add-sub / exact and sticky windows", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_short_add_sub_window();
+    });
     const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
                                                std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,
                                                int first, int last, std::size_t points, double (*raw)(double), auto scalar, auto hull) {
