@@ -11593,3 +11593,116 @@ after addressing known functional failures, then N2–N7 in order, with
 local Numeric before/after benchmarks as appropriate. Preserve the
 historical journal, all numeric contracts and independent regression
 oracles. No CI timing jobs or apply-format.
+
+### N0a local measurement and general-purpose qualification policy (28 December 2026)
+
+The maintainer supplied all 200 benchmark rows (25 operations, eight
+backend/precision combinations, 20000 iterations, 31 measured samples,
+two warmups). This establishes that the local executable ran through its
+preflight and full measurement battery. Exact checkout SHA, CPU model,
+compiler version, build flags and executable hash are not included in
+the CSV; do not treat it as a controlled revision-to-revision comparison.
+It is an initial reference, not evidence of a speedup. Medians in
+nanoseconds, rounded here to three decimal places (Horner rows per
+eight-stage chain):
+
+| Operation | DP53 | MP53 | MP64 | MP65 | MP128 | MP256 | MP257 | MP512 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| construct_binary64 | 0.846 | 35.504 | 35.612 | 37.229 | 38.240 | 61.421 | 56.054 | 58.831 |
+| construct_integer | 0.896 | 14.167 | 14.354 | 17.721 | 17.890 | 39.854 | 36.446 | 35.815 |
+| copy | 0.846 | 1.771 | 1.769 | 1.781 | 1.769 | 1.769 | 20.573 | 16.523 |
+| copy_assign | 1.625 | 5.463 | 5.463 | 5.467 | 5.465 | 5.460 | 22.012 | 18.663 |
+| compare_zero | 1.869 | 2.571 | 2.571 | 2.581 | 2.571 | 2.571 | 2.571 | 2.681 |
+| compare_integer_zero | 0.863 | 6.281 | 6.279 | 6.292 | 6.279 | 6.279 | 6.279 | 6.285 |
+| compare_close | 2.094 | 3.712 | 3.712 | 4.294 | 3.712 | 3.712 | 4.283 | 3.944 |
+| add_down | 3.735 | 18.660 | 18.240 | 34.444 | 35.300 | 115.283 | 108.358 | 111.419 |
+| add_up | 7.117 | 18.194 | 17.733 | 34.921 | 35.540 | 116.890 | 108.921 | 110.508 |
+| add_gap_up | 5.083 | 48.810 | 48.804 | 86.308 | 79.963 | 98.533 | 89.954 | 97.315 |
+| sub_cancel_down | 5.094 | 19.696 | 19.702 | 22.775 | 25.890 | 78.171 | 70.592 | 89.383 |
+| mul_down | 7.360 | 14.206 | 14.190 | 28.283 | 28.356 | 76.906 | 76.017 | 75.783 |
+| mul_up | 6.285 | 14.546 | 14.523 | 33.710 | 31.910 | 99.985 | 95.146 | 94.190 |
+| div_down | 5.552 | 14.742 | 14.537 | 78.385 | 100.906 | 156.662 | 207.669 | 256.965 |
+| div_up | 5.554 | 14.815 | 14.637 | 81.246 | 103.971 | 178.165 | 227.162 | 285.821 |
+| fma_near | 4.287 | 28.565 | 37.244 | 65.640 | 93.162 | 156.300 | 165.540 | 169.804 |
+| fma_up | 10.365 | 25.360 | 34.875 | 58.031 | 93.927 | 161.710 | 164.677 | 171.463 |
+| point_bounds_mul | 14.490 | 38.594 | 37.038 | 64.771 | 63.544 | 178.877 | 214.585 | 198.554 |
+| point_bounds_div | 11.113 | 35.077 | 34.560 | 168.531 | 215.806 | 338.758 | 478.223 | 557.046 |
+| bounds_add | 9.002 | 45.202 | 45.021 | 63.342 | 64.383 | 185.771 | 213.994 | 198.642 |
+| bounds_mul | 14.392 | 72.438 | 71.885 | 101.425 | 98.665 | 210.058 | 260.837 | 250.471 |
+| bounds_div | 14.713 | 68.760 | 65.590 | 188.656 | 225.254 | 431.110 | 585.696 | 637.669 |
+| bounds_fma | 20.896 | 126.167 | 123.042 | 178.306 | 177.583 | 423.558 | 521.471 | 513.504 |
+| horner_scalar_8 | 61.688 | 252.698 | 380.550 | 498.773 | 776.660 | 1280.231 | 1365.471 | 1647.565 |
+| horner_bounds_8 | 266.823 | 986.208 | 1004.358 | 1558.694 | 1622.150 | 3761.683 | 4868.719 | 4952.823 |
+
+Measured object sizes: FloatDP 8 bytes, Bounds<FloatDP> 16 bytes;
+FloatMP 88 bytes, Bounds<FloatMP> 176 bytes at all measured precisions.
+Object size excludes dynamic payloads. MP53/DP53 ratios: binary64
+construction 41.98, integer construction 15.81, literal integer zero
+comparison 7.28, large-gap add 9.60, nearest FMA 6.66, Bounds FMA 6.04,
+Horner scalar 4.10, Horner Bounds 3.70. MP65/MP64 division down 5.39,
+MP257/MP256 copy 11.63. These motivate investigation of the already
+planned native imports, short/gap arithmetic, division and ownership;
+they do not establish causal attribution or application-wide speedups.
+The maximum relative MAD among the 200 rows is about 5.81% (MP512
+compare_close); repeat controlled comparisons when changes approach
+measurement variability.
+
+**Scope clarification from the maintainer.** Optimize Numeric as a
+general-purpose library, independently of any consumer's operand
+distribution. Integration motivates the campaign but must not determine
+its qualification workload. N0a is a useful broad screening battery,
+not a sufficient acceptance test for every optimization. Its limited
+binary64 source range, small integer pool, fixed exponent gap and
+partially short significands do not exercise all relevant branches.
+Do not optimize just the inputs or aggregate medians in this table.
+
+For each N1–N7 intervention:
+- Identify the modified numerical path, its dispatch conditions, exact
+  contracts, boundary cases and unaffected/fallback paths before changing
+  the implementation. Use the existing benchmark batteries when they
+  cover these paths; otherwise add deterministic, named operation/input
+  classes that exercise them. Keep historical workloads unchanged.
+- Choose relevant input classes across signs, actual significand lengths
+  (not just nominal precision), exponent ranges and relative gaps,
+  exact/inexact results, rounding modes, carry/cancellation/tie cases,
+  mixed precisions, storage boundaries and special values. Cover
+  conditions immediately below, at and above relevant dispatch
+  thresholds; include ordinary and adversarial values, and full-width
+  operands on multilimb paths. For transcendental kernels include
+  argument-reduction and refinement regimes. The matrix is selected
+  per intervention, not an indiscriminate Cartesian product.
+- For N1 specifically, distinguish small and full-width signed/unsigned
+  integers, exact powers and neighboring values; binary64 zero, ordinary
+  normals across binades, subnormals, maximum finite and nonfinite inputs;
+  destination precisions below, at and above exact representability;
+  mixed comparisons including equal/adjacent values and widely separated
+  exponents. Include fallback controls. Exercise all applicable rounding
+  modes. Keep independent exact-oracle correctness tests distinct from
+  timed measurements, including existing special-value contracts.
+- Measure OLD and NEW using identical benchmark source/input classes,
+  operation counts, precision, build settings and host. If a new
+  benchmark is required, make it available against the unchanged OLD
+  implementation as well. Verify checkout and executable hashes, retain
+  per-class median and dispersion, repeat alternating runs when needed,
+  and compare MP against itself at the same precision; DP53 is a useful
+  reference, not a substitute for OLD/NEW.
+- Qualify speedups on the affected classes and screen unaffected classes
+  with the established batteries. Do not mask a reproducible regression
+  in one class with improvements in another or with a global aggregate.
+  Investigate and resolve reproducible avoidable regressions before
+  qualifying the intervention. Do not impose an arbitrary numerical
+  tolerance or speedup target; document evidence, uncertainty, and
+  any remaining tradeoff requiring maintainer approval. Preserve exact
+  rounding, special values, precision and enclosure soundness.
+- Record coverage, correctness qualification, local measured results,
+  revisions and remaining limitations in this journal. CI remains
+  functional/build qualification, not a timing service.
+
+No extra preliminary profiling phase, no downstream benchmark or
+propagation, no consumer-specific qualification gate. No finite
+benchmark matrix can prove absence of performance regressions for every
+possible input or architecture; the goal is systematic path-based
+coverage and no known reproducible avoidable regressions within Numeric.
+N0a local execution is evidenced by the supplied rows; N1 proceeds
+subject to the existing functional CI policy. This entry changes
+documentation only.
