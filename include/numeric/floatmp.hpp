@@ -248,6 +248,12 @@ class Float<MultiplePrecision> {
     /** @brief Return the d general. */
     double get_d_general() const;
 
+    /** @brief Validate the stored precision before constructing a value. */
+    static void validate_precision(unsigned long precision) {
+        if (precision < 2 || precision > static_cast<std::uint64_t>(std::numeric_limits<Exponent>::max())) {
+            throw std::invalid_argument("FloatMP precision must be >=2 and fit in exponent range");
+        }
+    }
     /** @brief Add the operands with overflow checking. */
     static Exponent checked_add(Exponent a, Exponent b) {
         constexpr auto max = std::numeric_limits<Exponent>::max();
@@ -325,9 +331,7 @@ class Float<MultiplePrecision> {
   public:
     /** @brief Construct a \c Float from precision. */
     explicit Float(unsigned long precision) : _precision(precision) {
-        if (precision < 2 || precision > static_cast<std::uint64_t>(std::numeric_limits<Exponent>::max())) {
-            throw std::invalid_argument("FloatMP precision must be >=2 and fit in exponent range");
-        }
+        validate_precision(precision);
     }
     /** @brief Construct a \c Float from precision. */
     explicit Float(PrecisionType precision)

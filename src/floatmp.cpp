@@ -778,11 +778,13 @@ FloatMP::Float(const FloatMP& value, PrecisionType precision)
     : Float(value, ROUND_TO_NEAREST, precision) {}
 
 FloatMP::Float(const FloatMP& value, RoundingModeType mode, PrecisionType precision)
-    : Float(precision) {
-    if (value._precision == _precision) {
-        *this = value;
+    // Validate before allocating, then construct the owned significand
+    // directly rather than default-constructing and assigning it.
+    : Float((validate_precision(static_cast<unsigned long>(precision.bits())), value)) {
+    const auto target = static_cast<unsigned long>(precision.bits());
+    if (_precision == target)
         return;
-    }
+    _precision = target;
     if (value.is_nan()) {
         *this = nan(precision);
     } else if (value.is_inf()) {
@@ -793,8 +795,7 @@ FloatMP::Float(const FloatMP& value, RoundingModeType mode, PrecisionType precis
         // Rescale the existing binary significand without materializing
         // significand * 2^exponent as an enormous Rational. This is
         // essential at the native exponent limits.
-        _significand = value._significand;
-        _negative = value._negative;
+        // The exact source significand is already owned by *this.
         round_scaled_integer(*this, value._exponent, mode);
     }
 }

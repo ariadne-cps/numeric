@@ -12294,3 +12294,68 @@ Functional and local performance qualification pending. Format
 disabled; no downstream propagation or doc-only commit.
 N2b conversion temporaries, N2c moves/swaps if justified and
 N2d wrapper copies remain separate, evidence-driven increments.
+
+### N2a measurement update (28 December 2026)
+
+At 79a70fd Ubuntu, macOS and Sanitizers succeeded; Windows
+and Coverage were still running before N2b. Local ABBA
+(prescribed OLD 69ec213, NEW 79a70fd), 220 unique matched
+configurations per run, 880 medians; 20,000 iterations,
+15 samples, 1 warmup. FloatMP copy assignment: 80/80
+average improvements, 78 strict wins, median 2.19x,
+maximum 5.92x, median absolute saving 3.32 ns. Same-width
+median speedup 2.45x. MP53 5.61/2.37 ns, MP128
+5.61/2.29 ns, MP256 5.61/2.29 ns, MP257 23.44/4.97 ns,
+MP512 19.48/3.29 ns, MP1024 20.22/3.98 ns. Median
+speedups across zero/small/large/pattern/negative-zero/
+infinity/NaN alternating classes: 2.17/2.19/2.92/2.22/
+2.14/2.13/2.13x. BigUnsigned already reused vector
+capacity before N2a; a few alternating-storage classes
+regress (5 limbs/zero 4.72 to 5.78 ns; 5 limbs/1 limb
+4.73 to 5.99 ns; 8/16 limbs 3.61 to 4.24 ns). The
+resize/copy growth may cause redundant writes; not
+proven by profiling. No dedicated corrective campaign.
+Median time changes of controls: FloatMP copy -0.29%,
+self assignment +0.72%, swap pair -1.70%, BigUnsigned
+copy +3.58%, homogeneous add +1.31%, mul -0.55%.
+Same-precision construction -20.75%; MP53 7.72 to
+6.08 ns still substantially exceeds plain copy (~1.8 ns).
+Initial MP2/MP24 rows have significant run variability;
+later NEW/OLD pair confirms assignment benefit. Accept
+N2a measured performance; no new allocation-failure
+injection evidence, no executable hashes established by
+logs. Estimated timed work 2.56s, not wall-clock elapsed.
+
+## N2b — Direct construction from an existing FloatMP (28 December 2026)
+
+Base 79a70fd. The precision-selecting copy constructor
+previously default-constructed a zero FloatMP and copy-assigned
+its source even when precision was unchanged. Delegate directly
+to the existing copy constructor after validating the requested
+stored precision (shared validation helper, same narrowing and
+range contract as before). Return immediately for equal width,
+preserving the entire representation without rounding. For a
+different width, use the already-owned source significand
+and the existing round_scaled_integer path at the new precision;
+keep existing canonical special-value branches and exponent
+checks. Validate before copying, not after allocation. No
+layout, public API, copy/move assignment, rounding algorithm
+or downstream change. Do not mix in borrowed multilimb rounding
+or changes to the BigUnsigned assignment strategy here.
+
+Add representation and source-independence tests for both
+constructor overloads, all four modes, equal and differing
+precision across ten representative widths, bounded exact
+Rational oracle including dense/sparse signed finite values,
+signed zeros, infinities and NaN. At native exponent extrema
+test equal-precision representation directly and widening
+at min/narrowing at max checked overflow analytically.
+Extend lifecycle benchmark with dense and all special-value
+same-width cases, explicit modes and adjacent narrower/wider
+precision controls across limb/storage boundaries. Keep
+prior assignment and arithmetic controls unchanged. Same
+revised source on OLD/NEW; 20,000 iterations, 15 samples,
+1 warmup. Functional and local performance qualification
+pending. Format disabled; no timed CI and no downstream
+propagation. N2c moves/swaps and N2d wrapper copies remain
+separate opportunities.

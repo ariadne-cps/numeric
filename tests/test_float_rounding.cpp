@@ -5802,6 +5802,69 @@ int main(int argc, char** argv) {
             require_same(destination, *it);
         }
     });
+    suite.add("FloatMP / precision conversion constructs the exact source once", [](Ariadne::Testing::Context&) {
+        const auto require_same = [](const FloatMP& actual, const FloatMP& expected) {
+            if (actual.precision() != expected.precision() || actual.kind() != expected.kind() ||
+                actual.negative() != expected.negative() || actual.exponent() != expected.exponent() ||
+                compare(actual.significand(), expected.significand()) != 0)
+                throw std::runtime_error("FloatMP precision conversion changed representation");
+        };
+        RoundingSession<FloatMP> session;
+        for (unsigned source_bits: {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision source_pr(source_bits);
+            const FloatMP unit(1, source_pr);
+            const FloatMP zero_value(0, source_pr);
+            const FloatMP third(Rational(1, 3), FloatMP::ROUND_TO_NEAREST, source_pr);
+            const FloatMP dense(Integer::from_magnitude(FloatMP::max(source_pr).significand(), false), source_pr);
+            const std::array<FloatMP, 11u> bounded{unit, -unit, third, -third, dense, -dense,
+                zero_value, -zero_value, FloatMP::inf(source_pr), -FloatMP::inf(source_pr), FloatMP::nan(source_pr)};
+            for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                   FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                FloatMP::set_rounding_mode(mode);
+                for (const auto& source: bounded) {
+                    const FloatMP original(source);
+                    require_same(FloatMP(source, source_pr), original);
+                    require_same(FloatMP(source, mode, source_pr), original);
+                    for (unsigned target_bits: {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+                        const MultiplePrecision target_pr(target_bits);
+                        const auto expected = [&](FloatMP::RoundingModeType rounding) {
+                            if (source.is_zero())
+                                return FloatMP::zero(target_bits, source.negative());
+                            return FloatMP(Rational(source), rounding, target_pr);
+                        };
+                        require_same(FloatMP(source, mode, target_pr), expected(mode));
+                        require_same(FloatMP(source, target_pr), expected(FloatMP::ROUND_TO_NEAREST));
+                    }
+                    require_same(source, original);
+                }
+                // Do not export native exponent-limit values to Rational.
+                for (const auto& source: {FloatMP::min(source_pr), -FloatMP::min(source_pr),
+                                         FloatMP::max(source_pr), -FloatMP::max(source_pr)}) {
+                    require_same(FloatMP(source, source_pr), source);
+                    require_same(FloatMP(source, mode, source_pr), source);
+                }
+                // At the minimum stored exponent widening a normalized
+                // coefficient requires an unrepresentable smaller exponent.
+                // At the maximum stored exponent narrowing requires a
+                // larger exponent before rounding. Both remain errors.
+                const auto expect_overflow = [](auto evaluate) {
+                    try {
+                        (void)evaluate();
+                    } catch (const std::overflow_error&) {
+                        return;
+                    }
+                    throw std::runtime_error("FloatMP precision conversion lost checked exponent overflow");
+                };
+                expect_overflow([&] {
+                    return FloatMP(FloatMP::min(source_pr), mode, MultiplePrecision(source_bits + 1u));
+                });
+                if (source_bits > 2u)
+                    expect_overflow([&] {
+                        return FloatMP(FloatMP::max(source_pr), mode, MultiplePrecision(source_bits - 1u));
+                    });
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

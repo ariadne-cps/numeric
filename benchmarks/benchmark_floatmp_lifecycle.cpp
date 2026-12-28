@@ -26,6 +26,7 @@
  *  @brief Copy/assignment timings separated by source and destination storage.
  */
 
+#include <array>
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
@@ -156,6 +157,35 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     }
     record(selection, runner, bits, "floatmp", "construct_same_precision", "finite",
            [&](unsigned i) { return FloatMP(mp_values[i % pool_size], pr); });
+    record(selection, runner, bits, "floatmp", "construct_same_precision", "dense",
+           [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], pr); });
+    for (const auto& special: {mp_zero, negative_zero, positive_inf, -positive_inf, nan_value}) {
+        const char* label = special.is_nan() ? "nan" :
+                            special.is_inf() ? (special.negative() ? "negative_infinity" : "positive_infinity") :
+                            (special.negative() ? "negative_zero" : "positive_zero");
+        record(selection, runner, bits, "floatmp", "construct_same_precision", label,
+               [&](unsigned) { return FloatMP(special, pr); });
+    }
+    // Same-width conversions in each explicitly supplied rounding mode.
+    // Also cover both directions of precision changes at the limb and
+    // inline/heap boundaries, without timing construction of operands.
+    const std::array<FloatMP::RoundingModeType, 4u> modes{
+        FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+        FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
+    const std::array<const char*, 4u> mode_names{"nearest", "down", "up", "zero"};
+    const MultiplePrecision smaller(bits > 2u ? bits - 1u : bits);
+    const MultiplePrecision larger(bits + 1u);
+    for (std::size_t m = 0u; m < modes.size(); ++m) {
+        const auto mode = modes[m];
+        const std::string same_label = std::string("dense_") + mode_names[m];
+        record(selection, runner, bits, "floatmp", "construct_same_precision", same_label.c_str(),
+               [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], mode, pr); });
+        if (bits > 2u)
+            record(selection, runner, bits, "floatmp", "construct_narrow", mode_names[m],
+                   [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], mode, smaller); });
+        record(selection, runner, bits, "floatmp", "construct_widen", mode_names[m],
+               [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], mode, larger); });
+    }
     record(selection, runner, bits, "floatmp", "add_control", "finite",
            [&](unsigned i) { return add(FloatMP::ROUND_TO_NEAREST,
                                        mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
