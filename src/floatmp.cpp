@@ -246,12 +246,23 @@ FloatMP FloatMP::from_native_ratio(const Integer& numerator,
 FloatMP FloatMP::from_unsigned_ratio(const BigUnsigned& n, const BigUnsigned& d,
                                      Exponent scale, unsigned long precision,
                                      Rounding mode, bool negative, bool negative_zero) {
+    return from_unsigned_ratio_impl<false>(n, d, scale, precision, mode, negative,
+                                          negative_zero, nullptr, nullptr);
+}
+
+template<bool Multiple>
+FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigned& d,
+                                         Exponent scale, unsigned long precision,
+                                         Rounding mode, bool negative, bool negative_zero,
+                                         FloatMP* upper, FloatMP* nearest) {
     if (d.is_zero()) {
         throw std::domain_error("FloatMP zero denominator");
     }
     FloatMP result(precision);
     if (n.is_zero()) {
         result.set_zero(negative_zero);
+        if constexpr (Multiple)
+            complete_roundings(result, *upper, nearest, false, false);
         return result;
     }
     result._negative = negative;
@@ -274,7 +285,11 @@ FloatMP FloatMP::from_unsigned_ratio(const BigUnsigned& n, const BigUnsigned& d,
         const Exponent denominator_shift =
             floatmp_exponent_from_bit_length(d.bit_length() - 1u);
         result._significand = n;
-        round_scaled_integer(result, checked_sub(scale, denominator_shift), mode);
+        const auto binary_scale = checked_sub(scale, denominator_shift);
+        if constexpr (Multiple)
+            round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), binary_scale);
+        else
+            round_scaled_integer(result, binary_scale, mode);
         return result;
     }
 
@@ -324,12 +339,23 @@ FloatMP FloatMP::from_unsigned_ratio(const BigUnsigned& n, const BigUnsigned& d,
             divisor, quotient);
         retained = quotient[0u];
 #endif
+        const auto nearest_increment = [&] {
+            return remainder > divisor - remainder ||
+                   (remainder == divisor - remainder && (retained & 1u) != 0u);
+        };
+        if constexpr (Multiple) {
+            result._exponent = checked_add(scale, k - static_cast<Exponent>(precision - 1u));
+            result._significand = BigUnsigned(retained);
+            const bool inexact = remainder != 0u;
+            complete_roundings(result, *upper, nearest, inexact,
+                               nearest != nullptr && inexact && nearest_increment());
+            return result;
+        }
         bool increment = false;
         if (remainder != 0u) {
             switch (mode.value()) {
                 case Rounding::ToNearest:
-                    increment = remainder > divisor - remainder ||
-                                (remainder == divisor - remainder && (retained & 1u) != 0u);
+                    increment = nearest_increment();
                     break;
                 case Rounding::Downward:
                     increment = negative;
@@ -382,11 +408,22 @@ FloatMP FloatMP::from_unsigned_ratio(const BigUnsigned& n, const BigUnsigned& d,
         divisor = shift_left(d, shift_amount(checked_sub(0, shift)));
     }
     auto [quotient, remainder] = divrem(dividend, divisor);
+    const auto nearest_increment = [&] {
+        return floatmp_half_even_increment(remainder, divisor, (quotient.limb(0u) & 1u) != 0u);
+    };
+    if constexpr (Multiple) {
+        const bool inexact = !remainder.is_zero();
+        const bool nearest_away = nearest != nullptr && inexact && nearest_increment();
+        result._exponent = checked_add(scale, checked_sub(k, static_cast<Exponent>(precision - 1u)));
+        result._significand = std::move(quotient);
+        complete_roundings(result, *upper, nearest, inexact, nearest_away);
+        return result;
+    }
     bool increment = false;
     if (!remainder.is_zero()) {
         switch (mode.value()) {
             case Rounding::ToNearest:
-                increment = floatmp_half_even_increment(remainder, divisor, (quotient.limb(0u) & 1u) != 0u);
+                increment = nearest_increment();
                 break;
             case Rounding::Downward:
                 increment = result._negative;
@@ -706,7 +743,7 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
 // Read rounding evidence before the truncating rounder can overwrite
 // the borrowed exact product. The adjacent endpoint and nearest value
 // come from the same retained significand, not a second multiplication.
-void FloatMP::round_product_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
+void FloatMP::round_magnitude_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
                                      BigUnsigned::LimbView magnitude, Exponent scale) {
     const auto precision = lower._precision;
     const auto width = floatmp_exponent_from_bit_length(
@@ -729,6 +766,11 @@ void FloatMP::round_product_multiple(FloatMP& lower, FloatMP& upper, FloatMP* ne
         round_short(lower, magnitude, scale, Rounding::TowardZero);
     else
         round_scaled_integer(lower, scale, Rounding::TowardZero);
+    complete_roundings(lower, upper, nearest, inexact, nearest_away);
+}
+
+void FloatMP::complete_roundings(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
+                                bool inexact, bool nearest_away) {
     // The truncation is the upper endpoint for negative values and the
     // lower endpoint otherwise. Only one normalized increment is needed.
     upper = lower;
@@ -746,15 +788,23 @@ void FloatMP::multiply_into(FloatMP& result, const FloatMP& a, const FloatMP& b,
     const auto p = result._precision;
     const bool neg = a._negative != b._negative;
     if (a.is_nan() || b.is_nan() || (a.is_inf() && b.is_zero()) || (a.is_zero() && b.is_inf())) {
-        result.set_zero(false);
+        if constexpr (Multiple)
+            result.set_zero(false);
         result._kind = Kind::NaN;
     } else if (a.is_inf() || b.is_inf()) {
-        result.set_zero(neg);
+        if constexpr (Multiple)
+            result.set_zero(neg);
+        else
+            result._negative = neg;
         result._kind = Kind::Infinity;
     } else if (a.is_zero() || b.is_zero()) {
-        result.set_zero(neg);
+        if constexpr (Multiple)
+            result.set_zero(neg);
+        else
+            result._negative = neg;
     } else {
-        result._kind = Kind::Finite;
+        if constexpr (Multiple)
+            result._kind = Kind::Finite;
         result._negative = neg;
         if (p <= 64u && a._significand.size() <= 2u && b._significand.size() <= 2u) {
             std::array<BigUnsigned::Limb, 4u> product;
@@ -767,14 +817,14 @@ void FloatMP::multiply_into(FloatMP& result, const FloatMP& a, const FloatMP& b,
             const BigUnsigned::LimbView magnitude(product.data(), used);
             const auto scale = checked_add(a._exponent, b._exponent);
             if constexpr (Multiple)
-                round_product_multiple(result, *upper, nearest, magnitude, scale);
+                round_magnitude_multiple(result, *upper, nearest, magnitude, scale);
             else
                 round_short(result, magnitude, scale, mode);
         } else {
             result._significand = mul_big_unsigned(a._significand, b._significand);
             const auto scale = checked_add(a._exponent, b._exponent);
             if constexpr (Multiple)
-                round_product_multiple(result, *upper, nearest, result._significand.limbs(), scale);
+                round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), scale);
             else
                 round_scaled_integer(result, scale, mode);
         }
@@ -799,19 +849,38 @@ void floatmp_mul_roundings(const FloatMP& a, const FloatMP& b,
     FloatMP::multiply_into<true>(lower, a, b, FloatMP::Rounding::TowardZero, &upper, nearest);
 }
 
-FloatMP FloatMP::div(const FloatMP& a, const FloatMP& b,
-                     unsigned long p, Rounding mode) {
+template<bool Multiple>
+FloatMP FloatMP::divide(const FloatMP& a, const FloatMP& b,
+                        unsigned long p, Rounding mode, FloatMP* upper, FloatMP* nearest) {
+    const auto special = [&](FloatMP result) {
+        if constexpr (Multiple) {
+            *upper = result;
+            if (nearest != nullptr)
+                *nearest = result;
+        }
+        return result;
+    };
     if (a.is_nan() || b.is_nan() || (a.is_zero() && b.is_zero()) || (a.is_inf() && b.is_inf()))
-        return nan(p);
+        return special(nan(p));
     const bool neg = a._negative != b._negative;
     if (a.is_inf() || b.is_zero())
-        return infinity(p, neg);
+        return special(infinity(p, neg));
     if (a.is_zero() || b.is_inf())
-        return zero(p, neg);
-    // Borrow the unsigned magnitudes; no signed Integer copies are needed.
-    return from_unsigned_ratio(a._significand, b._significand,
-                               checked_sub(a._exponent, b._exponent),
-                               p, mode, neg);
+        return special(zero(p, neg));
+    // Both scalar and coupled paths use the same normalized exact ratio.
+    return from_unsigned_ratio_impl<Multiple>(a._significand, b._significand,
+        checked_sub(a._exponent, b._exponent), p, mode, neg, false, upper, nearest);
+}
+
+FloatMP FloatMP::div(const FloatMP& a, const FloatMP& b,
+                     unsigned long p, Rounding mode) {
+    return divide<false>(a, b, p, mode, nullptr, nullptr);
+}
+
+void floatmp_div_roundings(const FloatMP& a, const FloatMP& b,
+                          FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
+    lower = FloatMP::divide<true>(a, b, lower._precision, FloatMP::Rounding::TowardZero,
+                                 &upper, nearest);
 }
 
 FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,

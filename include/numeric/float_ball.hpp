@@ -833,11 +833,19 @@ struct Operations<Ball<F, FE>> {
 
     /** @brief Return the quotient of the operands. */
     static Ball<F, FE> _div(const F& x, const F& y, PRE pre) {
-        auto rv = div(near, x, y);
-        auto ru = div(up, x, y);
-        auto rl = div(down, x, y);
-        auto re = FE(hlf(sub(up, ru, rl)), up, pre);
-        return Ball<F, FE>(rv, re);
+        if constexpr (std::is_same_v<F, FloatMP>) {
+            const typename F::PrecisionType pr(min(x.precision(), y.precision()));
+            F rv(pr), ru(pr), rl(pr);
+            floatmp_div_roundings(x, y, rl, ru, &rv);
+            auto re = FE(hlf(sub(up, ru, rl)), up, pre);
+            return Ball<F, FE>(rv, re);
+        } else {
+            auto rv = div(near, x, y);
+            auto ru = div(up, x, y);
+            auto rl = div(down, x, y);
+            auto re = FE(hlf(sub(up, ru, rl)), up, pre);
+            return Ball<F, FE>(rv, re);
+        }
     }
 
     /** @brief Raise the value to the specified power. */

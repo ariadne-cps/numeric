@@ -428,6 +428,28 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     };
     point_products("sparse", mp_values, ball_sparse);
     point_products("dense", mp_alternate, ball_dense);
+
+    // Nonidentical denominators, including binary scalings and genuine
+    // quotient/remainder rounding. Prepare inputs outside timing.
+    std::vector<FloatMP> ratio_divisors;
+    for (unsigned i = 0u; i < pool_size; ++i)
+        ratio_divisors.emplace_back(Rational(Integer(i + 7u), Integer(i + 11u)),
+                                    FloatMP::ROUND_TO_NEAREST, pr);
+    const FloatMP binary_divisor(1, pr);
+    const auto point_quotients = [&](const char* label, const std::vector<FloatMP>& a) {
+        record(selection, runner, bits, "point_bounds", "div", label,
+               [&](unsigned i) { return div(a[i % pool_size], ratio_divisors[i % pool_size]); });
+        record(selection, runner, bits, "point_bounds", "rec", label,
+               [&](unsigned i) { return rec(a[i % pool_size]); });
+        record(selection, runner, bits, "point_ball", "div", label,
+               [&](unsigned i) { return Operations<V>::_div(a[i % pool_size], ratio_divisors[i % pool_size], pr); });
+    };
+    point_quotients("sparse", mp_values);
+    point_quotients("dense", mp_alternate);
+    record(selection, runner, bits, "point_bounds", "div", "binary_scaling",
+           [&](unsigned i) { return div(mp_alternate[i % pool_size], binary_divisor); });
+    record(selection, runner, bits, "point_ball", "div", "binary_scaling",
+           [&](unsigned i) { return Operations<V>::_div(mp_alternate[i % pool_size], binary_divisor, pr); });
     const auto measure_bounds = [&](const char* label, const std::vector<B>& a,
                                     const std::vector<B>& b) {
         record(selection, runner, bits, "bounds", "add", label,

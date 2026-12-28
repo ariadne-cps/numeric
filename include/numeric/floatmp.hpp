@@ -228,6 +228,17 @@ class Float<MultiplePrecision> {
                                        Exponent scale, unsigned long precision,
                                        Rounding mode, bool negative,
                                        bool negative_zero = false);
+    //! Normalize and divide once for scalar or coupled rounding.
+    template<bool Multiple>
+    static FloatMP from_unsigned_ratio_impl(const BigUnsigned& numerator,
+                                            const BigUnsigned& denominator,
+                                            Exponent scale, unsigned long precision,
+                                            Rounding mode, bool negative, bool negative_zero,
+                                            FloatMP* upper, FloatMP* nearest);
+    //! Common special-value dispatch and ratio producer for division.
+    template<bool Multiple>
+    static FloatMP divide(const FloatMP& a, const FloatMP& b, unsigned long precision,
+                          Rounding mode, FloatMP* upper, FloatMP* nearest);
     /** @brief Round a normalized positive mantissa with an exact binary scale and sign.
      *  Range is -1 or +1 for an out-of-range unrounded exponent, zero otherwise.
      */
@@ -299,9 +310,12 @@ class Float<MultiplePrecision> {
     static void finish_short_rounding(FloatMP& result, std::uint64_t retained, bool increment);
     //! Increase a normalized magnitude by one ulp, including carry to infinity.
     static void increment_normalized(FloatMP& result);
-    //! Round one exact product to its directed endpoints and optionally nearest.
-    static void round_product_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
-                                       BigUnsigned::LimbView magnitude, Exponent scale);
+    //! Round one exact scaled integer to directed endpoints and optionally nearest.
+    static void round_magnitude_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
+                                         BigUnsigned::LimbView magnitude, Exponent scale);
+    //! Complete coupled rounding from a normalized truncation and exact evidence.
+    static void complete_roundings(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
+                                   bool inexact, bool nearest_away);
     //! Common exact product producer for single and coupled rounding.
     template<bool Multiple>
     static void multiply_into(FloatMP& result, const FloatMP& a, const FloatMP& b,
@@ -1159,6 +1173,9 @@ class Float<MultiplePrecision> {
     //! Outputs are distinct from each other and the inputs, constructed at
     //! min(a.precision(), b.precision()); nearest may be null.
     friend void floatmp_mul_roundings(const FloatMP& a, const FloatMP& b,
+                                     FloatMP& lower, FloatMP& upper, FloatMP* nearest);
+    //! Internal coupled quotient rounding with the same output contract as multiplication.
+    friend void floatmp_div_roundings(const FloatMP& a, const FloatMP& b,
                                      FloatMP& lower, FloatMP& upper, FloatMP* nearest);
     /** @brief Return the quotient of the operands. */
     friend FloatMP div(RoundingModeType mode, const FloatMP& a, const FloatMP& b) {

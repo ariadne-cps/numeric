@@ -12942,3 +12942,66 @@ OLD/NEW with identical benchmark source across short,
 inline multilimb and heap representations. CI and
 performance qualification pending. No downstream,
 dependency, Format or CI measurement changes.
+
+
+### N4a.1 acceptance (28 December 2026)
+
+Four local ABBA logs (3,456 matched rows each, 10,000
+iterations, 15 samples, 3 warmups) showed 60/60 strict
+target wins, median time -33.44% (1.50x), maximum
+speedup 1.93x. Median speedup: point Bounds mul 1.5826x,
+sqr 1.5807x, Ball mul 1.3244x. All ten precisions
+improved. Controls (3,386 valid rows) median -0.09%;
+75 strict losses exceeding 10%. Scalar FloatMP mul
+median -1.79%, Rounded mul +0.65%, nonpoint Bounds mul
+-0.35%. Residual MP64 add gap 1 upward/downward
++60.31/+52.48%, FMA gap -64 nearest opposite +42.08%,
+MP24 Rounded mul special downward +21.44%. The
+alternate_large copy-assignment anomaly recurred in
+MP65/128/256 FloatMP and BigUnsigned despite unchanged
+assignment source; cause unresolved. rec(crossing)
+largely recovered. Retain the coupled design; avoid
+unnecessary scalar special-value initialization.
+Estimated measured work 157.49 s, 188.99 s including
+estimated warmups; no executable identity supplied.
+All five active workflows passed on the qualified tip.
+
+## N4a.2 -- Coupled exact quotient and remainder (28 December 2026)
+
+Base 9120fee. One common normalized ratio producer
+from_unsigned_ratio_impl<Multiple> serves scalar and
+coupled division, with the existing power-of-two,
+single-limb quotient/remainder and general divrem
+branches. For a binary denominator use the common
+exact magnitude rounding path (also used by product).
+For other denominators compute quotient and remainder
+once, derive inexactness and, only if requested,
+nearest-even evidence from the exact remainder and
+divisor, and form the adjacent directed endpoints
+using complete_roundings. The same completion
+primitive is shared with product, not duplicated in
+Bounds/Ball or for short/multilimb. Keep scalar
+rounding decisions and native division kernels.
+The special-value dispatch is common to both modes.
+Use coupled division for raw point Bounds div/rec
+and the explicit point Ball division operation; do
+not change Ball division of uncertain operands
+(x * rec(y)) or nonpoint interval division. The point
+Ball benchmark exercises the actual Operations
+overload, not general Ball division. Eliminate
+redundant clears on freshly constructed scalar
+multiplication results; preserve them for reused
+coupled outputs.
+
+Add tests for signed specials, mixed precision,
+binary denominator, general quotient/remainder,
+exact rational enclosure and nearest distances,
+and maximal-exponent carry. Preserve prior
+benchmark controls and add eight point quotient
+classes per precision. CI and local qualification
+pending. No dependency, Format or downstream changes.
+
+The suspended storage redesign is not part of the
+active sequence of work. Retain it only as a
+contingency if future local measurements establish
+a storage bottleneck; omit it from progress reports.

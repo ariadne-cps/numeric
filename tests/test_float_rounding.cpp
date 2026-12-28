@@ -497,6 +497,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_short_add_sub_window();
     Void test_short_fma_window();
     Void test_coupled_product_rounding();
+    Void test_coupled_ratio_rounding();
     Void test_arithmetic();
     Void test_cosine();
     Void test_arctan();
@@ -3242,6 +3243,83 @@ Void TestFloatRounding<PR>::test_coupled_product_rounding() {
     check(-edge, one, false);
     ARIADNE_TESTING_PROVE(is_inf(mul(up, edge, one)));
     ARIADNE_TESTING_PROVE(is_inf(mul(down, -edge, one)));
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
+    const auto check_same = [&](const FloatMP& actual, const FloatMP& expected) {
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), expected.precision());
+        ARIADNE_TESTING_PROVE(actual.kind() == expected.kind());
+        if (!expected.is_nan()) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual, expected);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+        }
+    };
+    const auto check = [&](const FloatMP& a, const FloatMP& b, bool ordinary) {
+        const auto pr = min(a.precision(), b.precision());
+        const FloatMP lo = div(down, a, b), hi = div(up, a, b), mid = div(near, a, b);
+        FloatMP actual_lo(pr), actual_hi(pr), actual_mid(pr);
+        floatmp_div_roundings(a, b, actual_lo, actual_hi, &actual_mid);
+        check_same(actual_lo, lo);
+        check_same(actual_hi, hi);
+        check_same(actual_mid, mid);
+        const auto interval = div(a, b);
+        check_same(interval.lower_raw(), lo);
+        check_same(interval.upper_raw(), hi);
+        if (ordinary) {
+            // Validate the directed enclosure and nearest choice with
+            // exact rational distances, independently of ratio conversion.
+            const Rational exact = static_cast<Rational>(a) / static_cast<Rational>(b);
+            const Rational dl = exact - static_cast<Rational>(lo);
+            const Rational du = static_cast<Rational>(hi) - exact;
+            ARIADNE_TESTING_PROVE(dl >= Rational(0));
+            ARIADNE_TESTING_PROVE(du >= Rational(0));
+            if (dl < du)
+                check_same(mid, lo);
+            else if (du < dl)
+                check_same(mid, hi);
+            else if (lo != hi)
+                ARIADNE_TESTING_PROVE((mid.significand().limb(0u) & 1u) == 0u);
+            const auto v = Operations<Ball<FloatMP, FloatMP>>::_div(a, b, pr);
+            check_same(v.value_raw(), mid);
+            check_same(v.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, pr));
+        }
+    };
+    const std::array<std::pair<unsigned, unsigned>, 11u> widths{{
+        {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
+        {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u},
+        {3u, 64u}, {64u, 3u}
+    }};
+    for (const auto& pair: widths) {
+        const MultiplePrecision pa(pair.first), pb(pair.second);
+        const FloatMP a(Rational(7, 11), FloatMP::ROUND_TO_NEAREST, pa);
+        const FloatMP b(Rational(13, 19), FloatMP::ROUND_TO_NEAREST, pb);
+        const FloatMP one_a(1, pa), one_b(1, pb);
+        const FloatMP dense_a(pow(Integer(2), Nat(pair.first)) - Integer(1), pa);
+        const FloatMP dense_b(pow(Integer(2), Nat(pair.second)) - Integer(1), pb);
+        for (const FloatMP& x: {a, -a, one_a, -one_a, dense_a, -dense_a}) {
+            for (const FloatMP& y: {b, -b, one_b, -one_b, dense_b, -dense_b})
+                check(x, y, true);
+            const auto reciprocal = rec(x);
+            check_same(reciprocal.lower_raw(), rec(down, x));
+            check_same(reciprocal.upper_raw(), rec(up, x));
+        }
+        const FloatMP za(0, pa), zb(0, pb), ia = FloatMP::inf(pa), ib = FloatMP::inf(pb);
+        for (const FloatMP& x: {za, -za, ia, -ia, FloatMP::nan(pa), a}) {
+            for (const FloatMP& y: {zb, -zb, ib, -ib, FloatMP::nan(pb), b})
+                check(x, y, false);
+            const auto reciprocal = rec(x);
+            check_same(reciprocal.lower_raw(), rec(down, x));
+            check_same(reciprocal.upper_raw(), rec(up, x));
+        }
+    }
+    // Binary denominator and halfway quotient at the maximal exponent.
+    const FloatMP edge = shft(FloatMP::max(MultiplePrecision(3u)), Int(-1));
+    const FloatMP one(1, MultiplePrecision(2u));
+    check(edge, one, false);
+    check(-edge, one, false);
+    ARIADNE_TESTING_PROVE(is_inf(div(up, edge, one)));
+    ARIADNE_TESTING_PROVE(is_inf(div(down, -edge, one)));
 }
 
 template<class PR>
@@ -6203,6 +6281,10 @@ int main(int argc, char** argv) {
     suite.add("FloatMP / coupled product / directed and nearest", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
         fixture.test_coupled_product_rounding();
+    });
+    suite.add("FloatMP / coupled ratio / directed and nearest", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_coupled_ratio_rounding();
     });
     const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
                                                std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,

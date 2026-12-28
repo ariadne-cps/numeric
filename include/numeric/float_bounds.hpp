@@ -646,7 +646,15 @@ class Bounds
         }
     }
     /** @brief Return the quotient of the operands. */
-    friend Bounds<F> div(const F& x1, const F& x2) { return Bounds<F>{div(down, x1, x2), div(up, x1, x2)}; }
+    friend Bounds<F> div(const F& x1, const F& x2) {
+        if constexpr (std::is_same_v<F, FloatMP>) {
+            Bounds<F> result(WorkingEndpoints{}, min(x1.precision(), x2.precision()));
+            floatmp_div_roundings(x1, x2, result._l, result._u, nullptr);
+            return result;
+        } else {
+            return Bounds<F>{div(down, x1, x2), div(up, x1, x2)};
+        }
+    }
     /** @brief Raise the value to the specified power. */
     friend Bounds<F> pow(const F& x, Nat m) { return Bounds<F>{pow(down, x, m), pow(up, x, m)}; }
     /** @brief Raise the value to the specified power. */
@@ -659,7 +667,12 @@ class Bounds
             return Bounds<F>{sqr(down, x), sqr(up, x)};
     }
     /** @brief Return the multiplicative inverse. */
-    friend Bounds<F> rec(const F& x) { return Bounds<F>{rec(down, x), rec(up, x)}; }
+    friend Bounds<F> rec(const F& x) {
+        if constexpr (std::is_same_v<F, FloatMP>)
+            return div(F(1, x.precision()), x);
+        else
+            return Bounds<F>{rec(down, x), rec(up, x)};
+    }
     /** @brief Return the square root. */
     friend Bounds<F> sqrt(const F& x) { return Bounds<F>{sqrt(down, x), sqrt(up, x)}; }
     /** @brief Return the exponential. */
