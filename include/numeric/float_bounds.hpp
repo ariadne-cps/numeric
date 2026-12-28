@@ -1057,6 +1057,12 @@ template<class F>
 class Operations<Bounds<F>> {
     typedef PrecisionType<F> PR;
 
+    //! Select the product extrema once, using the supplied directed
+    //! endpoint operations (product or product plus a fixed addend).
+    template<class Lower, class Upper>
+    static Bounds<F> _product_extrema(const Bounds<F>& x1, const Bounds<F>& x2,
+                                      PR pr, Lower lower, Upper upper);
+
   public:
     /** @brief Return the product of the operands. */
     static Bounds<F> _mul(const Bounds<F>& x1, const Bounds<F>& x2);
@@ -1108,51 +1114,59 @@ class Operations<Bounds<F>> {
 };
 
 template<class F>
-inline auto Operations<Bounds<F>>::_mul(const Bounds<F>& x1, const Bounds<F>& x2) -> Bounds<F> {
+template<class Lower, class Upper>
+inline auto Operations<Bounds<F>>::_product_extrema(const Bounds<F>& x1, const Bounds<F>& x2,
+                                                    PR pr, Lower lower, Upper upper) -> Bounds<F> {
     const F& x1l = x1._l;
     const F& x1u = x1._u;
     const F& x2l = x2._l;
     const F& x2u = x2._u;
-    PR pr(min(x1.precision(), x2.precision()));
     Bounds<F> result(typename Bounds<F>::WorkingEndpoints{}, pr);
     F& rl = result._l;
     F& ru = result._u;
     if (x1l >= 0) {
         if (x2l >= 0) {
-            rl = mul(down, x1l, x2l);
-            ru = mul(up, x1u, x2u);
+            rl = lower(x1l, x2l);
+            ru = upper(x1u, x2u);
         } else if (x2u <= 0) {
-            rl = mul(down, x1u, x2l);
-            ru = mul(up, x1l, x2u);
+            rl = lower(x1u, x2l);
+            ru = upper(x1l, x2u);
         } else {
-            rl = mul(down, x1u, x2l);
-            ru = mul(up, x1u, x2u);
+            rl = lower(x1u, x2l);
+            ru = upper(x1u, x2u);
         }
     } else if (x1u <= 0) {
         if (x2l >= 0) {
-            rl = mul(down, x1l, x2u);
-            ru = mul(up, x1u, x2l);
+            rl = lower(x1l, x2u);
+            ru = upper(x1u, x2l);
         } else if (x2u <= 0) {
-            rl = mul(down, x1u, x2u);
-            ru = mul(up, x1l, x2l);
+            rl = lower(x1u, x2u);
+            ru = upper(x1l, x2l);
         } else {
-            rl = mul(down, x1l, x2u);
-            ru = mul(up, x1l, x2l);
+            rl = lower(x1l, x2u);
+            ru = upper(x1l, x2l);
         }
     } else {
         if (x2l >= 0) {
-            rl = mul(down, x1l, x2u);
-            ru = mul(up, x1u, x2u);
+            rl = lower(x1l, x2u);
+            ru = upper(x1u, x2u);
         } else if (x2u <= 0) {
-            rl = mul(down, x1u, x2l);
-            ru = mul(up, x1l, x2l);
+            rl = lower(x1u, x2l);
+            ru = upper(x1l, x2l);
         } else {
-            rl = min(mul(down, x1u, x2l), mul(down, x1l, x2u));
-            ru = max(mul(up, x1l, x2l), mul(up, x1u, x2u));
+            rl = min(lower(x1u, x2l), lower(x1l, x2u));
+            ru = max(upper(x1l, x2l), upper(x1u, x2u));
         }
     }
     ARIADNE_PRECONDITION(rl.precision() == ru.precision());
     return result;
+}
+
+template<class F>
+inline auto Operations<Bounds<F>>::_mul(const Bounds<F>& x1, const Bounds<F>& x2) -> Bounds<F> {
+    return _product_extrema(x1, x2, min(x1.precision(), x2.precision()),
+                            [](const F& a, const F& b) { return mul(down, a, b); },
+                            [](const F& a, const F& b) { return mul(up, a, b); });
 }
 
 template<class F>
@@ -1200,6 +1214,21 @@ inline auto Operations<Bounds<F>>::_div(const Bounds<F>& x1, const Bounds<F>& x2
 
 template<class F>
 inline auto Operations<Bounds<F>>::_fma(const Bounds<F>& x1, const Bounds<F>& x2, const Bounds<F>& x3) -> Bounds<F> {
+    if constexpr (std::is_same_v<F, FloatMP>) {
+        // For bounded, nonempty real intervals, the extremal product
+        // corners are also extremal after adding a fixed endpoint.
+        // Leave the established extended/empty interval conventions
+        // on the existing two-stage path.
+        if (x1._l.is_finite() && x1._u.is_finite() &&
+            x2._l.is_finite() && x2._u.is_finite() &&
+            x3._l.is_finite() && x3._u.is_finite() &&
+            x1._l <= x1._u && x2._l <= x2._u && x3._l <= x3._u) {
+            const PR pr(min(min(x1.precision(), x2.precision()), x3.precision()));
+            return _product_extrema(x1, x2, pr,
+                                    [&](const F& a, const F& b) { return fma(down, a, b, x3._l); },
+                                    [&](const F& a, const F& b) { return fma(up, a, b, x3._u); });
+        }
+    }
     return add(mul(x1, x2), x3);
 }
 

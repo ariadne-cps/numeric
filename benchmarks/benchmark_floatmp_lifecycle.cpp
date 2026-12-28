@@ -501,6 +501,25 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     measure_bounds("negative_crossing", negative_dense, crossing_dense);
     measure_bounds("negative_positive", negative_dense, positive_dense);
     measure_bounds("crossing_crossing", crossing_dense, crossing_dense);
+    // Cancellation exercises the quality gain of one rounding rather
+    // than two. The timed operation is unchanged on OLD and NEW.
+    std::vector<B> cancellation_a, cancellation_b, cancellation_c;
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        const auto& a = mp_alternate[i];
+        const auto& b = ratio_divisors[i];
+        cancellation_a.emplace_back(a);
+        cancellation_b.emplace_back(b);
+        cancellation_c.emplace_back(-mul(near, a, b));
+    }
+    record(selection, runner, bits, "bounds", "fma", "point_cancellation",
+           [&](unsigned i) { return fma(cancellation_a[i % pool_size], cancellation_b[i % pool_size],
+                                       cancellation_c[i % pool_size]); });
+    record(selection, runner, bits, "bounds", "fma", "crossing_cancellation",
+           [&](unsigned i) { return fma(crossing_dense[i % pool_size], positive_dense[i % pool_size],
+                                       cancellation_c[i % pool_size]); });
+    const B zero_touch(mp_zero, positive_dense.front().upper_raw());
+    record(selection, runner, bits, "bounds", "fma", "zero_touch",
+           [&](unsigned i) { return fma(zero_touch, negative_dense[i % pool_size], positive_sparse[i % pool_size]); });
     record(selection, runner, bits, "bounds", "sqr", "crossing",
            [&](unsigned i) { return sqr(crossing_dense[i % pool_size]); });
     record(selection, runner, bits, "bounds", "sqr", "positive",

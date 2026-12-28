@@ -499,6 +499,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_coupled_product_rounding();
     Void test_coupled_ratio_rounding();
     Void test_coupled_sum_rounding();
+    Void test_fused_bounds_fma();
     Void test_arithmetic();
     Void test_cosine();
     Void test_arctan();
@@ -3406,6 +3407,70 @@ Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
         const FloatMP one(1, pr);
         check(one, one, true);
         check(one, -one, true);
+    }
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_fused_bounds_fma() {
+    using B = Bounds<FloatMP>;
+    const auto check = [&](const B& a, const B& b, const B& c) {
+        const auto pr = min(min(a.precision(), b.precision()), c.precision());
+        const Rational al = static_cast<Rational>(a.lower_raw());
+        const Rational au = static_cast<Rational>(a.upper_raw());
+        const Rational bl = static_cast<Rational>(b.lower_raw());
+        const Rational bu = static_cast<Rational>(b.upper_raw());
+        const Rational cl = static_cast<Rational>(c.lower_raw());
+        const Rational cu = static_cast<Rational>(c.upper_raw());
+        const std::array<Rational, 4u> corners{al * bl, al * bu, au * bl, au * bu};
+        Rational lo = corners[0u], hi = corners[0u];
+        for (const auto& corner: corners) {
+            if (corner < lo)
+                lo = corner;
+            if (corner > hi)
+                hi = corner;
+        }
+        const auto fused = fma(a, b, c);
+        const auto separated = add(mul(a, b), c);
+        ARIADNE_TESTING_EXPECT_EQUAL(fused.precision(), pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(fused.lower_raw(), FloatMP(lo + cl, FloatMP::ROUND_DOWNWARD, pr));
+        ARIADNE_TESTING_EXPECT_EQUAL(fused.upper_raw(), FloatMP(hi + cu, FloatMP::ROUND_UPWARD, pr));
+        ARIADNE_TESTING_PROVE(separated.lower_raw() <= fused.lower_raw());
+        ARIADNE_TESTING_PROVE(fused.upper_raw() <= separated.upper_raw());
+    };
+    for (unsigned bits: {2u, 24u, 53u, 64u, 65u, 128u, 257u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP z(0, pr), a(Rational(7, 11), FloatMP::ROUND_TO_NEAREST, pr);
+        const FloatMP b(Rational(13, 7), FloatMP::ROUND_TO_NEAREST, pr);
+        const std::array<B, 7u> intervals{B(a, b), B(-b, -a), B(-a, b),
+                                          B(z, b), B(-b, z), B(z), B(a)};
+        for (const auto& x: intervals)
+            for (const auto& y: intervals)
+                for (const auto& v: intervals)
+                    check(x, y, v);
+        // A nonzero residual hidden by rounding the product first.
+        const FloatMP dense(pow(Integer(2), Nat(bits)) - Integer(1), pr);
+        const FloatMP cancel = -mul(near, dense, dense);
+        const B x(dense), y(dense), v(cancel);
+        check(x, y, v);
+        const auto fused = fma(x, y, v);
+        const auto separated = add(mul(x, y), v);
+        ARIADNE_TESTING_EXPECT_EQUAL(fused.lower_raw(), fused.upper_raw());
+        ARIADNE_TESTING_PROVE(fused.lower_raw() > separated.lower_raw() ||
+                              fused.upper_raw() < separated.upper_raw());
+
+        const MultiplePrecision wider(bits + 1u);
+        check(B(a, b), B(FloatMP(-b, wider), FloatMP(a, wider)), B(FloatMP(-a, wider)));
+        check(B(FloatMP(a, wider), FloatMP(b, wider)), B(-b, -a), B(z));
+
+        // Preserve the established nonfinite and reversed-bound fallback.
+        const FloatMP inf = FloatMP::inf(pr);
+        const B whole(-inf, inf), positive(a, b), reversed(b, a);
+        for (const auto& special: {whole, reversed}) {
+            const auto old = add(mul(special, positive), positive);
+            const auto current = fma(special, positive, positive);
+            ARIADNE_TESTING_EXPECT_EQUAL(current.lower_raw(), old.lower_raw());
+            ARIADNE_TESTING_EXPECT_EQUAL(current.upper_raw(), old.upper_raw());
+        }
     }
 }
 
@@ -6376,6 +6441,10 @@ int main(int argc, char** argv) {
     suite.add("FloatMP / coupled sum / directed and nearest", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
         fixture.test_coupled_sum_rounding();
+    });
+    suite.add("FloatMP / fused interval FMA / exact corner enclosure", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_fused_bounds_fma();
     });
     const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
                                                std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,

@@ -12740,12 +12740,14 @@ contract without forming an out-of-range artificial scale.
 All other operands and destinations use the prior paths.
 Special-value dispatch is unchanged.
 
-Independent integer-model experiment (not a compiled Numeric
-test): 120,000 deterministic randomized pairs with input and
-destination widths 2--64, dense/random/power-of-two dominant
-significands, both signs, exact and sticky cutoff neighbors,
-and gaps up to 1499; 480,000 four-mode comparisons between
-the exact dyadic sum and bounded-window sum, zero mismatches.
+Independent integer-model experiment (execution confirmed
+during N4b, not at the original N3a entry; not a compiled
+Numeric test): 120,000 deterministic randomized pairs,
+input/destination widths 2--64, dense/random/power-of-two
+significands, both signs, cutoff neighbors and gaps up to
+1499; 480,000 four-mode comparisons of exact dyadic sum
+and signed-sticky window sum, zero mismatches. The model
+checks integer alignment, not the C++ limb implementation.
 Add an exact Rational reference test at representative widths,
 mixed precision including a multilimb fallback, both signs,
 cancellation, cutoff boundaries and in-place destination widths,
@@ -12802,13 +12804,14 @@ existing general path. This isolates the short computation
 from the general add/sub source path but does not guarantee
 compiler inlining decisions or recovery of multilimb controls.
 
-An independently executed integer/limb model compared the
-same alignment and carry/borrow rules with full exact dyadic
-sums for 60,000 randomized short product/addend cases
-(240,000 rounding-mode comparisons, zero mismatches);
-includes power-of-two and dense operands, both scale orders,
-mixed widths and cutoff neighbors. This is not compiled C++
-qualification. Add exact Rational-reference C++ tests for
+An independent integer model (execution confirmed during
+N4b, not at the original N3b entry) compared signed-sticky
+alignment against full exact dyadic sums for 60,000 randomized
+short product/addend cases (240,000 rounding-mode comparisons,
+zero mismatches); includes power-of-two and dense operands,
+both scale orders, mixed widths and cutoff neighbors. This
+does not exercise the C++ limb carry/borrow implementation
+and is not compiled C++ qualification. Add exact Rational-reference C++ tests for
 both scale orders, mixed precisions, one/two-limb product
 boundaries, cancellation and exponent extremes. Extend
 lifecycle benchmark by 76 FMA classes per precision, with
@@ -13056,3 +13059,68 @@ sum classes per precision, with prior controls retained.
 No downstream, dependencies, Format or CI measurement
 changes. Functional and performance qualification
 pending.
+
+
+### N4a.3 performance acceptance (28 December 2026)
+
+Recomputed from all four local ABBA logs: 2,220 matched
+unique rows per run, 8,880 medians, identical keys and
+parameters. Target 96 rows median -32.8308% (1.49x),
+92 mean wins, 87 strict wins, 4 strict losses (all MP53,
+maximum +7.85%, point sub gap 1024). All 64 multilimb
+targets strictly improved; median reductions MP65/128/
+256/512 34.06/36.92/42.29/34.72%. Controls excluding the
+six elidable finite swaps: 2,118 rows, median +0.26%,
+48 strict losses above 10%. Short FMA windows median
+-0.13% but 12 strict losses above 10%; MP53 opposite
+gap -128 upward 21.3167 to 29.79375 ns (+39.77%), MP64
+opposite gap -128 upward +34.59%. Restore the direct
+scalar sticky scale-return form in N4b and remeasure;
+do not infer causation solely from the observed slowdown.
+Measured-work estimate 95.69 s, with warmups 114.83 s.
+No executable identity supplied. All five workflows
+passed on N4a.3 before this development.
+
+## N4b -- Single-round finite interval FMA (28 December 2026)
+
+Base 604a585. For finite ordered FloatMP intervals,
+the lower extremum is min(a*b)+c.lower and the upper
+extremum max(a*b)+c.upper. Select corners using the same
+product sign dispatch as mul; generalize it into a
+compile-time endpoint-operation helper. The crossing/
+crossing case evaluates both candidate pairs in each
+direction before min/max. Each selected endpoint uses
+the existing directed scalar FMA, rounding only once
+at the minimum of all three input precisions. No
+intermediate product interval, no duplicate product
+sign-dispatch table, no duplicated numerical kernels.
+Preserve existing behavior for nonfinite/reversed
+intervals via the established two-stage path; FloatDP
+is unchanged mathematically. No change to scalar FMA's
+checked exponent contract. Test exact Rational corner
+extrema, containment in the old enclosure for ordinary
+finite values, all sign classes including zero-touch,
+mixed precision, strict improvement under cancellation,
+and representative fallback cases.
+
+Restore the N3 scalar sticky scale-return form while
+retaining coupled restoration for Multiple=true. This
+is a targeted response to N4a.3's FMA control losses,
+not evidence that the regression is resolved. Preserve
+all previous benchmark cases and add three FMA classes
+per width (point cancellation, crossing cancellation,
+zero-touch). Evaluate speed and enclosure quality
+separately. The fused wide scalar path may be costlier
+than two rounded operations; measure before acceptance.
+
+Retrospective integer-model verification executed now
+with Python Random(20261228): 120,000 sums and 60,000
+product/addend combinations, widths 2--64, both signs
+and scale orders, gap/cutoff neighbors, four rounding
+modes; 720,000 exact-versus-sticky comparisons, zero
+mismatches. This confirms the mathematical surrogate,
+not the compiled limb implementation. Corrected the
+earlier entries to reflect actual execution provenance.
+
+CI and local performance qualification pending. No
+downstream, dependency, Format or CI measurement changes.

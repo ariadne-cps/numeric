@@ -609,21 +609,25 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
             (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(words[used - 1u])));
         const auto unrounded = width - static_cast<Exponent>(p);
         const auto base = checked_add(high_scale, unrounded - static_cast<Exponent>(shift));
-        if constexpr (Multiple)
-            round_magnitude_multiple(result, *upper, nearest, magnitude, 0);
-        else
-            round_short(result, magnitude, 0, mode);
-        const auto restore_scale = [&](FloatMP& value) {
-            if (value._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
-                value = infinity(p, value._negative);
-            else
-                value._exponent = checked_add(base, value._exponent - unrounded);
-        };
-        restore_scale(result);
         if constexpr (Multiple) {
+            round_magnitude_multiple(result, *upper, nearest, magnitude, 0);
+            const auto restore_scale = [&](FloatMP& value) {
+                if (value._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
+                    value = infinity(p, value._negative);
+                else
+                    value._exponent = checked_add(base, value._exponent - unrounded);
+            };
+            restore_scale(result);
             restore_scale(*upper);
             if (nearest != nullptr)
                 restore_scale(*nearest);
+        } else {
+            // Keep the original scalar return path: no output-reference
+            // assignment or coupled restoration machinery on this path.
+            round_short(result, magnitude, 0, mode);
+            if (result._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
+                return infinity(p, result._negative);
+            result._exponent = checked_add(base, result._exponent - unrounded);
         }
     }
     return result;
