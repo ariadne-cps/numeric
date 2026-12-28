@@ -12110,3 +12110,43 @@ N1d subsequent increments will examine special-value routing and
 the remaining exact scaled-ratio machinery; do not broaden this
 commit into unrelated kernel rewrites. No downstream propagation,
 Format disabled, no documentation-only commit.
+
+### N1d.1 qualification update (28 December 2026)
+
+At 90dae11 all five active functional workflows succeeded.
+Local ABBA (prescribed OLD 907abfd and NEW 90dae11), as reported
+in the preceding analysis: 11,280 rows per run, 10,480 mixed
+and 800 MP/MP controls, p=24,53,128,256,512, all four modes.
+10,479 mixed rows improved on average, 10,472 consistently;
+median speedup 1.66x overall, 2.00x ordinary, 4.15x additive
+zero identities, 1.19x Rational fallback. Ordinary operation
+medians add 2.1487x, sub 2.8722x, mul 1.6268x, div 1.6534x.
+Single mixed average regression (+6.19%, MP24 toward zero
+both-infinite multiplication) not reproduced across both runs.
+MP/MP controls median time change -0.36%; 52 consistently
+higher, median +0.028 ns, maximum +8.89 ns.
+Accept N1d.1 without dedicated regression recovery.
+Measurements limited to observed classes; logs do not establish
+executable hashes.
+
+## N1d.2 — Native special-value mixed arithmetic (28 December 2026)
+
+Base 90dae11. Remove the remaining Rational fallback.
+Add/sub use the existing native kernel with the requested MP
+output precision, retaining the identity shortcut and canonical
+positive zero. Special mul/div use existing native dispatch,
+which cannot enter finite nonzero exponent arithmetic for these
+inputs. Canonicalize zero outputs to positive zero; an infinite
+quotient with a zero divisor uses the numerator sign regardless
+of the divisor zero sign. This preserves the historical Rational
+mixed-arithmetic contract rather than changing homogeneous
+FloatMP signed-zero semantics. No new algorithm or public API.
+Finite nonzero mul/div exponent bookkeeping unchanged.
+Retain existing Rational-oracle tests, extend analytical native
+exponent-limit checks with signed zeros, infinities and NaNs,
+both binary64 types and all modes. Add five signed-zero and
+zero/infinity benchmark classes; retain existing workload and
+controls. Use identical revised benchmark on OLD and NEW.
+Local maintainer timings only; CI functional/build qualification
+pending. Format disabled; no downstream propagation. N1d.3
+remains the separate finite scaled-ratio optimization.

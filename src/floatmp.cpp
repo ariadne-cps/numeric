@@ -1489,30 +1489,6 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
     if (x.is_finite() && !x.is_zero() && binary.is_zero() && additive)
         return reverse && operation == '-' ? -x : x;
 
-    if (!x.is_finite() || x.is_zero() || !binary.is_finite() || binary.is_zero()) {
-        // For all remaining special cases a finite nonzero x can be
-        // replaced by its sign: the exact result is zero, inf or NaN.
-        // If x is itself zero/nonfinite its Rational export is bounded.
-        // Keep the established Rational special-value/zero semantics;
-        // only this fallback needs to materialize the binary64 rational.
-        const Rational q(y);
-        const Rational proxy = x.is_finite() && !x.is_zero()
-                                 ? Rational(x.negative() ? -1 : 1)
-                                 : static_cast<Rational>(x);
-        const auto& a = reverse ? q : proxy;
-        const auto& b = reverse ? proxy : q;
-        switch (operation) {
-            case '+':
-                return FloatMP(a + b, mode, precision);
-            case '-':
-                return FloatMP(a - b, mode, precision);
-            case '*':
-                return FloatMP(a * b, mode, precision);
-            default:
-                return FloatMP(a / b, mode, precision);
-        }
-    }
-
     const auto& a = reverse ? binary : x;
     const auto& b = reverse ? x : binary;
     if (additive) {
@@ -1521,6 +1497,18 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
         auto result = add_sub(a, b, bits, mode, operation == '-');
         if (result.is_zero())
             result.set_zero(false); // Rational cancellation had +0.
+        return result;
+    }
+
+    if (!a.is_finite() || a.is_zero() || !b.is_finite() || b.is_zero()) {
+        // Reuse native special-value dispatch; preserve the historical
+        // Rational mixed-arithmetic convention for zeros.
+        auto result = operation == '*' ? mul(a, b, bits, mode)
+                                       : div(a, b, bits, mode);
+        if (result.is_zero())
+            result._negative = false;
+        else if (operation == '/' && b.is_zero() && result.is_inf())
+            result._negative = a.negative();
         return result;
     }
 

@@ -5642,6 +5642,30 @@ int main(int argc, char** argv) {
                     require_same(mul(mode, x, exact_one), x);
                     require_same(mul(mode, exact_one, x), x);
                     require_same(div(mode, x, exact_one), x);
+                    const ExactDouble binary_inf(std::numeric_limits<double>::infinity());
+                    const ExactDouble binary_nan(std::numeric_limits<double>::quiet_NaN());
+                    const auto signed_inf = FloatMP::infinity(bits, x.negative());
+                    const auto verify = [&](const auto& z, const auto& inf_value, const auto& nan_value) {
+                        require_same(mul(mode, x, z), zero_mp);
+                        require_same(mul(mode, z, x), zero_mp);
+                        require_same(div(mode, x, z), signed_inf);
+                        require_same(div(mode, z, x), zero_mp);
+                        require_same(add(mode, x, inf_value), FloatMP::inf(pr));
+                        require_same(sub(mode, x, inf_value), -FloatMP::inf(pr));
+                        require_same(sub(mode, inf_value, x), FloatMP::inf(pr));
+                        require_same(mul(mode, x, inf_value), signed_inf);
+                        require_same(mul(mode, inf_value, x), signed_inf);
+                        require_same(div(mode, x, inf_value), zero_mp);
+                        require_same(div(mode, inf_value, x), signed_inf);
+                        require_same(add(mode, nan_value, x), FloatMP::nan(pr));
+                        require_same(sub(mode, x, nan_value), FloatMP::nan(pr));
+                        require_same(mul(mode, nan_value, x), FloatMP::nan(pr));
+                        require_same(div(mode, x, nan_value), FloatMP::nan(pr));
+                    };
+                    for (const auto& z: {ExactDouble(0.0), exact_zero}) {
+                        verify(z, binary_inf, binary_nan);
+                        verify(FloatDP(z, dp), FloatDP(binary_inf, dp), FloatDP(binary_nan, dp));
+                    }
                 }
             }
         }

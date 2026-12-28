@@ -127,6 +127,21 @@ void measure_arithmetic(unsigned bits, const AriadneBenchmark::AbsoluteSelection
         });
         measure("mp_zero", [&](unsigned) { return std::pair{zero_mp, ExactDouble(1.5)}; });
         measure("both_zero", [&](unsigned) { return std::pair{-zero_mp, ExactDouble(-0.0)}; });
+        measure("binary_negative_zero_positive_mp", [&](unsigned) {
+            return std::pair{one_mp, ExactDouble(-0.0)};
+        });
+        measure("mp_negative_zero", [&](unsigned) {
+            return std::pair{-zero_mp, ExactDouble(1.5)};
+        });
+        measure("mp_negative_zero_negative_binary", [&](unsigned) {
+            return std::pair{-zero_mp, ExactDouble(-1.5)};
+        });
+        measure("mp_infinity_binary_negative_zero", [&](unsigned) {
+            return std::pair{-FloatMP::inf(pr), ExactDouble(-0.0)};
+        });
+        measure("mp_negative_zero_binary_infinity", [&](unsigned) {
+            return std::pair{-zero_mp, exact_binary(2047u, 0u, true)};
+        });
         measure("mp_nan", [&](unsigned) { return std::pair{FloatMP::nan(pr), exact_one}; });
         measure("binary_nan", [&](unsigned) { return std::pair{one_mp, exact_binary(2047u, hidden_bit >> 1u)}; });
         measure("mp_infinity", [&](unsigned) { return std::pair{-FloatMP::inf(pr), exact_one}; });
