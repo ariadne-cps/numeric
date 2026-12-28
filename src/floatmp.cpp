@@ -419,27 +419,43 @@ FloatMP FloatMP::sub(const FloatMP& a, const FloatMP& b,
 // canonical bit lengths may be smaller. The operands are nonzero and
 // high_scale >= low_scale. The same alignment/rounding kernel serves
 // add/sub and the exact product plus addend of FMA.
-template<std::size_t H, std::size_t L>
+template<std::size_t H, std::size_t L, bool EqualScale>
 FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
                                     std::uint64_t high_bits, std::uint64_t low_bits,
                                     Exponent high_scale, Exponent low_scale,
                                     bool high_negative, bool low_negative,
                                     unsigned long p, Rounding mode) {
     static_assert(H >= 1u && L >= 1u && H + L <= 3u);
-    const auto gap = static_cast<std::uint64_t>(high_scale) -
-                     static_cast<std::uint64_t>(low_scale);
-    const auto padding = (p > high_bits ? p - high_bits : 0u) + 3u;
-    const bool sticky = gap >= low_bits + padding;
-    // The aligned exact magnitude fits H+L+1 limbs. The high
-    // input has at least two significant bits, so shift <= 64*(L+1).
-    const auto shift = static_cast<unsigned>(sticky ? padding : gap);
-    const auto word = shift / 64u;
-    const auto offset = shift % 64u;
-    std::array<BigUnsigned::Limb, H + L + 1u> words{};
-    for (std::size_t i = 0u; i < H; ++i) {
-        words[word + i] |= high[i] << offset;
-        if (offset != 0u)
-            words[word + i + 1u] |= high[i] >> (64u - offset);
+    // Equal-scale callers need neither bit widths nor a sticky decision.
+    // The high input may be zero-padded in that instantiation. The sum
+    // then needs only max(H,L)+1 words, including a possible carry.
+    constexpr std::size_t capacity = EqualScale ? std::max(H, L) + 1u : H + L + 1u;
+    std::array<BigUnsigned::Limb, capacity> words{};
+    bool sticky = false;
+    unsigned shift = 0u;
+    if constexpr (EqualScale) {
+        std::copy_n(high, H, words.begin());
+    } else {
+        const auto gap = static_cast<std::uint64_t>(high_scale) -
+                         static_cast<std::uint64_t>(low_scale);
+        const auto padding = (p > high_bits ? p - high_bits : 0u) + 3u;
+        sticky = gap >= low_bits + padding;
+        // The aligned exact magnitude fits H+L+1 limbs. The high
+        // input has at least two significant bits, so shift <= 64*(L+1).
+        shift = static_cast<unsigned>(sticky ? padding : gap);
+        const auto word = shift / 64u;
+        const auto offset = shift % 64u;
+        if constexpr (H == 1u) {
+            words[word] = high[0u] << offset;
+            if (offset != 0u)
+                words[word + 1u] = high[0u] >> (64u - offset);
+        } else {
+            for (std::size_t i = 0u; i < H; ++i) {
+                words[word + i] |= high[i] << offset;
+                if (offset != 0u)
+                    words[word + i + 1u] |= high[i] >> (64u - offset);
+            }
+        }
     }
     const auto low_word = [&](std::size_t i) -> BigUnsigned::Limb {
         return sticky ? static_cast<BigUnsigned::Limb>(i == 0u) : low[i];
@@ -457,6 +473,25 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
         }
         for (std::size_t i = L; carry && i < words.size(); ++i)
             carry = ++words[i] == 0u;
+    } else if constexpr (L == 1u) {
+        // A one-word low operand can exceed the aligned high magnitude
+        // only if all higher words are zero. Restore the scalar borrow
+        // path used by N3a.1 instead of comparing every word then selecting
+        // both subtraction operands in a generic multiword loop.
+        const auto rhs = low_word(0u);
+        bool reverse = words[0u] < rhs;
+        for (std::size_t i = 1u; reverse && i < capacity; ++i)
+            reverse = words[i] == 0u;
+        if (reverse) {
+            words[0u] = rhs - words[0u];
+            result._negative = low_negative;
+        } else {
+            const auto before = words[0u];
+            words[0u] -= rhs;
+            bool borrow = before < rhs;
+            for (std::size_t i = 1u; borrow && i < capacity; ++i)
+                borrow = words[i]-- == 0u;
+        }
     } else {
         // Compare the aligned integers before subtracting. A reversed
         // difference fits within the low operand's L-word storage.
@@ -483,9 +518,14 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
         if (!high_larger)
             result._negative = low_negative;
     }
-    auto used = words.size();
-    while (used != 0u && words[used - 1u] == 0u)
-        --used;
+    std::size_t used;
+    if constexpr (capacity == 3u) {
+        used = words[2u] != 0u ? 3u : words[1u] != 0u ? 2u : words[0u] != 0u ? 1u : 0u;
+    } else {
+        used = capacity;
+        while (used != 0u && words[used - 1u] == 0u)
+            --used;
+    }
     if (used == 0u) {
         result.set_zero(mode == Rounding::Downward);
         return result;
@@ -714,6 +754,12 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
         const Exponent product_scale = checked_add(a._exponent, b._exponent);
         std::array<BigUnsigned::Limb, 2u> product{};
         BigUnsigned::mul_into(a._significand.limbs(), b._significand.limbs(), product);
+        // Coincident scales require no alignment, product bit-length
+        // inspection or one/two-word dispatch. The same kernel accepts
+        // the zero-padded exact product and rounds only the final sum.
+        if (product_scale == c._exponent)
+            return short_aligned_sum<2u, 1u, true>(product.data(), c._significand.limbs().data(),
+                0u, 0u, product_scale, c._exponent, neg, c._negative, p, mode);
         const auto used = product[1u] == 0u ? 1u : 2u;
         const auto product_bits = static_cast<std::uint64_t>(
             (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(product[used - 1u])));

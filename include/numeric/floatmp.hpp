@@ -296,7 +296,8 @@ class Float<MultiplePrecision> {
     static void round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
                             Exponent scale, Rounding mode);
     //! Align two short exact magnitudes and round their signed sum once.
-    template<std::size_t H, std::size_t L>
+    //! EqualScale specializes the same kernel for coincident input exponents.
+    template<std::size_t H, std::size_t L, bool EqualScale = false>
     static FloatMP short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
                                     std::uint64_t high_bits, std::uint64_t low_bits,
                                     Exponent high_scale, Exponent low_scale,

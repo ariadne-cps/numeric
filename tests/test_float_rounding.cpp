@@ -3123,6 +3123,40 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
             }
         }
     }
+    // Coincident scales: a one-word product padded to two limbs must
+    // still support carry into the next word, reversed difference and
+    // exact signed-zero cancellation. A full two-word product exercises
+    // carry and borrow between its low and high limbs.
+    const MultiplePrecision p32(32u), p33(33u), p64(64u);
+    const Integer radix = pow(Integer(2), Nat(32u));
+    const FloatMP max_word(radix * radix - Integer(1), p64);
+    const FloatMP leading_word(pow(Integer(2), Nat(63u)), p64);
+    const std::array<std::pair<FloatMP, FloatMP>, 3u> factors{{
+        {FloatMP(radix - Integer(1), p32), FloatMP(radix + Integer(1), p33)},
+        {FloatMP(2, MultiplePrecision(2u)), FloatMP(2, MultiplePrecision(2u))},
+        {max_word, max_word}
+    }};
+    for (const auto& pair: factors) {
+        const auto& a = pair.first;
+        const auto& b = pair.second;
+        const MultiplePrecision pr(std::min(a.precision().bits(), b.precision().bits()));
+        for (const FloatMP& signed_a: {a, -a}) {
+            for (const FloatMP& c: {max_word, -max_word, leading_word, -leading_word}) {
+                ARIADNE_TESTING_PROVE(signed_a.exponent() + b.exponent() == c.exponent());
+                const Rational exact = static_cast<Rational>(signed_a) *
+                                       static_cast<Rational>(b) + static_cast<Rational>(c);
+                for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                 FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                    const FloatMP actual = fma(mode, signed_a, b, c);
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), pr);
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual, FloatMP(exact, mode, pr));
+                    if (exact == Rational(0))
+                        ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), mode == FloatMP::ROUND_DOWNWARD);
+                }
+            }
+        }
+    }
+
     // Both exponent-extreme directions without constructing a huge Rational.
     for (unsigned bits: {2u, 53u, 64u}) {
         const MultiplePrecision pr(bits);

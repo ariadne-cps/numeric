@@ -12819,3 +12819,61 @@ Acceptance requires preservation of the already measured
 N3a.1 gains as well as a material FMA improvement. No
 Format, dependency or downstream changes. CI and local
 timings pending.
+
+
+### N3b.1 performance decision (28 December 2026)
+
+Recomputed the four local ABBA logs (2/24/53/64/65/128,
+2,036 matched rows each, 20,000 iterations, 15 samples,
+3 warmups). Short FMA windows: 285/304 mean wins, 280
+strict wins, 13 strict losses, median time -35.143%
+(1.5419x speedup). Median speedup at MP53/64:
+2.1444x/2.1477x. All 96 ordinary short FloatMP/Rounded FMA
+rows improve strictly, combined median time -17.466%.
+Short add/sub windows: median -3.339%, 199/256 mean
+wins, 129 strict wins, 21 strict losses. Worst: MP64
+add gap 1 toward zero +57.957%, MP64 sub gap 63
+downward +16.681%. Of the 13 strict FMA losses, 11 are
+equal-scale and two MP53 same-sign gap 1 (nearest/up)
+are about +2.10/+2.25%. This corrects the earlier claim
+that all 13 were equal-scale. MP53 same-sign equal-scale
+toward zero 21.468 to 28.083 ns (+30.817%). Multilimb
+FMA window medians +2.998% at MP65, +4.062% at MP128;
+causation not established. Retain the shared kernel but
+recover the localized regressions before N4. Measured
+work estimate 83.414 s, 100.096 s with estimated warmups;
+no separate executable identity log supplied.
+N3a.1 all five workflows passed. N3b.1 CI at development
+start: Ubuntu in_progress, macOS success, Coverage success, Windows success, Sanitizers success.
+
+## N3b.2 -- Equal-scale and scalar-borrow specialization (28 December 2026)
+
+Base 702002e. Preserve the single short_aligned_sum kernel,
+adding an EqualScale compile-time parameter. When the exact
+product and the addend have identical stored exponents,
+FMA no longer determines the product width or selects the
+one/two-limb product path before alignment. The same
+kernel accepts a zero-padded two-limb product, directly
+copies its words into max(H,L)+1 local words, and omits the
+shift/sticky calculation. For other exponents preserve the
+N3b.1 cutoff and rounder. For L=1 restore the scalar
+comparison/borrow from N3a.1 (a reversed difference is
+possible only if all upper limbs are zero); for H=1
+write the aligned limbs directly. Use the same signed
+arithmetic and round_short; preserve exact cancellation,
+sign of zero, exponent checks, overflow and fallback
+semantics. No new arithmetic backend or ISA specialization.
+The general multilimb source path is unchanged, so any
+remaining wide control effect requires measurement; do
+not claim it has been resolved through code layout.
+
+Add explicit equal-scale Rational-reference checks for
+a padded one-word product, reversal and cancellation,
+and carry/borrow of a full two-word product, all four
+rounding modes. Retain the exact previous lifecycle
+benchmark source. Compare against 702002e with the same
+reduced width set; assess equal-scale FMA, MP64 short
+add/sub regressions, nonzero gaps and wider controls.
+Do not start a prolonged instruction-tuning campaign.
+CI and local performance qualification pending. No
+Format, dependency or downstream changes.
