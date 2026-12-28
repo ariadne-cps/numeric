@@ -632,9 +632,25 @@ class Bounds
     /** @brief Return the quotient. */
     friend Bounds<F> operator/(const F& x1, const F& x2) { return div(x1, x2); }
     /** @brief Return the sum of the operands. */
-    friend Bounds<F> add(const F& x1, const F& x2) { return Bounds<F>{add(down, x1, x2), add(up, x1, x2)}; }
+    friend Bounds<F> add(const F& x1, const F& x2) {
+        if constexpr (std::is_same_v<F, FloatMP>) {
+            Bounds<F> result(WorkingEndpoints{}, min(x1.precision(), x2.precision()));
+            floatmp_add_sub_roundings(x1, x2, false, result._l, result._u, nullptr);
+            return result;
+        } else {
+            return Bounds<F>{add(down, x1, x2), add(up, x1, x2)};
+        }
+    }
     /** @brief Return the difference of the operands. */
-    friend Bounds<F> sub(const F& x1, const F& x2) { return Bounds<F>{sub(down, x1, x2), sub(up, x1, x2)}; }
+    friend Bounds<F> sub(const F& x1, const F& x2) {
+        if constexpr (std::is_same_v<F, FloatMP>) {
+            Bounds<F> result(WorkingEndpoints{}, min(x1.precision(), x2.precision()));
+            floatmp_add_sub_roundings(x1, x2, true, result._l, result._u, nullptr);
+            return result;
+        } else {
+            return Bounds<F>{sub(down, x1, x2), sub(up, x1, x2)};
+        }
+    }
     /** @brief Return the product of the operands. */
     friend Bounds<F> mul(const F& x1, const F& x2) {
         if constexpr (std::is_same_v<F, FloatMP>) {

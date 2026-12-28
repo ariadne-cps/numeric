@@ -468,16 +468,29 @@ FloatMP FloatMP::sub(const FloatMP& a, const FloatMP& b,
     return add_sub(a, b, p, mode, true);
 }
 
+template<bool Multiple>
+void FloatMP::round_sum_zero(FloatMP& result, Rounding mode, FloatMP* upper, FloatMP* nearest) {
+    if constexpr (Multiple) {
+        result.set_zero(true);
+        upper->set_zero(false);
+        if (nearest != nullptr)
+            nearest->set_zero(false);
+    } else {
+        result.set_zero(mode == Rounding::Downward);
+    }
+}
+
 // H and L are the supplied buffer lengths (one or two limbs); their
 // canonical bit lengths may be smaller. The operands are nonzero and
 // high_scale >= low_scale. The same alignment/rounding kernel serves
 // add/sub and the exact product plus addend of FMA.
-template<std::size_t H, std::size_t L, bool EqualScale>
+template<std::size_t H, std::size_t L, bool EqualScale, bool Multiple>
 FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
                                     std::uint64_t high_bits, std::uint64_t low_bits,
                                     Exponent high_scale, Exponent low_scale,
                                     bool high_negative, bool low_negative,
-                                    unsigned long p, Rounding mode) {
+                                    unsigned long p, Rounding mode,
+                                    FloatMP* upper, FloatMP* nearest) {
     static_assert(H >= 1u && L >= 1u && H + L <= 3u);
     // Equal-scale callers need neither bit widths nor a sticky decision.
     // The high input may be zero-padded in that instantiation. The sum
@@ -580,12 +593,15 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
             --used;
     }
     if (used == 0u) {
-        result.set_zero(mode == Rounding::Downward);
+        round_sum_zero<Multiple>(result, mode, upper, nearest);
         return result;
     }
     const BigUnsigned::LimbView magnitude(words.data(), used);
     if (!sticky) {
-        round_short(result, magnitude, low_scale, mode);
+        if constexpr (Multiple)
+            round_magnitude_multiple(result, *upper, nearest, magnitude, low_scale);
+        else
+            round_short(result, magnitude, low_scale, mode);
     } else {
         // Do not materialize high_scale-padding, which can underflow
         // although the normalized exponent is representable.
@@ -593,31 +609,75 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
             (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(words[used - 1u])));
         const auto unrounded = width - static_cast<Exponent>(p);
         const auto base = checked_add(high_scale, unrounded - static_cast<Exponent>(shift));
-        round_short(result, magnitude, 0, mode);
-        if (result._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
-            return infinity(p, result._negative);
-        result._exponent = checked_add(base, result._exponent - unrounded);
+        if constexpr (Multiple)
+            round_magnitude_multiple(result, *upper, nearest, magnitude, 0);
+        else
+            round_short(result, magnitude, 0, mode);
+        const auto restore_scale = [&](FloatMP& value) {
+            if (value._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
+                value = infinity(p, value._negative);
+            else
+                value._exponent = checked_add(base, value._exponent - unrounded);
+        };
+        restore_scale(result);
+        if constexpr (Multiple) {
+            restore_scale(*upper);
+            if (nearest != nullptr)
+                restore_scale(*nearest);
+        }
     }
     return result;
 }
 
 FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
                          unsigned long p, Rounding mode, bool subtract) {
+    return add_sub_impl<false>(a, b, p, mode, subtract, nullptr, nullptr);
+}
+
+void floatmp_add_sub_roundings(const FloatMP& a, const FloatMP& b, bool subtract,
+                               FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
+    lower = FloatMP::add_sub_impl<true>(a, b, lower._precision, FloatMP::Rounding::Downward,
+                                      subtract, &upper, nearest);
+}
+
+template<bool Multiple>
+FloatMP FloatMP::add_sub_impl(const FloatMP& a, const FloatMP& b,
+                              unsigned long p, Rounding mode, bool subtract,
+                              FloatMP* upper, FloatMP* nearest) {
     const bool b_negative = b._negative != subtract;
+    const auto uniform = [&](FloatMP value) {
+        if constexpr (Multiple)
+            complete_roundings(value, *upper, nearest, false, false);
+        return value;
+    };
     if (a.is_nan() || b.is_nan())
-        return nan(p);
+        return uniform(nan(p));
     if (a.is_inf() || b.is_inf()) {
         if (a.is_inf() && b.is_inf() && a._negative != b_negative)
-            return nan(p);
-        return infinity(p, a.is_inf() ? a._negative : b_negative);
+            return uniform(nan(p));
+        return uniform(infinity(p, a.is_inf() ? a._negative : b_negative));
     }
     if (a.is_zero() && b.is_zero()) {
-        return zero(p, a._negative == b_negative ? a._negative : mode == Rounding::Downward);
+        if (a._negative == b_negative)
+            return uniform(zero(p, a._negative));
+        FloatMP result(p);
+        round_sum_zero<Multiple>(result, mode, upper, nearest);
+        return result;
     }
-    if (a.is_zero())
-        return FloatMP(subtract ? negate(b) : b, mode, PrecisionType(p));
-    if (b.is_zero())
-        return FloatMP(a, mode, PrecisionType(p));
+    if (a.is_zero() || b.is_zero()) {
+        if constexpr (Multiple) {
+            const FloatMP& value = a.is_zero() ? b : a;
+            FloatMP result(p);
+            result._negative = a.is_zero() ? b_negative : a._negative;
+            result._significand = value._significand;
+            round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), value._exponent);
+            return result;
+        } else {
+            if (a.is_zero())
+                return FloatMP(subtract ? negate(b) : b, mode, PrecisionType(p));
+            return FloatMP(a, mode, PrecisionType(p));
+        }
+    }
 
     // Align the exact integers for ordinary gaps; for immense gaps use
     // a rigorously small, signed sticky term before a single rounding.
@@ -638,10 +698,10 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
     const std::uint64_t low_bits = static_cast<std::uint64_t>(low._precision);
 
     if (p <= 64u && high_bits <= 64u && low_bits <= 64u) {
-        return short_aligned_sum<1u, 1u>(high._significand.limbs().data(),
+        return short_aligned_sum<1u, 1u, false, Multiple>(high._significand.limbs().data(),
                                          low._significand.limbs().data(),
                                          high_bits, low_bits, high._exponent, low._exponent,
-                                         high_negative, low_negative, p, mode);
+                                         high_negative, low_negative, p, mode, upper, nearest);
     }
 
     const bool far_apart = gap > high_bits && gap - high_bits > low_bits &&
@@ -670,16 +730,29 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
         FloatMP result(p);
         result._negative = exact.negative();
         result._significand = exact.magnitude();
-        round_scaled_integer(result, 0, mode);
-        const Integer exponent = scale + Integer(result._exponent);
-        if (cmp(exponent, Integer(maximum)) == Comparison::GREATER)
-            return infinity(p, result._negative);
-        const auto magnitude = exponent.magnitude().is_zero()
-                                 ? std::uint64_t{0}
-                                 : exponent.magnitude().limb(0u);
-        result._exponent = exponent.negative()
-                             ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
-                             : static_cast<Exponent>(magnitude);
+        if constexpr (Multiple)
+            round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), 0);
+        else
+            round_scaled_integer(result, 0, mode);
+        const auto restore_scale = [&](FloatMP& value) {
+            const Integer exponent = scale + Integer(value._exponent);
+            if (cmp(exponent, Integer(maximum)) == Comparison::GREATER) {
+                value = infinity(p, value._negative);
+            } else {
+                const auto magnitude = exponent.magnitude().is_zero()
+                                         ? std::uint64_t{0}
+                                         : exponent.magnitude().limb(0u);
+                value._exponent = exponent.negative()
+                                     ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
+                                     : static_cast<Exponent>(magnitude);
+            }
+        };
+        restore_scale(result);
+        if constexpr (Multiple) {
+            restore_scale(*upper);
+            if (nearest != nullptr)
+                restore_scale(*nearest);
+        }
         return result;
     }
 
@@ -710,7 +783,9 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
                 result._negative = !result._negative;
         }
         if (result._significand.is_zero())
-            result.set_zero(mode == Rounding::Downward);
+            round_sum_zero<Multiple>(result, mode, upper, nearest);
+        else if constexpr (Multiple)
+            round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), low._exponent);
         else
             round_scaled_integer(result, low._exponent, mode);
         return result;
@@ -734,17 +809,20 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
         }
     }
     if (aligned.is_zero()) {
-        result.set_zero(mode == Rounding::Downward);
+        round_sum_zero<Multiple>(result, mode, upper, nearest);
         return result;
     }
     result._significand = std::move(aligned);
-    round_scaled_integer(result, low._exponent, mode);
+    if constexpr (Multiple)
+        round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), low._exponent);
+    else
+        round_scaled_integer(result, low._exponent, mode);
     return result;
 }
 
 // Read rounding evidence before the truncating rounder can overwrite
-// the borrowed exact product. The adjacent endpoint and nearest value
-// come from the same retained significand, not a second multiplication.
+// the borrowed exact magnitude. Both directed endpoints and the nearest
+// value come from the same retained significand.
 void FloatMP::round_magnitude_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
                                      BigUnsigned::LimbView magnitude, Exponent scale) {
     const auto precision = lower._precision;

@@ -450,6 +450,34 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
            [&](unsigned i) { return div(mp_alternate[i % pool_size], binary_divisor); });
     record(selection, runner, bits, "point_ball", "div", "binary_scaling",
            [&](unsigned i) { return Operations<V>::_div(mp_alternate[i % pool_size], binary_divisor, pr); });
+    // Coupled signed sums: ordinary distinct operands and controlled
+    // alignment gaps, including cancellation and signed-sticky paths.
+    std::vector<V> ball_divisors;
+    for (const auto& divisor: ratio_divisors)
+        ball_divisors.emplace_back(divisor);
+    const auto point_sums = [&](const char* label, const std::vector<FloatMP>& a,
+                                const std::vector<V>& balls) {
+        record(selection, runner, bits, "point_bounds", "add", label,
+               [&](unsigned i) { return add(a[i % pool_size], ratio_divisors[i % pool_size]); });
+        record(selection, runner, bits, "point_bounds", "sub", label,
+               [&](unsigned i) { return sub(a[i % pool_size], ratio_divisors[i % pool_size]); });
+        record(selection, runner, bits, "ball", "add", label,
+               [&](unsigned i) { return add(balls[i % pool_size], ball_divisors[i % pool_size]); });
+        record(selection, runner, bits, "ball", "sub", label,
+               [&](unsigned i) { return sub(balls[i % pool_size], ball_divisors[i % pool_size]); });
+    };
+    point_sums("sparse", mp_values, ball_sparse);
+    point_sums("dense", mp_alternate, ball_dense);
+    for (unsigned gap: {0u, 1u, 64u, 1024u}) {
+        std::vector<FloatMP> shifted;
+        for (const auto& value: gap_low)
+            shifted.emplace_back(shft(value, -static_cast<Int>(gap)));
+        const auto label = "gap_" + std::to_string(gap);
+        record(selection, runner, bits, "point_bounds", "add", label.c_str(),
+               [&](unsigned i) { return add(gap_high[i % pool_size], shifted[i % pool_size]); });
+        record(selection, runner, bits, "point_bounds", "sub", label.c_str(),
+               [&](unsigned i) { return sub(gap_high[i % pool_size], shifted[i % pool_size]); });
+    }
     const auto measure_bounds = [&](const char* label, const std::vector<B>& a,
                                     const std::vector<B>& b) {
         record(selection, runner, bits, "bounds", "add", label,

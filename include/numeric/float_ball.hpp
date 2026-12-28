@@ -753,11 +753,24 @@ struct Operations<Ball<F, FE>> {
 #endif
     }
 
+    //! Round one signed sum to nearest and both directed endpoints.
+    template<bool Subtract>
+    static std::array<F, 3u> _rounded_sum(const F& x, const F& y) {
+        if constexpr (std::is_same_v<F, FloatMP>) {
+            const typename F::PrecisionType pr(min(x.precision(), y.precision()));
+            std::array<F, 3u> result{F(pr), F(pr), F(pr)};
+            floatmp_add_sub_roundings(x, y, Subtract, result[2u], result[1u], &result[0u]);
+            return result;
+        } else if constexpr (Subtract) {
+            return {sub(near, x, y), sub(up, x, y), sub(down, x, y)};
+        } else {
+            return {add(near, x, y), add(up, x, y), add(down, x, y)};
+        }
+    }
+
     /** @brief Return the sum of the operands. */
     static Ball<F, FE> _add(const Ball<F, FE>& x, const Ball<F, FE>& y) {
-        auto rv = add(near, x._v, y._v);
-        auto ru = add(up, x._v, y._v);
-        auto rl = add(down, x._v, y._v);
+        auto [rv, ru, rl] = _rounded_sum<false>(x._v, y._v);
         auto se = add(up, x._e, y._e);
         auto ae = hlf(FE(sub(up, ru, rl), up, se.precision()));
         auto re = add(up, ae, se);
@@ -766,9 +779,7 @@ struct Operations<Ball<F, FE>> {
 
     /** @brief Return the difference of the operands. */
     static Ball<F, FE> _sub(const Ball<F, FE>& x, const Ball<F, FE>& y) {
-        auto rv = sub(near, x._v, y._v);
-        auto ru = sub(up, x._v, y._v);
-        auto rl = sub(down, x._v, y._v);
+        auto [rv, ru, rl] = _rounded_sum<true>(x._v, y._v);
         auto ae = _make_error(hlf(sub(up, ru, rl)));
         auto re = add(up, ae, add(up, x._e, y._e));
         return Ball<F, FE>(rv, re);
@@ -808,18 +819,14 @@ struct Operations<Ball<F, FE>> {
 
     /** @brief Return the sum of the operands. */
     static Ball<F, FE> _add(const F& x, const F& y, PRE pre) {
-        auto rv = add(near, x, y);
-        auto ru = add(up, x, y);
-        auto rl = add(down, x, y);
+        auto [rv, ru, rl] = _rounded_sum<false>(x, y);
         auto re = FE(hlf(sub(up, ru, rl)), up, pre);
         return Ball<F, FE>(rv, re);
     }
 
     /** @brief Return the difference of the operands. */
     static Ball<F, FE> _sub(const F& x, const F& y, PRE pre) {
-        auto rv = sub(near, x, y);
-        auto ru = sub(up, x, y);
-        auto rl = sub(down, x, y);
+        auto [rv, ru, rl] = _rounded_sum<true>(x, y);
         auto re = FE(hlf(sub(up, ru, rl)), up, pre);
         return Ball<F, FE>(rv, re);
     }

@@ -498,6 +498,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_short_fma_window();
     Void test_coupled_product_rounding();
     Void test_coupled_ratio_rounding();
+    Void test_coupled_sum_rounding();
     Void test_arithmetic();
     Void test_cosine();
     Void test_arctan();
@@ -3320,6 +3321,92 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
     check(-edge, one, false);
     ARIADNE_TESTING_PROVE(is_inf(div(up, edge, one)));
     ARIADNE_TESTING_PROVE(is_inf(div(down, -edge, one)));
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
+    const auto check_same = [&](const FloatMP& actual, const FloatMP& expected) {
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), expected.precision());
+        ARIADNE_TESTING_PROVE(actual.kind() == expected.kind());
+        if (!expected.is_nan()) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual, expected);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+        }
+    };
+    const auto check = [&](const FloatMP& a, const FloatMP& b, bool ordinary) {
+        const auto pr = min(a.precision(), b.precision());
+        for (bool subtract: {false, true}) {
+            const FloatMP lo = subtract ? sub(down, a, b) : add(down, a, b);
+            const FloatMP hi = subtract ? sub(up, a, b) : add(up, a, b);
+            const FloatMP mid = subtract ? sub(near, a, b) : add(near, a, b);
+            FloatMP actual_lo(pr), actual_hi(pr), actual_mid(pr);
+            floatmp_add_sub_roundings(a, b, subtract, actual_lo, actual_hi, &actual_mid);
+            check_same(actual_lo, lo);
+            check_same(actual_hi, hi);
+            check_same(actual_mid, mid);
+            const auto interval = subtract ? sub(a, b) : add(a, b);
+            check_same(interval.lower_raw(), lo);
+            check_same(interval.upper_raw(), hi);
+            if (ordinary) {
+                const Rational exact = subtract ? static_cast<Rational>(a) - static_cast<Rational>(b)
+                                                : static_cast<Rational>(a) + static_cast<Rational>(b);
+                // Rational has no signed zero. Compare numerical values
+                // independently, and compare the sign with scalar above.
+                ARIADNE_TESTING_EXPECT_EQUAL(lo, FloatMP(exact, FloatMP::ROUND_DOWNWARD, pr));
+                ARIADNE_TESTING_EXPECT_EQUAL(hi, FloatMP(exact, FloatMP::ROUND_UPWARD, pr));
+                ARIADNE_TESTING_EXPECT_EQUAL(mid, FloatMP(exact, FloatMP::ROUND_TO_NEAREST, pr));
+                using V = Ball<FloatMP, FloatMP>;
+                if (a.precision() == b.precision()) {
+                    const V x(a), y(b);
+                    const auto value = subtract ? sub(x, y) : add(x, y);
+                    check_same(value.value_raw(), mid);
+                    check_same(value.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, pr));
+                }
+                const auto point = subtract ? Operations<V>::_sub(a, b, pr) : Operations<V>::_add(a, b, pr);
+                check_same(point.value_raw(), mid);
+                check_same(point.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, pr));
+            }
+        }
+    };
+    const std::array<std::pair<unsigned, unsigned>, 12u> widths{{
+        {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
+        {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u},
+        {3u, 64u}, {64u, 3u}, {128u, 53u}
+    }};
+    for (const auto& pair: widths) {
+        const MultiplePrecision pa(pair.first), pb(pair.second);
+        const FloatMP a(pow(Integer(2), Nat(pair.first)) - Integer(1), pa);
+        const FloatMP b(pow(Integer(2), Nat(pair.second - 1u)), pb);
+        for (Int gap: {Int(-1024), Int(-129), Int(-64), Int(-1), Int(0), Int(1),
+                      Int(63), Int(64), Int(65), Int(128), Int(129), Int(1024)}) {
+            const FloatMP shifted = shft(b, gap);
+            for (const FloatMP& x: {a, -a})
+                for (const FloatMP& y: {shifted, -shifted})
+                    check(x, y, true);
+        }
+        const FloatMP za(0, pa), zb(0, pb), ia = FloatMP::inf(pa), ib = FloatMP::inf(pb);
+        const FloatMP one_a(1, pa), one_b(1, pb);
+        for (const FloatMP& x: {one_a, -one_a, a, -a}) {
+            for (const FloatMP& y: {one_b, -one_b, b, -b})
+                check(x, y, true);
+        }
+        for (const FloatMP& x: {za, -za, ia, -ia, FloatMP::nan(pa), a}) {
+            for (const FloatMP& y: {zb, -zb, ib, -ib, FloatMP::nan(pb), b})
+                check(x, y, false);
+        }
+    }
+    // Both signs of exact cancellation, and scale restoration at both
+    // native exponent limits. Avoid materializing enormous rationals.
+    for (unsigned bits: {2u, 53u, 64u, 65u, 128u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP largest = FloatMP::max(pr), smallest = FloatMP::min(pr);
+        for (const FloatMP& x: {largest, -largest})
+            for (const FloatMP& y: {smallest, -smallest})
+                check(x, y, false);
+        const FloatMP one(1, pr);
+        check(one, one, true);
+        check(one, -one, true);
+    }
 }
 
 template<class PR>
@@ -6285,6 +6372,10 @@ int main(int argc, char** argv) {
     suite.add("FloatMP / coupled ratio / directed and nearest", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
         fixture.test_coupled_ratio_rounding();
+    });
+    suite.add("FloatMP / coupled sum / directed and nearest", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_coupled_sum_rounding();
     });
     const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
                                                std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,

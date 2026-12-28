@@ -322,12 +322,16 @@ class Float<MultiplePrecision> {
                               Rounding mode, FloatMP* upper, FloatMP* nearest);
     //! Align two short exact magnitudes and round their signed sum once.
     //! EqualScale specializes the same kernel for coincident input exponents.
-    template<std::size_t H, std::size_t L, bool EqualScale = false>
+    template<std::size_t H, std::size_t L, bool EqualScale = false, bool Multiple = false>
     static FloatMP short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
                                     std::uint64_t high_bits, std::uint64_t low_bits,
                                     Exponent high_scale, Exponent low_scale,
                                     bool high_negative, bool low_negative,
-                                    unsigned long p, Rounding mode);
+                                    unsigned long p, Rounding mode,
+                                    FloatMP* upper = nullptr, FloatMP* nearest = nullptr);
+    //! Exact cancellation is negative zero only in downward rounding.
+    template<bool Multiple>
+    static void round_sum_zero(FloatMP& result, Rounding mode, FloatMP* upper, FloatMP* nearest);
     /** @brief Import a signed single-limb integer at the selected precision. */
     void import_integer_limb(std::uint64_t magnitude, bool negative, Rounding mode);
     /** @brief Compare with an exact signed integer magnitude. */
@@ -1177,6 +1181,9 @@ class Float<MultiplePrecision> {
     //! Internal coupled quotient rounding with the same output contract as multiplication.
     friend void floatmp_div_roundings(const FloatMP& a, const FloatMP& b,
                                      FloatMP& lower, FloatMP& upper, FloatMP* nearest);
+    //! Internal coupled addition/subtraction, with distinct outputs as for product.
+    friend void floatmp_add_sub_roundings(const FloatMP& a, const FloatMP& b, bool subtract,
+                                         FloatMP& lower, FloatMP& upper, FloatMP* nearest);
     /** @brief Return the quotient of the operands. */
     friend FloatMP div(RoundingModeType mode, const FloatMP& a, const FloatMP& b) {
         return div(a, b, a._precision < b._precision ? a._precision : b._precision, mode);
@@ -1224,6 +1231,11 @@ class Float<MultiplePrecision> {
     /** @brief Add or subtract according to the selected sign. */
     static FloatMP add_sub(const FloatMP& a, const FloatMP& b,
                            unsigned long precision, Rounding mode, bool subtract);
+    //! Common signed alignment producer for single and coupled rounding.
+    template<bool Multiple>
+    static FloatMP add_sub_impl(const FloatMP& a, const FloatMP& b,
+                                unsigned long precision, Rounding mode, bool subtract,
+                                FloatMP* upper, FloatMP* nearest);
     /** @brief Return the sum of the operands. */
     static FloatMP add(const FloatMP& a, const FloatMP& b,
                        unsigned long precision, Rounding mode);

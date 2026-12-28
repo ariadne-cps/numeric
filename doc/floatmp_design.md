@@ -13005,3 +13005,54 @@ The suspended storage redesign is not part of the
 active sequence of work. Retain it only as a
 contingency if future local measurements establish
 a storage bottleneck; omit it from progress reports.
+
+
+### N4a.2 performance acceptance (28 December 2026)
+
+Four local ABBA logs (2,124 matched rows each, 53/64/65/
+128/256/512 bits, 10,000 iterations, 15 samples, 3
+warmups): 48/48 strict target wins, median time -40.67%
+(1.69x), maximum speedup 2.13x. Excluding binary-scaling
+classes, median speedup 1.83x. Target median reductions
+by width: 26.58%, 26.20%, 45.63%, 47.32%, 45.17%,
+45.42%. Prior coupled products median -0.42%; short
+add/sub/FMA +0.04%; 2,070 controls median 0.00%, 16
+strict losses exceeding 10%. Bounds rec(crossing)
+anomaly recurred; alternate_large copy-assignment
+anomaly disappeared. No standalone scalar division
+benchmark in this campaign. Estimated measured work
+87.18 s (104.61 s with estimated warmups); executable
+identity not supplied. Retain the coupled ratio design.
+Performance acceptance is distinct from full CI status.
+Windows Debug required explicit constexpr alternatives;
+at N4a.3 start, Sanitizers in_progress, macOS success, Ubuntu success, Windows success, Coverage success.
+The maintainer authorizes development while qualification
+is pending; address any known functional failure first.
+
+## N4a.3 -- Coupled signed sum rounding (28 December 2026)
+
+Use one add_sub_impl<Multiple> and the existing short
+aligned sum kernel (additional compile-time Multiple
+parameter); share exact/sticky alignment with scalar
+add/sub and retain the existing FMA scalar instantiations.
+For coupled outputs use round_magnitude_multiple and
+complete_roundings, as in product and binary ratio.
+Signed cancellation yields negative zero only for the
+downward endpoint; equal-sign zeros preserve their sign.
+One zero operand uses the exact magnitude of the other,
+including destination narrowing. Restore the native
+exponent separately for each rounded endpoint in the
+signed-sticky paths, preserving carry to infinity and
+the existing checked unrounded exponent contract.
+Do not add singleton detection or change general
+interval endpoint arithmetic. Adopt the coupled sum in
+raw point Bounds add/sub and both Ball sum/difference
+overloads, preserving the existing error propagation
+and FloatDP arithmetic. Add exact Rational and scalar
+compatibility tests for mixed widths, signed specials,
+cancellation, large gaps, rounding and exponent edges.
+Extend the same local lifecycle benchmark by 16 point
+sum classes per precision, with prior controls retained.
+No downstream, dependencies, Format or CI measurement
+changes. Functional and performance qualification
+pending.
