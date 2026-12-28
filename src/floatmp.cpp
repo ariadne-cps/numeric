@@ -350,39 +350,40 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
             complete_roundings(result, *upper, nearest, inexact,
                                nearest != nullptr && inexact && nearest_increment());
             return result;
-        }
-        bool increment = false;
-        if (remainder != 0u) {
-            switch (mode.value()) {
-                case Rounding::ToNearest:
-                    increment = nearest_increment();
-                    break;
-                case Rounding::Downward:
-                    increment = negative;
-                    break;
-                case Rounding::Upward:
-                    increment = !negative;
-                    break;
-                default: // TowardZero: the fourth value of the closed rounding type.
-                    break;
+        } else {
+            bool increment = false;
+            if (remainder != 0u) {
+                switch (mode.value()) {
+                    case Rounding::ToNearest:
+                        increment = nearest_increment();
+                        break;
+                    case Rounding::Downward:
+                        increment = negative;
+                        break;
+                    case Rounding::Upward:
+                        increment = !negative;
+                        break;
+                    default: // TowardZero: the fourth value of the closed rounding type.
+                        break;
+                }
             }
+            result._exponent = checked_add(scale, k - static_cast<Exponent>(precision - 1u));
+            if (increment)
+                ++retained;
+            // The normalized quotient is positive. At p=64 it cannot reach
+            // UINT64_MAX: for k<0, its gap below 2^64 is >=2^64/d>1.
+            // For k>=0, q=UINT64_MAX would force S=2^(63-k)>=d;
+            // the gap is then >=S/d>=1, with equality only for the excluded
+            // power-of-two denominator d=S. Increment therefore cannot wrap.
+            if (precision < 64u && retained == (std::uint64_t{1} << precision)) {
+                retained = std::uint64_t{1} << (precision - 1u);
+                if (result._exponent == std::numeric_limits<Exponent>::max())
+                    return infinity(precision, negative);
+                result._exponent = checked_add(result._exponent, 1);
+            }
+            result._significand = BigUnsigned(retained);
+            return result;
         }
-        result._exponent = checked_add(scale, k - static_cast<Exponent>(precision - 1u));
-        if (increment)
-            ++retained;
-        // The normalized quotient is positive. At p=64 it cannot reach
-        // UINT64_MAX: for k<0, its gap below 2^64 is >=2^64/d>1.
-        // For k>=0, q=UINT64_MAX would force S=2^(63-k)>=d;
-        // the gap is then >=S/d>=1, with equality only for the excluded
-        // power-of-two denominator d=S. Increment therefore cannot wrap.
-        if (precision < 64u && retained == (std::uint64_t{1} << precision)) {
-            retained = std::uint64_t{1} << (precision - 1u);
-            if (result._exponent == std::numeric_limits<Exponent>::max())
-                return infinity(precision, negative);
-            result._exponent = checked_add(result._exponent, 1);
-        }
-        result._significand = BigUnsigned(retained);
-        return result;
     }
 
     Exponent k = checked_sub(floatmp_exponent_from_bit_length(n.bit_length()),
@@ -418,36 +419,37 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
         result._significand = std::move(quotient);
         complete_roundings(result, *upper, nearest, inexact, nearest_away);
         return result;
-    }
-    bool increment = false;
-    if (!remainder.is_zero()) {
-        switch (mode.value()) {
-            case Rounding::ToNearest:
-                increment = nearest_increment();
-                break;
-            case Rounding::Downward:
-                increment = result._negative;
-                break;
-            case Rounding::Upward:
-                increment = !result._negative;
-                break;
-            default: // TowardZero: the fourth value of the closed rounding type.
-                break;
+    } else {
+        bool increment = false;
+        if (!remainder.is_zero()) {
+            switch (mode.value()) {
+                case Rounding::ToNearest:
+                    increment = nearest_increment();
+                    break;
+                case Rounding::Downward:
+                    increment = result._negative;
+                    break;
+                case Rounding::Upward:
+                    increment = !result._negative;
+                    break;
+                default: // TowardZero: the fourth value of the closed rounding type.
+                    break;
+            }
         }
-    }
-    if (increment)
-        quotient = add_big_unsigned(quotient, BigUnsigned(1u));
-    result._exponent = checked_add(
-        scale, checked_sub(k, static_cast<Exponent>(precision - 1u)));
-    if (quotient.bit_length() > precision) {
-        quotient = shift_right(quotient, 1u);
-        if (result._exponent == std::numeric_limits<Exponent>::max()) {
-            return infinity(precision, result._negative);
+        if (increment)
+            quotient = add_big_unsigned(quotient, BigUnsigned(1u));
+        result._exponent = checked_add(
+            scale, checked_sub(k, static_cast<Exponent>(precision - 1u)));
+        if (quotient.bit_length() > precision) {
+            quotient = shift_right(quotient, 1u);
+            if (result._exponent == std::numeric_limits<Exponent>::max()) {
+                return infinity(precision, result._negative);
+            }
+            result._exponent = checked_add(result._exponent, 1);
         }
-        result._exponent = checked_add(result._exponent, 1);
+        result._significand = std::move(quotient);
+        return result;
     }
-    result._significand = std::move(quotient);
-    return result;
 }
 
 FloatMP FloatMP::negate(FloatMP x) {
