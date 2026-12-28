@@ -11911,3 +11911,38 @@ per-class median and MAD, and record revision and executable hashes.
 Functional build and local timing pending; no speedup claimed yet.
 No downstream propagation, no timing in CI, no documentation-only
 commit or formatting intervention.
+
+### N1c.1 qualification update and Windows benchmark portability (28 December 2026)
+
+Local ABBA results supplied by the maintainer, OLD 11a9c17 and NEW
+d051998 as prescribed in the instructions. Prior analysis of the four
+logs found 1,408 configurations per run: 1,056 affected and 352
+controls. Using the mean of the two run medians for each variant,
+all 1,056 affected configurations improved (1,054 with both NEW
+medians below both OLD medians). Median speedup 4.44x, MP53 5.24x;
+range 1.16x to 10.52x. Median ratios by p:
+2:3.985, 24:4.054, 52:4.055, 53:5.244, 54:4.212, 64:4.203,
+65:4.229, 128:4.369, 256:5.379, 257:5.075, 512:4.881.
+Median time changes of unchanged MP/MP53 and MP/Rational controls
+were -0.78% and -0.84%, respectively. No systematic control
+regression established; no additional local run requested.
+These observations cover the measured classes and host only.
+The logs do not themselves establish the executable hashes.
+
+At d051998 Ubuntu, macOS, Coverage and Sanitizers succeeded.
+Windows Debug succeeded on x86 and ARM, while both Release jobs
+failed building benchmarks. The maintainer supplied the MSVC
+diagnostic C4459, promoted to C2220 by /WX: the local name
+infinity shadows Ariadne::infinity declared in real.hpp.
+Rename the local binary64 special values to dp_infinity_value
+and dp_nan_value (the latter proactively), preserving all workload
+labels, inputs, operations and measurement settings. No production
+arithmetic change and no suppression of compiler warnings.
+New Windows build qualification pending.
+
+The maintainer manually disabled Format during N0–N7 on
+28 December 2026 (workflow state verified disabled_manually).
+Do not treat Format as an intermediate gate or run apply-format
+on the maintainer's behalf. Re-enable and qualify formatting before
+campaign closure. No dependency propagation or documentation-only
+commit.

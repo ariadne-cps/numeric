@@ -97,19 +97,19 @@ void measure_comparisons(unsigned bits, const AriadneBenchmark::AbsoluteSelectio
         };
         const auto one = binary(1023u, 0u);
         const auto zero_dp = binary(0u, 0u);
-        const auto infinity = binary(2047u, 0u);
-        const auto nan = binary(2047u, hidden >> 1u);
+        const auto dp_infinity_value = binary(2047u, 0u);
+        const auto dp_nan_value = binary(2047u, hidden >> 1u);
         const FloatMP mp_one(1, pr);
         const FloatMP mp_zero(0, pr);
         measure("zero_equal", [&](unsigned) { return std::pair{mp_zero, zero_dp}; }, false, true);
         measure("mp_zero", [&](unsigned) { return std::pair{mp_zero, one}; });
         measure("dp_zero", [&](unsigned) { return std::pair{mp_one, zero_dp}; });
-        measure("infinity_equal", [&](unsigned) { return std::pair{FloatMP(infinity, pr), infinity}; });
-        measure("infinity_opposite", [&](unsigned) { return std::pair{FloatMP(infinity, pr), infinity}; }, false, true);
-        measure("mp_infinity", [&](unsigned) { return std::pair{FloatMP(infinity, pr), one}; });
-        measure("dp_infinity", [&](unsigned) { return std::pair{mp_one, infinity}; });
-        measure("mp_nan", [&](unsigned) { return std::pair{FloatMP(nan, pr), one}; });
-        measure("dp_nan", [&](unsigned) { return std::pair{mp_one, nan}; });
+        measure("infinity_equal", [&](unsigned) { return std::pair{FloatMP(dp_infinity_value, pr), dp_infinity_value}; });
+        measure("infinity_opposite", [&](unsigned) { return std::pair{FloatMP(dp_infinity_value, pr), dp_infinity_value}; }, false, true);
+        measure("mp_infinity", [&](unsigned) { return std::pair{FloatMP(dp_infinity_value, pr), one}; });
+        measure("dp_infinity", [&](unsigned) { return std::pair{mp_one, dp_infinity_value}; });
+        measure("mp_nan", [&](unsigned) { return std::pair{FloatMP(dp_nan_value, pr), one}; });
+        measure("dp_nan", [&](unsigned) { return std::pair{mp_one, dp_nan_value}; });
         measure("opposite_sign", [&](unsigned i) {
             const auto v = binary(1023u, i);
             return std::pair{FloatMP(v, pr), v};
