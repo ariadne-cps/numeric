@@ -5569,6 +5569,83 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / exact mixed binary64 arithmetic", [](Ariadne::Testing::Context&) {
+        constexpr std::uint64_t hidden = std::uint64_t{1} << 52u;
+        std::vector<ExactDouble> binary_values;
+        for (unsigned field: {0u, 1u, 511u, 1022u, 1023u, 1024u, 1535u, 2046u, 2047u}) {
+            for (std::uint64_t fraction: {std::uint64_t{0}, std::uint64_t{1},
+                                         hidden >> 1u, hidden - 1u}) {
+                if (field == 2047u && fraction == 1u)
+                    continue; // Quiet NaNs only.
+                const auto raw = (static_cast<std::uint64_t>(field) << 52u) | fraction;
+                binary_values.emplace_back(std::bit_cast<double>(raw));
+                binary_values.emplace_back(std::bit_cast<double>(raw | (std::uint64_t{1} << 63u)));
+            }
+        }
+        RoundingSession<FloatMP> session;
+        for (unsigned bits: {2u, 24u, 52u, 53u, 54u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision pr(bits);
+            const auto require_same = [&](const FloatMP& actual, const FloatMP& expected) {
+                if (actual.precision() != pr || actual.kind() != expected.kind() ||
+                    actual.negative() != expected.negative() ||
+                    actual.exponent() != expected.exponent() ||
+                    compare(actual.significand(), expected.significand()) != 0)
+                    throw std::runtime_error("mixed binary64 arithmetic mismatch at bits=" +
+                                             std::to_string(bits));
+            };
+            const FloatMP one_mp(1, pr);
+            const FloatMP zero_mp(0, pr);
+            for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                   FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                FloatMP::set_rounding_mode(mode);
+                for (std::size_t i = 0u; i < binary_values.size(); ++i) {
+                    const auto& y = binary_values[i];
+                    const Rational q(y);
+                    const FloatDP y_dp(y, dp);
+                    const FloatMP lower(y, FloatMP::ROUND_DOWNWARD, pr);
+                    const FloatMP upper(y, FloatMP::ROUND_UPWARD, pr);
+                    const auto check = [&](const FloatMP& x) {
+                        const Rational r(x);
+                        // Preserve the established mixed-arithmetic contract:
+                        // one rounding of the exact result, with Rational's
+                        // canonical positive zero and special-value semantics.
+                        const auto verify = [&](const auto& rhs) {
+                            require_same(add(mode, x, rhs), FloatMP(r + q, mode, pr));
+                            require_same(add(mode, rhs, x), FloatMP(q + r, mode, pr));
+                            require_same(sub(mode, x, rhs), FloatMP(r - q, mode, pr));
+                            require_same(sub(mode, rhs, x), FloatMP(q - r, mode, pr));
+                            require_same(mul(mode, x, rhs), FloatMP(r * q, mode, pr));
+                            require_same(mul(mode, rhs, x), FloatMP(q * r, mode, pr));
+                            require_same(div(mode, x, rhs), FloatMP(r / q, mode, pr));
+                            require_same(div(mode, rhs, x), FloatMP(q / r, mode, pr));
+                        };
+                        verify(y);
+                        verify(y_dp);
+                    };
+                    for (const auto& x: {lower, upper, -lower, one_mp, -one_mp, zero_mp, -zero_mp,
+                                         FloatMP(binary_values[(13u * i + 7u) % binary_values.size()], pr),
+                                         FloatMP::inf(pr), -FloatMP::inf(pr), FloatMP::nan(pr)})
+                        check(x);
+                    if (lower.is_finite() && !lower.is_zero()) {
+                        check(next(down, lower));
+                        check(next(up, lower));
+                    }
+                }
+                // Native MP exponent limits cannot be exported to Rational.
+                // Exact identities must retain their exponent and sign.
+                const ExactDouble exact_one(1.0);
+                const ExactDouble exact_zero(-0.0);
+                for (const auto& x: {FloatMP::min(pr), -FloatMP::min(pr),
+                                     FloatMP::max(pr), -FloatMP::max(pr)}) {
+                    require_same(add(mode, x, exact_zero), x);
+                    require_same(sub(mode, exact_zero, x), -x);
+                    require_same(mul(mode, x, exact_one), x);
+                    require_same(mul(mode, exact_one, x), x);
+                    require_same(div(mode, x, exact_one), x);
+                }
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

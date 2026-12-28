@@ -1481,11 +1481,10 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
                               const ExactDouble& y, char operation, bool reverse) {
     const auto precision = x.precision();
     const auto bits = static_cast<unsigned long>(precision.bits());
-    // Binary64 is an exact dyadic at 53 bits, including subnormals.
-    // Rational import is bounded here and deliberately canonicalizes
-    // signed zero, as the previous mixed arithmetic did.
-    const Rational q(y);
-    const FloatMP binary(q, ROUND_TO_NEAREST, MultiplePrecision(53_bits));
+    // Import the exact binary64 operand directly (N1a), including
+    // subnormals, at its own precision. Do not round it to x's precision.
+    // The finite nonzero paths need no Rational representation.
+    const FloatMP binary(y, ROUND_TO_NEAREST, MultiplePrecision(53_bits));
     const bool additive = operation == '+' || operation == '-';
     if (x.is_finite() && !x.is_zero() && binary.is_zero() && additive)
         return reverse && operation == '-' ? -x : x;
@@ -1494,6 +1493,9 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
         // For all remaining special cases a finite nonzero x can be
         // replaced by its sign: the exact result is zero, inf or NaN.
         // If x is itself zero/nonfinite its Rational export is bounded.
+        // Keep the established Rational special-value/zero semantics;
+        // only this fallback needs to materialize the binary64 rational.
+        const Rational q(y);
         const Rational proxy = x.is_finite() && !x.is_zero()
                                  ? Rational(x.negative() ? -1 : 1)
                                  : static_cast<Rational>(x);

@@ -12044,3 +12044,69 @@ the maintainer's machine; begin with representative precisions
 including MP128, where the Rational slowdown was largest. No
 timed CI measurements. Functional and performance qualification
 pending. Format stays disabled; no downstream propagation.
+
+### N1c.3 qualification update (28 December 2026)
+
+At 907abfd all five active functional workflows (Ubuntu, macOS,
+Windows, Sanitizers, Coverage) succeeded. Format remains disabled.
+Local ABCCBA, prescribed A=f7a460f, B=a035c94, C=907abfd.
+Recomputed all six CSV files, 5,200 rows each, 4,815 mixed target
+rows and 385 Rational controls, at p=24,53,128,256,512.
+Identical configuration sequence across all six files; 70 duplicate
+control-key occurrences matched by sequence rather than aggregation.
+Average the two run medians for each version. The logs do not
+establish executable hashes. A/C: all 4,815 target configurations
+improve, with both C medians below both A medians; median 3.92234x,
+range 1.48470x–20.96811x. Median per precision: 24:3.67582,
+53:3.66941, 128:3.54089, 256:9.52278, 512:5.90978.
+Source medians A/C: ExactDouble 4.13042x, Integer 6.00299x,
+signed 3.53399x, unsigned 3.72577x. B/C target median 1.00349x
+(overall includes many paths unaffected by the alignment change).
+The B/C improvement is concentrated in aligned/neighbor integer
+comparisons; 838 target rows have both C medians above both B
+medians, median increase 0.27709 ns, maximum 3.42085 ns. A/C
+Rational controls: 352/385 improve, median 1.42987x; 26 have both
+C medians above both A medians (median +0.72918 ns, max +1.43332 ns).
+All four previously problematic MP128 binary_field_1023 controls
+now improve relative to A, by 14.47–17.46% in time.
+B/C Rational median speedup 1.46545x. The large initial C zero
+control outlier is not reproduced in its second execution.
+Accept N1c as complete for these measured classes; no further
+dedicated regression recovery. N1b remains accepted with no
+outstanding performance debt; N5 is independent.
+
+## N1d.1 — Direct binary64 import for mixed arithmetic (28 December 2026)
+
+Base 907abfdd94f84d45fe25fffab3bf6c504da7efe4.
+The existing mixed_binary implementation used Rational to import
+every ExactDouble/FloatDP operand, even on the ordinary finite
+path. Reuse N1a's exact binary64 import at MP53. Construct the
+Rational only inside the existing special-value fallback; finite
+nonzero operands and the additive identity path no longer require
+it. Preserve the output precision of the original MP operand,
+single rounding, canonical mixed-arithmetic zero/cancellation
+semantics, exponent-range checks and all existing arithmetic kernels.
+Do not replace mul/div exponent bookkeeping by same-precision
+operations: their overflow contract at native exponent limits
+requires separate qualification. The Rational fallback is
+intentionally unchanged in this increment.
+
+Add an exact Rational arithmetic reference case for both public
+binary64 types, all four operations, both operand orders, all four
+rounding modes, 12 MP widths, signed zeros, infinities, quiet NaNs,
+sparse/dense normal/subnormal sources, cancellation and neighboring
+MP operands. Check complete result representation and precision.
+Test multiplicative identities and additive zero at native exponent
+limits analytically rather than exporting unbounded Rational values.
+Add benchmark_floatmp_mixed_arithmetic with sign/input class,
+source, operation, direction, precision and rounding separated;
+preconstructed operands, explicit special-value fallback classes,
+aligned and distant exponents, neighboring/cancelling operands,
+native exponent-limit identities and unchanged MP/MP controls on
+selected exact operands. Same source on OLD/NEW; timings only on
+maintainer host, no timed CI runs. Defaults 9 widths, 2,000
+iterations, 11 samples. Functional CI and local timings pending.
+N1d subsequent increments will examine special-value routing and
+the remaining exact scaled-ratio machinery; do not broaden this
+commit into unrelated kernel rewrites. No downstream propagation,
+Format disabled, no documentation-only commit.
