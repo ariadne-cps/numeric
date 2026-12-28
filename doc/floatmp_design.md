@@ -13191,3 +13191,69 @@ the verified execution date.
 
 CI and local performance qualification pending. No
 dependency, Format or downstream changes.
+
+
+### N4b.1 performance decision and N4 closure (28 December 2026)
+
+The reported local ABBA analysis of 2,238 matched rows
+per run gave a median 2.24x for two-limb FMA gap cases,
+with all 226 targeted FMA configurations at MP65/128
+improved. MP128 Bounds FMA median time -46.64%; the
+three prior MP128 regression classes recovered relative
+to the pre-fusion baseline. Short gap add/sub medians
+-20.40/-21.27%; short gap FMA -6.92%. Residual cumulative
+MP64 gap-one directed add regressions and recurring
+copy_assign alternate_large anomaly remain controls.
+Do not infer universal nonregression. Accept measured
+N4 performance, preserve single-round interval semantics.
+At N5a start: Ubuntu success, Coverage success, macOS success, Windows success, Sanitizers success.
+Full CI qualification remains distinct from performance
+acceptance.
+
+## N5a.1 -- Bounded exact normalized ratio storage
+
+Reuse the existing BigUnsigned::divrem_into kernel for
+ratios with nonzero operands of at most two limbs and
+destination precision <=128, after the established
+binary-scaling and scalar one-limb paths. The normalized
+quotient has p bits. For nonnegative shift the scaled
+dividend width is at most p+width(d) <=256; for negative
+shift the scaled divisor width is at most width(n).
+Consequently four limbs suffice for the single scaled
+operand and quotient storage, two for the remainder,
+and seven for the shared divider scratch. All live
+views are disjoint, canonical input views and exact
+public output capacities; no owning scaled operand,
+quotient or remainder is constructed before assigning
+the final significand. This is a bounded storage
+adapter, not a new long-division algorithm or a
+different approximation.
+
+Use the existing equal-width virtual-shift comparison
+on borrowed views for ratio normalization and the
+nearest-even test of twice the remainder against the
+divisor, eliminating shifted owners. Decimal formatting
+shares the same exact half-even test. Preserve the
+established one-limb path and the generic division
+kernel; the latter borrows the unshifted operand.
+Share rounding completion between the bounded and
+owning paths, including coupled endpoints, normalized
+carry and checked exponent handling. No approximate
+quotient or precision-dependent error policy.
+
+Extend exact Rational-distance tests to verify adjacent
+directed endpoints, toward-zero, both signs, exact
+and near-equal ratios, mixed widths, the 64/65 and
+128/129 boundaries, and the general wider fallback.
+Existing special-value and extreme-exponent tests
+remain. Extend lifecycle benchmark by 36 scalar
+division/reciprocal rows per precision: sparse, dense,
+near-equal, exact, binary scaling, mixed narrow/wide,
+reciprocal sparse/dense, four rounding modes. Keep
+all previous rows, including N4 targets and controls.
+The expected performance effect is unmeasured; compare
+identical benchmark sources on OLD/NEW locally, with
+special attention to MP65/128 and regressions at MP53/64
+and 129+ bits. No downstream, Format, dependency or
+timed CI changes. Functional and performance qualification
+pending.

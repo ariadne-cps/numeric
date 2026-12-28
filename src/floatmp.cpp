@@ -99,11 +99,48 @@ std::size_t floatmp_popcount(const BigUnsigned& n) noexcept {
         count += static_cast<std::size_t>(std::popcount(word));
     return count;
 }
+// Compare positive (left << shift) with right, whose leading binary
+// position is already known to be the same. Read the aligned high words
+// directly from right instead of constructing a shifted BigUnsigned.
+// Any discarded nonzero low bit makes right strictly greater on a tie.
+inline int compare_shifted_equal_width(BigUnsigned::LimbView lhs, std::size_t shift,
+                                       BigUnsigned::LimbView rhs) {
+    if (rhs.size() == 1u) {
+        // Equal resulting widths imply a single source limb and shift <64.
+        const auto word = lhs[0u] << shift;
+        return word < rhs[0u] ? -1 : word > rhs[0u] ? 1 : 0;
+    }
+    const auto words = shift / 64u;
+    const auto offset = static_cast<unsigned>(shift % 64u);
+    for (std::size_t i = lhs.size(); i != 0u; --i) {
+        const auto j = i - 1u + words;
+        // The equal-width precondition guarantees j < rhs.size().
+        auto aligned = rhs[j] >> offset;
+        if (offset != 0u && j + 1u < rhs.size())
+            aligned |= rhs[j + 1u] << (64u - offset);
+        if (lhs[i - 1u] != aligned)
+            return lhs[i - 1u] < aligned ? -1 : 1;
+    }
+    return floatmp_any_bits_below(rhs, shift) ? -1 : 0;
+}
+
+// Width of a canonical borrowed integer, including empty zero.
+std::size_t floatmp_view_width(BigUnsigned::LimbView digits) noexcept {
+    return digits.empty() ? 0u : (digits.size() - 1u) * 64u +
+        64u - static_cast<unsigned>(std::countl_zero(digits.back()));
+}
+
 // Binary-ratio conversion and decimal formatting use the same exact
-// nearest/even decision: compare twice the remainder with its divisor.
-bool floatmp_half_even_increment(const BigUnsigned& remainder,
-                                 const BigUnsigned& divisor, bool odd) {
-    const int order = compare(shift_left(remainder, 1u), divisor);
+// nearest/even decision. Compare twice the remainder without an owner.
+bool floatmp_half_even_increment(BigUnsigned::LimbView remainder,
+                                 BigUnsigned::LimbView divisor, bool odd) {
+    if (remainder.empty())
+        return false;
+    const auto width = floatmp_view_width(remainder) + 1u;
+    const auto divisor_width = floatmp_view_width(divisor);
+    if (width != divisor_width)
+        return width > divisor_width;
+    const int order = compare_shifted_equal_width(remainder, 1u, divisor);
     return order > 0 || (order == 0 && odd);
 }
 BigUnsigned add_big_unsigned(const BigUnsigned&, const BigUnsigned&);
@@ -397,68 +434,100 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
 
     Exponent k = checked_sub(floatmp_exponent_from_bit_length(n.bit_length()),
                              floatmp_exponent_from_bit_length(d.bit_length()));
-    if (k >= 0) {
-        if (compare(n, shift_left(d, shift_amount(k))) < 0) {
-            k = checked_sub(k, 1);
-        }
-    } else {
-        if (compare(shift_left(n, shift_amount(checked_sub(0, k))), d) < 0) {
-            k = checked_sub(k, 1);
-        }
-    }
+    // These aligned widths are equal by construction. Reuse the
+    // borrowed comparison used by mixed exact comparisons.
+    const int order = k >= 0
+        ? -compare_shifted_equal_width(d.limbs(), shift_amount(k), n.limbs())
+        : compare_shifted_equal_width(n.limbs(), shift_amount(checked_sub(0, k)), d.limbs());
+    if (order < 0)
+        k = checked_sub(k, 1);
 
     const Exponent shift = checked_sub(static_cast<Exponent>(precision - 1u), k);
-    BigUnsigned dividend;
-    BigUnsigned divisor;
-    if (shift >= 0) {
-        dividend = shift_left(n, shift_amount(shift));
-        divisor = d;
-    } else {
-        dividend = n;
-        divisor = shift_left(d, shift_amount(checked_sub(0, shift)));
-    }
-    auto [quotient, remainder] = divrem(dividend, divisor);
-    const auto nearest_increment = [&] {
-        return floatmp_half_even_increment(remainder, divisor, (quotient.limb(0u) & 1u) != 0u);
-    };
-    if constexpr (Multiple) {
-        const bool inexact = !remainder.is_zero();
-        const bool nearest_away = nearest != nullptr && inexact && nearest_increment();
+    // Both storage paths supply one exact normalized quotient and
+    // canonical remainder/divisor views to the same completion.
+    const auto finish = [&](BigUnsigned::LimbView remainder, BigUnsigned::LimbView divisor) {
+        const bool inexact = !remainder.empty();
+        const auto nearest_increment = [&] {
+            return floatmp_half_even_increment(remainder, divisor,
+                                                (result._significand.limb(0u) & 1u) != 0u);
+        };
         result._exponent = checked_add(scale, checked_sub(k, static_cast<Exponent>(precision - 1u)));
-        result._significand = std::move(quotient);
-        complete_roundings(result, *upper, nearest, inexact, nearest_away);
-        return result;
-    } else {
-        bool increment = false;
-        if (!remainder.is_zero()) {
-            switch (mode.value()) {
-                case Rounding::ToNearest:
-                    increment = nearest_increment();
-                    break;
-                case Rounding::Downward:
-                    increment = result._negative;
-                    break;
-                case Rounding::Upward:
-                    increment = !result._negative;
-                    break;
-                default: // TowardZero: the fourth value of the closed rounding type.
-                    break;
+        if constexpr (Multiple) {
+            complete_roundings(result, *upper, nearest, inexact,
+                               nearest != nullptr && inexact && nearest_increment());
+        } else {
+            bool increment = false;
+            if (inexact) {
+                switch (mode.value()) {
+                    case Rounding::ToNearest:
+                        increment = nearest_increment();
+                        break;
+                    case Rounding::Downward:
+                        increment = negative;
+                        break;
+                    case Rounding::Upward:
+                        increment = !negative;
+                        break;
+                    default: // TowardZero.
+                        break;
+                }
             }
+            if (increment)
+                increment_normalized(result);
         }
-        if (increment)
-            quotient = add_big_unsigned(quotient, BigUnsigned(1u));
-        result._exponent = checked_add(
-            scale, checked_sub(k, static_cast<Exponent>(precision - 1u)));
-        if (quotient.bit_length() > precision) {
-            quotient = shift_right(quotient, 1u);
-            if (result._exponent == std::numeric_limits<Exponent>::max()) {
-                return infinity(precision, result._negative);
+    };
+
+    // For inputs and destinations of at most two limbs, the normalized
+    // scaled dividend has at most p+width(d) bits (<=256), and a
+    // scaled divisor, when required, is no wider than n. Use the
+    // existing exact division kernel with disjoint caller storage.
+    if (precision <= 128u && n.size() <= 2u && d.size() <= 2u) {
+        using Limb = BigUnsigned::Limb;
+        using View = BigUnsigned::LimbView;
+        const auto trim = [](View digits) {
+            while (!digits.empty() && digits.back() == 0u)
+                digits = digits.first(digits.size() - 1u);
+            return digits;
+        };
+        std::array<Limb, 4u> scaled{};
+        const auto scaled_view = [&](View input, std::size_t amount) -> View {
+            if (amount == 0u)
+                return input;
+            const auto word = amount / 64u;
+            const auto offset = static_cast<unsigned>(amount % 64u);
+            for (std::size_t i = 0u; i < input.size(); ++i) {
+                scaled[word + i] |= input[i] << offset;
+                if (offset != 0u && word + i + 1u < scaled.size())
+                    scaled[word + i + 1u] |= input[i] >> (64u - offset);
             }
-            result._exponent = checked_add(result._exponent, 1);
-        }
-        result._significand = std::move(quotient);
+            return trim(View(scaled));
+        };
+        const View dividend = shift >= 0 ? scaled_view(n.limbs(), shift_amount(shift)) : n.limbs();
+        const View divisor = shift < 0 ? scaled_view(d.limbs(), shift_amount(checked_sub(0, shift))) : d.limbs();
+        std::array<Limb, 4u> quotient;
+        std::array<Limb, 2u> remainder;
+        std::array<Limb, 7u> scratch;
+        const auto q = BigUnsigned::MutableLimbView(quotient).first(dividend.size());
+        const auto rem = BigUnsigned::MutableLimbView(remainder).first(std::min(dividend.size(), divisor.size()));
+        BigUnsigned::divrem_into(dividend, divisor, q, rem, scratch);
+        result._significand.assign(trim(q));
+        finish(trim(rem), divisor);
         return result;
     }
+
+    // General storage path: keep the existing owning division kernel.
+    // Borrow the unchanged operand rather than copying it.
+    BigUnsigned scaled;
+    if (shift > 0)
+        scaled = shift_left(n, shift_amount(shift));
+    else if (shift < 0)
+        scaled = shift_left(d, shift_amount(checked_sub(0, shift)));
+    const BigUnsigned& dividend = shift > 0 ? scaled : n;
+    const BigUnsigned& divisor = shift >= 0 ? d : scaled;
+    auto [quotient, remainder] = divrem(dividend, divisor);
+    result._significand = std::move(quotient);
+    finish(remainder.limbs(), divisor.limbs());
+    return result;
 }
 
 FloatMP FloatMP::negate(FloatMP x) {
@@ -1261,36 +1330,6 @@ Integer cast_integer(const FloatMP& value) {
 }
 
 namespace {
-// Compare positive (left << shift) with right, whose leading binary
-// position is already known to be the same. Read the aligned high words
-// directly from right instead of constructing a shifted BigUnsigned.
-// Any discarded nonzero low bit makes right strictly greater on a tie.
-inline int compare_shifted_equal_width(const BigUnsigned& left, std::size_t shift,
-                                       const BigUnsigned& right) {
-    const auto lhs = left.limbs();
-    const auto rhs = right.limbs();
-    if (rhs.size() == 1u) {
-        // Equal resulting widths imply a single source limb and shift <64.
-        const auto word = lhs[0u] << shift;
-        return word < rhs[0u] ? -1 : word > rhs[0u] ? 1 : 0;
-    }
-    if (shift == 0u)
-        return compare(left, right);
-
-    const auto words = shift / 64u;
-    const auto offset = static_cast<unsigned>(shift % 64u);
-    for (std::size_t i = lhs.size(); i != 0u; --i) {
-        const auto j = i - 1u + words;
-        // The equal-width precondition guarantees j < rhs.size().
-        auto aligned = rhs[j] >> offset;
-        if (offset != 0u && j + 1u < rhs.size())
-            aligned |= rhs[j + 1u] << (64u - offset);
-        if (lhs[i - 1u] != aligned)
-            return lhs[i - 1u] < aligned ? -1 : 1;
-    }
-    return floatmp_any_bits_below(rhs, shift) ? -1 : 0;
-}
-
 // Compare positive left * 2^exponent with positive right. A different
 // leading binary position decides the order without any alignment.
 inline int compare_scaled_magnitude_to_integer(const BigUnsigned& left, std::int64_t exponent,
@@ -1308,7 +1347,7 @@ inline int compare_scaled_magnitude_to_integer(const BigUnsigned& left, std::int
             return 1;
         if (std::cmp_less(scale, gap))
             return -1;
-        return compare_shifted_equal_width(left, gap, right);
+        return compare_shifted_equal_width(left.limbs(), gap, right.limbs());
     }
 
     // Unsigned magnitude handles INT64_MIN without negating it.
@@ -1320,7 +1359,7 @@ inline int compare_scaled_magnitude_to_integer(const BigUnsigned& left, std::int
         return -1;
     if (std::cmp_less(scale, gap))
         return 1;
-    return -compare_shifted_equal_width(right, gap, left);
+    return -compare_shifted_equal_width(right.limbs(), gap, left.limbs());
 }
 } // namespace
 
@@ -1545,7 +1584,7 @@ std::string decimal_fixed(const FloatMP& x, unsigned int places,
         bool increase = false;
         switch (mode.value()) {
             case FloatMP::Rounding::ToNearest:
-                increase = floatmp_half_even_increment(remainder, denominator,
+                increase = floatmp_half_even_increment(remainder.limbs(), denominator.limbs(),
                                                        (quotient.limb(0u) & BigUnsigned::Limb{1}) != 0u);
                 break;
             case FloatMP::Rounding::Downward:

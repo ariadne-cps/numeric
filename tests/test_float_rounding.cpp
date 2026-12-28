@@ -3279,6 +3279,9 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
             const Rational du = static_cast<Rational>(hi) - exact;
             ARIADNE_TESTING_PROVE(dl >= Rational(0));
             ARIADNE_TESTING_PROVE(du >= Rational(0));
+            if (lo != hi)
+                ARIADNE_TESTING_EXPECT_EQUAL(next(up, lo), hi);
+            check_same(div(FloatMP::ROUND_TOWARD_ZERO, a, b), exact < Rational(0) ? hi : lo);
             if (dl < du)
                 check_same(mid, lo);
             else if (du < dl)
@@ -3290,10 +3293,12 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
             check_same(v.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, pr));
         }
     };
-    const std::array<std::pair<unsigned, unsigned>, 11u> widths{{
+    const std::array<std::pair<unsigned, unsigned>, 20u> widths{{
         {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
         {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u},
-        {3u, 64u}, {64u, 3u}
+        {3u, 64u}, {64u, 3u}, {64u, 65u}, {65u, 64u},
+        {128u, 53u}, {128u, 3u}, {3u, 128u}, {127u, 128u},
+        {128u, 129u}, {129u, 128u}, {256u, 256u}
     }};
     for (const auto& pair: widths) {
         const MultiplePrecision pa(pair.first), pb(pair.second);
@@ -3302,8 +3307,11 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
         const FloatMP one_a(1, pa), one_b(1, pb);
         const FloatMP dense_a(pow(Integer(2), Nat(pair.first)) - Integer(1), pa);
         const FloatMP dense_b(pow(Integer(2), Nat(pair.second)) - Integer(1), pb);
+        const FloatMP near_dense_b(pow(Integer(2), Nat(pair.second)) - Integer(2), pb);
+        const FloatMP near_leading_b(pow(Integer(2), Nat(pair.second - 1u)) + Integer(1), pb);
         for (const FloatMP& x: {a, -a, one_a, -one_a, dense_a, -dense_a}) {
-            for (const FloatMP& y: {b, -b, one_b, -one_b, dense_b, -dense_b})
+            for (const FloatMP& y: {b, -b, one_b, -one_b, dense_b, -dense_b,
+                                   near_dense_b, -near_dense_b, near_leading_b, -near_leading_b})
                 check(x, y, true);
             const auto reciprocal = rec(x);
             check_same(reciprocal.lower_raw(), rec(down, x));

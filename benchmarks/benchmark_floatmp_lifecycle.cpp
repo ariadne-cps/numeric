@@ -436,6 +436,48 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         ratio_divisors.emplace_back(Rational(Integer(i + 7u), Integer(i + 11u)),
                                     FloatMP::ROUND_TO_NEAREST, pr);
     const FloatMP binary_divisor(1, pr);
+    // Direct scalar controls distinguish the new bounded producer,
+    // power-of-two and one-limb paths, and the general fallback.
+    const FloatMP small_divisor(3, MultiplePrecision(3u));
+    const FloatMP wide_divisor(7, MultiplePrecision(129u));
+    std::vector<FloatMP> near_dense_divisors;
+    for (const auto& value: mp_alternate)
+        near_dense_divisors.emplace_back(sub(near, abs(value), FloatMP(1, pr)));
+    for (std::size_t m = 0u; m < modes.size(); ++m) {
+        const auto mode = modes[m];
+        const auto measure_division = [&](const char* name, auto&& operation) {
+            const auto label = std::string(name) + "_" + mode_names[m];
+            record(selection, runner, bits, "floatmp", "div_control", label.c_str(), operation);
+        };
+        measure_division("sparse", [&](unsigned i) {
+            return div(mode, mp_values[i % pool_size], ratio_divisors[i % pool_size]);
+        });
+        measure_division("dense", [&](unsigned i) {
+            return div(mode, mp_alternate[i % pool_size], ratio_divisors[i % pool_size]);
+        });
+        measure_division("near_equal", [&](unsigned i) {
+            return div(mode, mp_alternate[i % pool_size], near_dense_divisors[i % pool_size]);
+        });
+        measure_division("exact", [&](unsigned i) {
+            const auto& value = mp_alternate[i % pool_size];
+            return div(mode, value, value);
+        });
+        measure_division("binary_scaling", [&](unsigned i) {
+            return div(mode, mp_alternate[i % pool_size], binary_divisor);
+        });
+        measure_division("mixed_narrow", [&](unsigned i) {
+            return div(mode, mp_alternate[i % pool_size], small_divisor);
+        });
+        measure_division("mixed_wide", [&](unsigned i) {
+            return div(mode, mp_alternate[i % pool_size], wide_divisor);
+        });
+        const auto sparse_label = std::string("sparse_") + mode_names[m];
+        const auto dense_label = std::string("dense_") + mode_names[m];
+        record(selection, runner, bits, "floatmp", "rec_control", sparse_label.c_str(),
+               [&](unsigned i) { return rec(mode, mp_values[i % pool_size]); });
+        record(selection, runner, bits, "floatmp", "rec_control", dense_label.c_str(),
+               [&](unsigned i) { return rec(mode, mp_alternate[i % pool_size]); });
+    }
     const auto point_quotients = [&](const char* label, const std::vector<FloatMP>& a) {
         record(selection, runner, bits, "point_bounds", "div", label,
                [&](unsigned i) { return div(a[i % pool_size], ratio_divisors[i % pool_size]); });
