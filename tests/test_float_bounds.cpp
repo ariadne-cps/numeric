@@ -129,6 +129,8 @@ class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
             const std::vector<std::pair<FloatMP, FloatMP>> endpoints{
                 {sparse, dense}, {-dense, -sparse}, {-dense, sparse},
                 {zero_value, -zero_value}, {-zero_value, zero_value},
+                {zero_value, dense}, {-dense, zero_value},
+                {-infinity_value, dense}, {-dense, infinity_value},
                 {-infinity_value, infinity_value}, {nan_value, nan_value},
                 {FloatMP::min(precision), FloatMP::max(precision)}, {sparse, zero_value}
             };
@@ -140,8 +142,22 @@ class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
                 const B temporary{FloatMP(lo), FloatMP(hi)};
                 check_bounds(temporary, lo, hi);
                 FloatMP owned_lo(lo), owned_hi(hi);
+                const bool lower_heap = owned_lo.significand().size() > BigUnsigned::inline_capacity;
+                const bool upper_heap = owned_hi.significand().size() > BigUnsigned::inline_capacity;
+                ARIADNE_TESTING_EXPECT_EQUAL(owned_lo.significand().has_heap_limbs(), lower_heap);
+                ARIADNE_TESTING_EXPECT_EQUAL(owned_hi.significand().has_heap_limbs(), upper_heap);
+                const auto* lower_storage = owned_lo.significand().limbs().data();
+                const auto* upper_storage = owned_hi.significand().limbs().data();
                 const B transferred(std::move(owned_lo), std::move(owned_hi));
                 check_bounds(transferred, lo, hi);
+                if (lower_heap)
+                    ARIADNE_TESTING_PROVE(transferred.lower_raw().significand().limbs().data() == lower_storage);
+                else
+                    check_endpoint(owned_lo, lo);
+                if (upper_heap)
+                    ARIADNE_TESTING_PROVE(transferred.upper_raw().significand().limbs().data() == upper_storage);
+                else
+                    check_endpoint(owned_hi, hi);
                 // Moved-from values may be assigned a fresh representation.
                 owned_lo = sparse;
                 owned_hi = dense;
@@ -150,10 +166,27 @@ class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
                 check_bounds(B(FloatMP(lo), hi), lo, hi);
                 check_bounds(B(lo, FloatMP(hi)), lo, hi);
                 FloatMP shared_endpoint(lo);
+                const auto* shared_storage = shared_endpoint.significand().limbs().data();
                 const B shared(std::move(shared_endpoint), std::move(shared_endpoint));
                 check_bounds(shared, lo, lo);
+                if (lower_heap) {
+                    ARIADNE_TESTING_PROVE(shared.upper_raw().significand().limbs().data() == shared_storage);
+                    ARIADNE_TESTING_PROVE(shared.lower_raw().significand().limbs().data() != shared_storage);
+                } else {
+                    check_endpoint(shared_endpoint, lo);
+                }
                 check_bounds(copied, lo, hi);
             }
+
+            // Previously heap-owning objects may retain unused capacity.
+            // A special value at any precision still has no active heap limbs.
+            FloatMP recycled(3, MultiplePrecision(1024u));
+            ARIADNE_TESTING_PROVE(recycled.significand().has_heap_limbs());
+            recycled = zero_value;
+            ARIADNE_TESTING_PROVE(!recycled.significand().has_heap_limbs());
+            const B recycled_bounds(std::move(recycled), FloatMP(dense));
+            check_bounds(recycled_bounds, zero_value, dense);
+            check_endpoint(recycled, zero_value);
 
             FloatMP different_lo(sparse);
             FloatMP different_hi(1, MultiplePrecision(bits + 1u));

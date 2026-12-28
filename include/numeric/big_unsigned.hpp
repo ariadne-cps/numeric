@@ -176,6 +176,9 @@ class BigUnsigned {
 
     /** @brief Return the number of elements. */
     std::size_t size() const noexcept { return _size; }
+    //! Whether the significant limbs reside in dynamically allocated storage.
+    //! Retained but unused heap capacity does not count as active storage.
+    bool has_heap_limbs() const noexcept { return _size > inline_capacity; }
     /** @brief Test whether the value is zero. */
     bool is_zero() const noexcept { return _size == 0u; }
     /** @brief Return the integer limb sequence. */

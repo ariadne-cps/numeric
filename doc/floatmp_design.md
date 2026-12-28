@@ -12604,3 +12604,63 @@ from internal computed results. Do not accept solely on an
 aggregate or assume the public path's low-width regressions
 are resolved. Functional and performance qualification
 pending; no Format or downstream changes.
+
+
+### N2d.3 functional and performance qualification (28 December 2026)
+
+All five active workflows passed on 26c9579. The preceding
+analysis of six local ABCCBA logs (OLD 74bdee1, MID fcc8aef,
+NEW 26c9579, 1,956 matched configurations per run) reported
+589/620 target improvements versus OLD, 570 strict wins,
+median time changes -8.30% versus OLD and -5.48% versus MID.
+Arithmetic alone improves in 567/570 cases, with three
+mean regressions: MP64 crossing/crossing multiply +1.57%,
+MP1024 opposite-sign multiply +2.04%, MP256 reciprocal of
+zero +4.71% (the last strictly separated). Accept the
+internal arithmetic improvement; retain N2d.3. Public
+constructor remains unqualified: dense/sparse temporaries
+at MP53 +9.51/+9.89%, MP128 +14.54/+16.75%, MP256
++11.32/+8.81%; at MP257 -49.58/-49.03%, MP512
+-46.27/-45.83%, MP1024 -41.74/-43.03%. Controls (excluding
+ten potentially elidable raw swap rows) median change
+-2.14% vs OLD, -2.75% vs MID. Initial timing drift remains
+visible even in unchanged paths. Estimated measured work
+269.69 s; separate executable identity log not supplied.
+The public construction gate remains open; do not infer
+causation from the controls or qualify unmeasured inputs.
+
+## N2d.4 — Select endpoint transfer by active limb storage (28 December 2026)
+
+Base 26c9579. Preserve the qualified direct arithmetic
+paths, raw copy/move/swap implementation and public
+lvalue/mixed-category construction. Expose a read-only
+BigUnsigned::has_heap_limbs() query tied to the active
+limb representation and its existing inline_capacity.
+For the public two-rvalue Bounds constructor, copy inline
+MP endpoints and transfer heap-owning MP endpoints. The
+decision is per endpoint, not per nominal precision:
+special values at high precision still use inline storage,
+and retained unused heap capacity does not count as live
+heap limbs. Check equal precision before consuming either
+source. Only an actually heap-owning lower endpoint
+requires the address comparison; on alias, copy the lower
+before transferring the upper. Inline sources remain
+unchanged (valid moved-from state); dynamic sources retain
+existing move semantics. Other raw types retain the
+previous policy. PositiveBounds inherits the same policy.
+No change to the interval arithmetic or BigUnsigned
+copy/move implementation. Branch costs and compiler code
+generation must be measured, not assumed negligible.
+
+Extend ownership tests with mixed active representations,
+pointer identity of transferred heap storage, independence
+of aliased copies, preservation of inline sources and
+reuse after previously heap-owning storage becomes zero.
+Add four constructor benchmark classes at each width:
+zero/finite, finite/zero, both signed zeros, aliased zero.
+Retain existing workload and controls. Compare all
+revisions with identical updated benchmark source,
+especially against pre-N2d.2 74bdee1 and immediate base
+26c9579. Local maintainer timings only. Functional and
+performance qualification pending; no downstream or
+Format changes, no standalone documentation commit.

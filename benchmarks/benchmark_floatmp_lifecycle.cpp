@@ -333,6 +333,23 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
                FloatMP endpoint(positive_dense[i % pool_size].upper_raw());
                return B(std::move(endpoint), std::move(endpoint));
            });
+    // Distinguish the actual endpoint representations even at MP257+:
+    // a signed zero or infinity has no active heap limbs at any precision.
+    record(selection, runner, bits, "bounds", "construct", "zero_lower_finite_upper",
+           [&](unsigned i) {
+               return B(FloatMP(mp_zero), FloatMP(positive_dense[i % pool_size].upper_raw()));
+           });
+    record(selection, runner, bits, "bounds", "construct", "finite_lower_zero_upper",
+           [&](unsigned i) {
+               return B(FloatMP(negative_dense[i % pool_size].lower_raw()), FloatMP(negative_zero));
+           });
+    record(selection, runner, bits, "bounds", "construct", "signed_zero_temporaries",
+           [&](unsigned) { return B(FloatMP(negative_zero), FloatMP(mp_zero)); });
+    record(selection, runner, bits, "bounds", "construct", "aliased_zero_rvalues",
+           [&](unsigned) {
+               FloatMP endpoint(negative_zero);
+               return B(std::move(endpoint), std::move(endpoint));
+           });
     record(selection, runner, bits, "positive_bounds", "construct", "dense_temporaries",
            [&](unsigned i) {
                const auto& x = positive_dense[i % pool_size];

@@ -30,6 +30,7 @@
 #define ARIADNE_FLOAT_BOUNDS_HPP
 
 #include <memory>  // For std::addressof
+#include <type_traits> // For std::is_same_v
 #include <utility> // For std::move
 
 #include "float.decl.hpp"
@@ -107,10 +108,10 @@ class Bounds
     explicit Bounds(const RawType& l, const RawType& u) : _l(l), _u(u) {
         ARIADNE_PRECONDITION(_l.precision() == _u.precision());
     }
-    //! Construct bounds by taking ownership of two already computed endpoints.
+    //! Construct bounds from two already computed endpoints.
+    //! Transfer owned heap limbs where possible; inline MP values are copied.
     explicit Bounds(RawType&& l, RawType&& u)
-        : _l(_distinct_endpoints(l, u) ? RawType(std::move(l)) : RawType(l)),
-          _u(std::move(u)) {}
+        : _l(_copy_or_take_lower(l, u)), _u(_copy_or_take_endpoint(u)) {}
     //! Construct from a lower bound \a lower and an upper bound \a upper.
     Bounds(const LowerBound<F>& lower, const UpperBound<F>& upper);
     /** @brief Construct a \c Bounds from lower, upper. */
@@ -794,12 +795,29 @@ class Bounds
     static Void set_output_places(Nat p) { output_places = p; }
 
   private:
-    // Validate before moving either endpoint. If both rvalue references
-    // denote the same object, retain one copy before transferring ownership.
-    // Return only the decision, not an owning raw value.
-    static Bool _distinct_endpoints(const RawType& l, const RawType& u) {
+    // Copying inline limbs avoids resetting the source and moving empty
+    // heap storage. The active representation, not the precision or retained
+    // heap capacity, determines whether ownership transfer is worthwhile.
+    static bool _has_transferable_storage(const RawType& x) {
+        if constexpr (std::is_same_v<RawType, FloatMP>) {
+            return x.significand().has_heap_limbs();
+        } else {
+            // Preserve the existing move policy for other raw types.
+            return true;
+        }
+    }
+
+    static RawType _copy_or_take_endpoint(RawType& x) {
+        return _has_transferable_storage(x) ? RawType(std::move(x)) : RawType(x);
+    }
+
+    // Validate before consuming either source. Inline values are copied
+    // regardless of aliasing; only a heap-owning lower endpoint needs the
+    // address check to avoid moving the same allocation twice.
+    static RawType _copy_or_take_lower(RawType& l, const RawType& u) {
         ARIADNE_PRECONDITION(l.precision() == u.precision());
-        return std::addressof(l) != std::addressof(u);
+        return _has_transferable_storage(l) && std::addressof(l) != std::addressof(u)
+                   ? RawType(std::move(l)) : RawType(l);
     }
 
     // Internally computed endpoints are independent prvalues. Initialize
