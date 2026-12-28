@@ -33,6 +33,7 @@
 #include <cmath>     // For std::floor std::ceil etc
 #include <iosfwd>    // For std::floor std::ceil etc
 #include <limits>    // For std::numeric_limits<double>
+#include <utility>   // For std::move
 
 #include "numeric/builtin.hpp"
 #include "numeric/declarations.hpp"
@@ -384,9 +385,11 @@ class Rounded {
     /** @brief Construct a \c Rounded from pr. */
     explicit Rounded(PrecisionType pr) : _flt(pr) {}
     /** @brief Construct a \c Rounded from x. */
-    Rounded(FloatType x) : _flt(x) {}
+    Rounded(const FloatType& x) : _flt(x) {}
+    /** @brief Take ownership of an already computed floating-point value. */
+    Rounded(FloatType&& x) : _flt(std::move(x)) {}
     /** @brief Construct a \c Rounded from x. */
-    Rounded(Rounded<FloatType> x, PrecisionType) : _flt(x._flt) {}
+    Rounded(const Rounded<FloatType>& x, PrecisionType) : _flt(x._flt) {}
 
     /** @brief Construct a \c Rounded from y, pr. */
     template<class Y>
@@ -415,135 +418,135 @@ class Rounded {
 
     // Non-finiteness tests
     /** @brief Test whether the value is not a number. */
-    friend Bool is_nan(Rounded<FloatType> x) { return is_nan(x._flt); }
+    friend Bool is_nan(const Rounded<FloatType>& x) { return is_nan(x._flt); }
 
     // Integer conversions
     /** @brief Return the greatest integer not exceeding the value. */
-    friend Rounded<FloatType> floor(Rounded<FloatType> x) { return Rounded<FloatType>(floor(x._flt)); }
+    friend Rounded<FloatType> floor(const Rounded<FloatType>& x) { return Rounded<FloatType>(floor(x._flt)); }
     /** @brief Return the least integer not less than the value. */
-    friend Rounded<FloatType> ceil(Rounded<FloatType> x) { return Rounded<FloatType>(ceil(x._flt)); }
+    friend Rounded<FloatType> ceil(const Rounded<FloatType>& x) { return Rounded<FloatType>(ceil(x._flt)); }
     /** @brief Round the value to an integer. */
-    friend Rounded<FloatType> round(Rounded<FloatType> x) { return Rounded<FloatType>(round(x._flt)); }
+    friend Rounded<FloatType> round(const Rounded<FloatType>& x) { return Rounded<FloatType>(round(x._flt)); }
 
     // Correctly rounded arithmetic
     /** @brief Return the additive zero with the operand characteristics. */
-    friend Rounded<FloatType> nul(Rounded<FloatType> x) { return Rounded<FloatType>(nul(x._flt)); }
+    friend Rounded<FloatType> nul(const Rounded<FloatType>& x) { return Rounded<FloatType>(nul(x._flt)); }
     /** @brief Return the unary positive value. */
-    friend Rounded<FloatType> pos(Rounded<FloatType> x) { return Rounded<FloatType>(pos(x._flt)); }
+    friend Rounded<FloatType> pos(const Rounded<FloatType>& x) { return Rounded<FloatType>(pos(x._flt)); }
     /** @brief Return the additive inverse. */
-    friend Rounded<FloatType> neg(Rounded<FloatType> x) { return Rounded<FloatType>(neg(x._flt)); }
+    friend Rounded<FloatType> neg(const Rounded<FloatType>& x) { return Rounded<FloatType>(neg(x._flt)); }
     /** @brief Divide the value by two. */
-    friend Rounded<FloatType> hlf(Rounded<FloatType> x) { return Rounded<FloatType>(hlf(x._flt)); }
+    friend Rounded<FloatType> hlf(const Rounded<FloatType>& x) { return Rounded<FloatType>(hlf(x._flt)); }
     /** @brief Return the square. */
-    friend Rounded<FloatType> sqr(Rounded<FloatType> x) { return Rounded<FloatType>(sqr(_rnd, x._flt)); }
+    friend Rounded<FloatType> sqr(const Rounded<FloatType>& x) { return Rounded<FloatType>(sqr(_rnd, x._flt)); }
     /** @brief Return the multiplicative inverse. */
-    friend Rounded<FloatType> rec(Rounded<FloatType> x) { return Rounded<FloatType>(rec(_rnd, x._flt)); }
+    friend Rounded<FloatType> rec(const Rounded<FloatType>& x) { return Rounded<FloatType>(rec(_rnd, x._flt)); }
     /** @brief Return the sum of the operands. */
-    friend Rounded<FloatType> add(Rounded<FloatType> x1, Rounded<FloatType> x2) { return Rounded<FloatType>(add(_rnd, x1._flt, x2._flt)); }
+    friend Rounded<FloatType> add(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(add(_rnd, x1._flt, x2._flt)); }
     /** @brief Return the difference of the operands. */
-    friend Rounded<FloatType> sub(Rounded<FloatType> x1, Rounded<FloatType> x2) { return Rounded<FloatType>(sub(_rnd, x1._flt, x2._flt)); }
+    friend Rounded<FloatType> sub(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(sub(_rnd, x1._flt, x2._flt)); }
     /** @brief Return the product of the operands. */
-    friend Rounded<FloatType> mul(Rounded<FloatType> x1, Rounded<FloatType> x2) { return Rounded<FloatType>(mul(_rnd, x1._flt, x2._flt)); }
+    friend Rounded<FloatType> mul(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(mul(_rnd, x1._flt, x2._flt)); }
     /** @brief Return the quotient of the operands. */
-    friend Rounded<FloatType> div(Rounded<FloatType> x1, Rounded<FloatType> x2) { return Rounded<FloatType>(div(_rnd, x1._flt, x2._flt)); }
+    friend Rounded<FloatType> div(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(div(_rnd, x1._flt, x2._flt)); }
     /** @brief Compute the product of the first two operands plus the third. */
-    friend Rounded<FloatType> fma(Rounded<FloatType> x1, Rounded<FloatType> x2, Rounded<FloatType> x3) { return Rounded<FloatType>(fma(_rnd, x1._flt, x2._flt, x3._flt)); }
+    friend Rounded<FloatType> fma(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2, const Rounded<FloatType>& x3) { return Rounded<FloatType>(fma(_rnd, x1._flt, x2._flt, x3._flt)); }
     /** @brief Raise the value to the specified power. */
-    friend Rounded<FloatType> pow(Rounded<FloatType> x, Int n) { return Rounded<FloatType>(pow(_rnd, x._flt, n)); }
+    friend Rounded<FloatType> pow(const Rounded<FloatType>& x, Int n) { return Rounded<FloatType>(pow(_rnd, x._flt, n)); }
     /** @brief Return the square root. */
-    friend Rounded<FloatType> sqrt(Rounded<FloatType> x) { return Rounded<FloatType>(sqrt(_rnd, x._flt)); }
+    friend Rounded<FloatType> sqrt(const Rounded<FloatType>& x) { return Rounded<FloatType>(sqrt(_rnd, x._flt)); }
     /** @brief Return the exponential. */
-    friend Rounded<FloatType> exp(Rounded<FloatType> x) { return Rounded<FloatType>(exp(_rnd, x._flt)); }
+    friend Rounded<FloatType> exp(const Rounded<FloatType>& x) { return Rounded<FloatType>(exp(_rnd, x._flt)); }
     /** @brief Return the natural logarithm. */
-    friend Rounded<FloatType> log(Rounded<FloatType> x) { return Rounded<FloatType>(log(_rnd, x._flt)); }
+    friend Rounded<FloatType> log(const Rounded<FloatType>& x) { return Rounded<FloatType>(log(_rnd, x._flt)); }
     /** @brief Return the sine. */
-    friend Rounded<FloatType> sin(Rounded<FloatType> x) { return Rounded<FloatType>(sin(_rnd, x._flt)); }
+    friend Rounded<FloatType> sin(const Rounded<FloatType>& x) { return Rounded<FloatType>(sin(_rnd, x._flt)); }
     /** @brief Return the cosine. */
-    friend Rounded<FloatType> cos(Rounded<FloatType> x) { return Rounded<FloatType>(cos(_rnd, x._flt)); }
+    friend Rounded<FloatType> cos(const Rounded<FloatType>& x) { return Rounded<FloatType>(cos(_rnd, x._flt)); }
     /** @brief Return the tangent. */
-    friend Rounded<FloatType> tan(Rounded<FloatType> x) { return Rounded<FloatType>(tan(_rnd, x._flt)); }
+    friend Rounded<FloatType> tan(const Rounded<FloatType>& x) { return Rounded<FloatType>(tan(_rnd, x._flt)); }
     /** @brief Return the hyperbolic tangent. */
-    friend Rounded<FloatType> tanh(Rounded<FloatType> x) { return Rounded<FloatType>(tanh(_rnd, x._flt)); }
+    friend Rounded<FloatType> tanh(const Rounded<FloatType>& x) { return Rounded<FloatType>(tanh(_rnd, x._flt)); }
     /** @brief Return the logistic sigmoid using the active rounding mode. */
-    friend Rounded<FloatType> sigmoid(Rounded<FloatType> x) { return Rounded<FloatType>(sigmoid(_rnd, x._flt)); }
+    friend Rounded<FloatType> sigmoid(const Rounded<FloatType>& x) { return Rounded<FloatType>(sigmoid(_rnd, x._flt)); }
     /** @brief Return the softplus using the active rounding mode. */
-    friend Rounded<FloatType> softplus(Rounded<FloatType> x) { return Rounded<FloatType>(softplus(_rnd, x._flt)); }
+    friend Rounded<FloatType> softplus(const Rounded<FloatType>& x) { return Rounded<FloatType>(softplus(_rnd, x._flt)); }
     /** @brief Return the inverse sine. */
-    friend Rounded<FloatType> asin(Rounded<FloatType> x) { return Rounded<FloatType>(asin(_rnd, x._flt)); }
+    friend Rounded<FloatType> asin(const Rounded<FloatType>& x) { return Rounded<FloatType>(asin(_rnd, x._flt)); }
     /** @brief Return the inverse cosine. */
-    friend Rounded<FloatType> acos(Rounded<FloatType> x) { return Rounded<FloatType>(acos(_rnd, x._flt)); }
+    friend Rounded<FloatType> acos(const Rounded<FloatType>& x) { return Rounded<FloatType>(acos(_rnd, x._flt)); }
     /** @brief Return the inverse tangent. */
-    friend Rounded<FloatType> atan(Rounded<FloatType> x) { return Rounded<FloatType>(atan(_rnd, x._flt)); }
+    friend Rounded<FloatType> atan(const Rounded<FloatType>& x) { return Rounded<FloatType>(atan(_rnd, x._flt)); }
     /** @brief Return pi at the requested precision. */
     static Rounded<FloatType> pi(PrecisionType pr) { return Rounded<FloatType>(FloatType::pi(FloatType::get_rounding_mode(), pr)); }
 
     /** @brief Return the absolute value. */
-    friend Rounded<FloatType> abs(Rounded<FloatType> x) { return Rounded<FloatType>(abs(x._flt)); }
+    friend Rounded<FloatType> abs(const Rounded<FloatType>& x) { return Rounded<FloatType>(abs(x._flt)); }
     /** @brief Return the maximum of the operands. */
-    friend Rounded<FloatType> max(Rounded<FloatType> x1, Rounded<FloatType> x2) { return Rounded<FloatType>(max(x1._flt, x2._flt)); }
+    friend Rounded<FloatType> max(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(max(x1._flt, x2._flt)); }
     /** @brief Return the minimum of the operands. */
-    friend Rounded<FloatType> min(Rounded<FloatType> x1, Rounded<FloatType> x2) { return Rounded<FloatType>(min(x1._flt, x2._flt)); }
+    friend Rounded<FloatType> min(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(min(x1._flt, x2._flt)); }
     /** @brief Return an upper bound on the absolute value. */
-    friend Rounded<FloatType> mag(Rounded<FloatType> x) { return Rounded<FloatType>(abs(x._flt)); }
+    friend Rounded<FloatType> mag(const Rounded<FloatType>& x) { return Rounded<FloatType>(abs(x._flt)); }
     /** @brief Return a lower bound on the absolute value. */
-    friend Rounded<FloatType> mig(Rounded<FloatType> x) { return Rounded<FloatType>(abs(x._flt)); }
+    friend Rounded<FloatType> mig(const Rounded<FloatType>& x) { return Rounded<FloatType>(abs(x._flt)); }
 
     /** @brief Return the midpoint value. */
-    friend Rounded<FloatType> med(Rounded<FloatType> x1, Rounded<FloatType> x2) {
+    friend Rounded<FloatType> med(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) {
         return Rounded<FloatType>(hlf(add(CurrentRoundingMode(), x1._flt, x2._flt)));
     }
     /** @brief Return the radius. */
-    friend Rounded<FloatType> rad(Rounded<FloatType> x1, Rounded<FloatType> x2) {
+    friend Rounded<FloatType> rad(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) {
         return Rounded<FloatType>(hlf(sub(CurrentRoundingMode(), x2._flt, x1._flt)));
     }
 
     /** @brief Return the sum or unary positive value. */
-    friend Rounded<FloatType> operator+(Rounded<FloatType> x) { return Rounded<FloatType>(pos(x._flt)); }
+    friend Rounded<FloatType> operator+(const Rounded<FloatType>& x) { return Rounded<FloatType>(pos(x._flt)); }
     /** @brief Return the difference or additive inverse. */
-    friend Rounded<FloatType> operator-(Rounded<FloatType> x) { return Rounded<FloatType>(neg(x._flt)); }
+    friend Rounded<FloatType> operator-(const Rounded<FloatType>& x) { return Rounded<FloatType>(neg(x._flt)); }
     /** @brief Return the sum or unary positive value. */
-    friend Rounded<FloatType> operator+(Rounded<FloatType> x1, Rounded<FloatType> x2) {
+    friend Rounded<FloatType> operator+(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) {
         return Rounded<FloatType>(add(_rnd, x1._flt, x2._flt));
     }
     /** @brief Return the difference or additive inverse. */
-    friend Rounded<FloatType> operator-(Rounded<FloatType> x1, Rounded<FloatType> x2) {
+    friend Rounded<FloatType> operator-(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) {
         return Rounded<FloatType>(sub(_rnd, x1._flt, x2._flt));
     }
     /** @brief Return the product. */
-    friend Rounded<FloatType> operator*(Rounded<FloatType> x1, Rounded<FloatType> x2) {
+    friend Rounded<FloatType> operator*(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) {
         return Rounded<FloatType>(mul(_rnd, x1._flt, x2._flt));
     }
     /** @brief Return the quotient. */
-    friend Rounded<FloatType> operator/(Rounded<FloatType> x1, Rounded<FloatType> x2) {
+    friend Rounded<FloatType> operator/(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) {
         return Rounded<FloatType>(div(_rnd, x1._flt, x2._flt));
     }
     /** @brief Add the operand in place. */
-    friend Rounded<FloatType>& operator+=(Rounded<FloatType>& x1, Rounded<FloatType> x2) { return x1 = x1 + x2; }
+    friend Rounded<FloatType>& operator+=(Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1 = x1 + x2; }
     /** @brief Subtract the operand in place. */
-    friend Rounded<FloatType>& operator-=(Rounded<FloatType>& x1, Rounded<FloatType> x2) { return x1 = x1 - x2; }
+    friend Rounded<FloatType>& operator-=(Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1 = x1 - x2; }
     /** @brief Multiply by the operand in place. */
-    friend Rounded<FloatType>& operator*=(Rounded<FloatType>& x1, Rounded<FloatType> x2) { return x1 = x1 * x2; }
+    friend Rounded<FloatType>& operator*=(Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1 = x1 * x2; }
     /** @brief Divide by the operand in place. */
-    friend Rounded<FloatType>& operator/=(Rounded<FloatType>& x1, Rounded<FloatType> x2) { return x1 = x1 / x2; }
+    friend Rounded<FloatType>& operator/=(Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1 = x1 / x2; }
 
     // Convert mixed ExactDouble operands through the selected backend and
     // its active rounding mode; never hard-wire the independent exact arithmetic implementation.
     /** @brief Return the sum or unary positive value. */
-    friend Rounded<FloatType> operator+(Rounded<FloatType> x1, ExactDouble x2) { return x1 + Rounded<FloatType>(x2, x1.precision()); }
+    friend Rounded<FloatType> operator+(const Rounded<FloatType>& x1, ExactDouble x2) { return x1 + Rounded<FloatType>(x2, x1.precision()); }
     /** @brief Return the difference or additive inverse. */
-    friend Rounded<FloatType> operator-(Rounded<FloatType> x1, ExactDouble x2) { return x1 - Rounded<FloatType>(x2, x1.precision()); }
+    friend Rounded<FloatType> operator-(const Rounded<FloatType>& x1, ExactDouble x2) { return x1 - Rounded<FloatType>(x2, x1.precision()); }
     /** @brief Return the product. */
-    friend Rounded<FloatType> operator*(Rounded<FloatType> x1, ExactDouble x2) { return x1 * Rounded<FloatType>(x2, x1.precision()); }
+    friend Rounded<FloatType> operator*(const Rounded<FloatType>& x1, ExactDouble x2) { return x1 * Rounded<FloatType>(x2, x1.precision()); }
     /** @brief Return the quotient. */
-    friend Rounded<FloatType> operator/(Rounded<FloatType> x1, ExactDouble x2) { return x1 / Rounded<FloatType>(x2, x1.precision()); }
+    friend Rounded<FloatType> operator/(const Rounded<FloatType>& x1, ExactDouble x2) { return x1 / Rounded<FloatType>(x2, x1.precision()); }
     /** @brief Return the sum or unary positive value. */
-    friend Rounded<FloatType> operator+(ExactDouble x1, Rounded<FloatType> x2) { return Rounded<FloatType>(x1, x2.precision()) + x2; }
+    friend Rounded<FloatType> operator+(ExactDouble x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(x1, x2.precision()) + x2; }
     /** @brief Return the difference or additive inverse. */
-    friend Rounded<FloatType> operator-(ExactDouble x1, Rounded<FloatType> x2) { return Rounded<FloatType>(x1, x2.precision()) - x2; }
+    friend Rounded<FloatType> operator-(ExactDouble x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(x1, x2.precision()) - x2; }
     /** @brief Return the product. */
-    friend Rounded<FloatType> operator*(ExactDouble x1, Rounded<FloatType> x2) { return Rounded<FloatType>(x1, x2.precision()) * x2; }
+    friend Rounded<FloatType> operator*(ExactDouble x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(x1, x2.precision()) * x2; }
     /** @brief Return the quotient. */
-    friend Rounded<FloatType> operator/(ExactDouble x1, Rounded<FloatType> x2) { return Rounded<FloatType>(x1, x2.precision()) / x2; }
+    friend Rounded<FloatType> operator/(ExactDouble x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(x1, x2.precision()) / x2; }
     /** @brief Add the operand in place. */
     friend Rounded<FloatType>& operator+=(Rounded<FloatType>& x1, ExactDouble x2) { return x1 = x1 + x2; }
     /** @brief Subtract the operand in place. */
@@ -554,55 +557,55 @@ class Rounded {
     friend Rounded<FloatType>& operator/=(Rounded<FloatType>& x1, ExactDouble x2) { return x1 = x1 / x2; }
 
     /** @brief Return the maximum of the operands. */
-    friend Rounded<FloatType> max(Rounded<FloatType> x1, ExactDouble x2) { return Rounded<FloatType>(max(x1._flt, x2)); }
+    friend Rounded<FloatType> max(const Rounded<FloatType>& x1, ExactDouble x2) { return Rounded<FloatType>(max(x1._flt, x2)); }
     /** @brief Return the minimum of the operands. */
-    friend Rounded<FloatType> min(Rounded<FloatType> x1, ExactDouble x2) { return Rounded<FloatType>(min(x1._flt, x2)); }
+    friend Rounded<FloatType> min(const Rounded<FloatType>& x1, ExactDouble x2) { return Rounded<FloatType>(min(x1._flt, x2)); }
     /** @brief Return the maximum of the operands. */
-    friend Rounded<FloatType> max(ExactDouble x1, Rounded<FloatType> x2) { return Rounded<FloatType>(max(x1, x2._flt)); }
+    friend Rounded<FloatType> max(ExactDouble x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(max(x1, x2._flt)); }
     /** @brief Return the minimum of the operands. */
-    friend Rounded<FloatType> min(ExactDouble x1, Rounded<FloatType> x2) { return Rounded<FloatType>(min(x1, x2._flt)); }
+    friend Rounded<FloatType> min(ExactDouble x1, const Rounded<FloatType>& x2) { return Rounded<FloatType>(min(x1, x2._flt)); }
 
     /** @brief Test equality of the operands. */
-    friend ApproximateKleenean operator==(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt == x2._flt; }
+    friend ApproximateKleenean operator==(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt == x2._flt; }
     /** @brief Test inequality of the operands. */
-    friend ApproximateKleenean operator!=(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt != x2._flt; }
+    friend ApproximateKleenean operator!=(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt != x2._flt; }
     /** @brief Test whether the first operand is less than or equal to the second. */
-    friend ApproximateKleenean operator<=(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt <= x2._flt; }
+    friend ApproximateKleenean operator<=(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt <= x2._flt; }
     /** @brief Test whether the first operand is greater than or equal to the second. */
-    friend ApproximateKleenean operator>=(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt >= x2._flt; }
+    friend ApproximateKleenean operator>=(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt >= x2._flt; }
     /** @brief Test whether the first operand is less than the second. */
-    friend ApproximateKleenean operator<(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt < x2._flt; }
+    friend ApproximateKleenean operator<(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt < x2._flt; }
     /** @brief Test whether the first operand is greater than the second. */
-    friend ApproximateKleenean operator>(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt > x2._flt; }
+    friend ApproximateKleenean operator>(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt > x2._flt; }
 
     /** @brief Test equality of the operands. */
-    friend ApproximateKleenean operator==(Rounded<FloatType> x1, ExactDouble x2) { return x1._flt == x2; }
+    friend ApproximateKleenean operator==(const Rounded<FloatType>& x1, ExactDouble x2) { return x1._flt == x2; }
     /** @brief Test inequality of the operands. */
-    friend ApproximateKleenean operator!=(Rounded<FloatType> x1, ExactDouble x2) { return x1._flt != x2; }
+    friend ApproximateKleenean operator!=(const Rounded<FloatType>& x1, ExactDouble x2) { return x1._flt != x2; }
     /** @brief Test whether the first operand is less than or equal to the second. */
-    friend ApproximateKleenean operator<=(Rounded<FloatType> x1, ExactDouble x2) { return x1._flt <= x2; }
+    friend ApproximateKleenean operator<=(const Rounded<FloatType>& x1, ExactDouble x2) { return x1._flt <= x2; }
     /** @brief Test whether the first operand is greater than or equal to the second. */
-    friend ApproximateKleenean operator>=(Rounded<FloatType> x1, ExactDouble x2) { return x1._flt >= x2; }
+    friend ApproximateKleenean operator>=(const Rounded<FloatType>& x1, ExactDouble x2) { return x1._flt >= x2; }
     /** @brief Test whether the first operand is less than the second. */
-    friend ApproximateKleenean operator<(Rounded<FloatType> x1, ExactDouble x2) { return x1._flt < x2; }
+    friend ApproximateKleenean operator<(const Rounded<FloatType>& x1, ExactDouble x2) { return x1._flt < x2; }
     /** @brief Test whether the first operand is greater than the second. */
-    friend ApproximateKleenean operator>(Rounded<FloatType> x1, ExactDouble x2) { return x1._flt > x2; }
+    friend ApproximateKleenean operator>(const Rounded<FloatType>& x1, ExactDouble x2) { return x1._flt > x2; }
 
     /** @brief Test equality of the operands. */
-    friend ApproximateKleenean operator==(ExactDouble x1, Rounded<FloatType> x2) { return x1 == x2._flt; }
+    friend ApproximateKleenean operator==(ExactDouble x1, const Rounded<FloatType>& x2) { return x1 == x2._flt; }
     /** @brief Test inequality of the operands. */
-    friend ApproximateKleenean operator!=(ExactDouble x1, Rounded<FloatType> x2) { return x1 != x2._flt; }
+    friend ApproximateKleenean operator!=(ExactDouble x1, const Rounded<FloatType>& x2) { return x1 != x2._flt; }
     /** @brief Test whether the first operand is less than or equal to the second. */
-    friend ApproximateKleenean operator<=(ExactDouble x1, Rounded<FloatType> x2) { return x1 <= x2._flt; }
+    friend ApproximateKleenean operator<=(ExactDouble x1, const Rounded<FloatType>& x2) { return x1 <= x2._flt; }
     /** @brief Test whether the first operand is greater than or equal to the second. */
-    friend ApproximateKleenean operator>=(ExactDouble x1, Rounded<FloatType> x2) { return x1 >= x2._flt; }
+    friend ApproximateKleenean operator>=(ExactDouble x1, const Rounded<FloatType>& x2) { return x1 >= x2._flt; }
     /** @brief Test whether the first operand is less than the second. */
-    friend ApproximateKleenean operator<(ExactDouble x1, Rounded<FloatType> x2) { return x1 < x2._flt; }
+    friend ApproximateKleenean operator<(ExactDouble x1, const Rounded<FloatType>& x2) { return x1 < x2._flt; }
     /** @brief Test whether the first operand is greater than the second. */
-    friend ApproximateKleenean operator>(ExactDouble x1, Rounded<FloatType> x2) { return x1 > x2._flt; }
+    friend ApproximateKleenean operator>(ExactDouble x1, const Rounded<FloatType>& x2) { return x1 > x2._flt; }
 
     /** @brief Test whether the operands have the same representation. */
-    friend Bool same(Rounded<FloatType> x1, Rounded<FloatType> x2) { return x1._flt == x2._flt; }
+    friend Bool same(const Rounded<FloatType>& x1, const Rounded<FloatType>& x2) { return x1._flt == x2._flt; }
 
     /** @brief Write the value to the output stream. */
     friend OutputStream& operator<<(OutputStream& os, const Rounded<FloatType>& x) { return os << x.data(); }

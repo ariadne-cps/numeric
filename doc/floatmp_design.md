@@ -12421,3 +12421,53 @@ as empty); compare identical benchmark sources on OLD and NEW.
 Local maintainer timings only; functional and performance
 qualification pending. Format disabled; no downstream
 propagation. N2d wrapper copies remains next.
+
+
+### N2c qualification update (28 December 2026)
+
+At 4039058 all five active functional workflows (Ubuntu, macOS,
+Windows, Coverage, Sanitizers) succeeded. The maintainer's preceding
+roadmap records N2c as qualified and accepted. The preceding analysis
+excluded ten double-swap configurations that the compiler could
+potentially eliminate; estimated timed work 7.23 s, not wall-clock
+elapsed. Executable hashes were not attested in the logs. The full
+per-class measurements were not supplied again at this handoff, so
+do not reconstruct speedup figures or extend this acceptance to
+unmeasured inputs. Retain the old controls and the barrier-protected
+exchange classes in the lifecycle benchmark.
+
+## N2d.1 — Borrow Rounded operands and transfer computed results (28 December 2026)
+
+Base 4039058. The generic Rounded wrapper copied each operand by
+value even though the underlying MP routines borrow their operands.
+The raw-value constructor also copied its by-value parameter into
+the member, including freshly computed arithmetic results.
+Use const references for read-only wrapper operands (including
+compound-assignment right operands), and provide direct copy from
+a raw lvalue and move from a raw temporary. The precision-selecting
+wrapper constructor still preserves the previous representation and
+precision semantics, but borrows its source. The FloatDP specialization,
+native arithmetic, rounding, comparison bodies and mixed ExactDouble
+conversion order remain unchanged. No change to layout or the
+semantics of public operations; generic hidden-friend parameter
+signatures change from by value to const reference. No new arithmetic
+or move-assignment algorithm. Bounds endpoint ownership remains a
+separate N2d increment.
+
+Add representation-level regression tests at ten widths, including
+limb and inline/heap boundaries, signed dense/sparse values,
+signed zero, infinities and NaN, all four modes. Compare wrapper
+results against the same explicitly rounded raw operations, check
+operand preservation, aliased compound assignments and mixed
+conversion semantics. The existing independent numerical oracle
+tests remain; these new tests qualify the wrapper, not the kernel.
+Extend benchmark_floatmp_lifecycle with wrapper construction
+from raw lvalues/temporaries, same-precision copies, comparison,
+add/mul/fma on preconstructed sparse, dense and special operands
+and matched raw controls in four rounding modes. Retain all
+previous rows (including potentially elidable swap controls,
+which are not evidence of exchange performance). Same benchmark
+source on OLD/NEW; 20,000 iterations, 15 samples, 1 warmup.
+Local maintainer timings only; functional and performance
+qualification pending. Format disabled; no downstream propagation,
+no standalone journal commit.

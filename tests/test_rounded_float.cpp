@@ -208,6 +208,7 @@ class TestNumericCasts : public Ariadne::Testing::ContextFixture {
   public:
     using ContextFixture::ContextFixture;
     void test_numeric_casts();
+    void test_rounded_mp_lifecycle();
 };
 
 Void TestNumericCasts::test_numeric_casts() {
@@ -260,6 +261,78 @@ Void TestNumericCasts::test_numeric_casts() {
     ARIADNE_TESTING_EXPECT_BINARY_PREDICATE(models, ball_from_real, dp_two);
     ARIADNE_TESTING_EXPECT_BINARY_PREDICATE(models, bounds_from_real, dp_two);
     ARIADNE_TESTING_EXPECT_EQUAL(approximation_from_real.raw(), dp_two);
+}
+
+Void TestNumericCasts::test_rounded_mp_lifecycle() {
+    using R = Rounded<FloatMP>;
+    const auto saved_mode = R::get_rounding_mode();
+    const auto check_representation = [&](const FloatMP& actual, const FloatMP& expected) {
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), expected.precision());
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.is_nan(), expected.is_nan());
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.is_inf(), expected.is_inf());
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.exponent(), expected.exponent());
+        ARIADNE_TESTING_EXPECT_EQUAL(actual.significand(), expected.significand());
+    };
+    for (unsigned bits: {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP dense(Integer::from_magnitude(FloatMP::max(pr).significand(), false), pr);
+        const FloatMP finite = FloatMP(3, pr);
+        const FloatMP zero_value(0, pr);
+        const FloatMP inf_value = FloatMP::inf(pr);
+        const FloatMP nan_value = FloatMP::nan(pr);
+        for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+            R::set_rounding_mode(mode);
+            for (const auto& a: {dense, -dense, finite, -finite, zero_value, -zero_value,
+                                 inf_value, -inf_value, nan_value}) {
+                const R left(a);
+                const R copied(left, pr);
+                R from_temporary{FloatMP(a)};
+                check_representation(left.raw(), a);
+                check_representation(copied.raw(), a);
+                check_representation(from_temporary.raw(), a);
+                check_representation(neg(left).raw(), neg(a));
+                ARIADNE_TESTING_EXPECT_EQUAL(is_nan(left), a.is_nan());
+                for (const auto& b: {finite, -finite, zero_value, -zero_value, inf_value, nan_value}) {
+                    const R right(b);
+                    check_representation(add(left, right).raw(), add(mode, a, b));
+                    check_representation(sub(left, right).raw(), sub(mode, a, b));
+                    check_representation(mul(left, right).raw(), mul(mode, a, b));
+                    check_representation(div(left, right).raw(), div(mode, a, b));
+                    check_representation(fma(left, right, left).raw(), fma(mode, a, b, a));
+                    ARIADNE_TESTING_EXPECT_EQUAL(decide(left < right), a < b);
+                    ARIADNE_TESTING_EXPECT_EQUAL(decide(left == right), a == b);
+                    check_representation(left.raw(), a);
+                    check_representation(right.raw(), b);
+                }
+                // Aliasing a compound-assignment operand must not change its
+                // meaning when the formerly copied operand is borrowed.
+                R alias(a);
+                alias += alias;
+                check_representation(alias.raw(), add(mode, a, a));
+                alias = R(a);
+                alias -= alias;
+                check_representation(alias.raw(), sub(mode, a, a));
+                alias = R(a);
+                alias *= alias;
+                check_representation(alias.raw(), mul(mode, a, a));
+                alias = R(a);
+                alias /= alias;
+                check_representation(alias.raw(), div(mode, a, a));
+                // Keep the historical mixed operation semantics: import the
+                // exact-double operand at the active precision and rounding.
+                const ExactDouble mixed(1.25);
+                const FloatMP imported(mixed, mode, pr);
+                check_representation((left + mixed).raw(), add(mode, a, imported));
+                check_representation((mixed / left).raw(), div(mode, imported, a));
+                check_representation(left.raw(), a);
+                from_temporary = R(finite);
+                check_representation(from_temporary.raw(), finite);
+            }
+        }
+    }
+    R::set_rounding_mode(saved_mode);
 }
 
 } // namespace
@@ -938,6 +1011,7 @@ int main(int argc, char** argv) {
     std::cerr << std::setprecision(20);
     Ariadne::Testing::Suite suite("rounded floats");
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumericCasts, test_numeric_casts);
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestNumericCasts, test_rounded_mp_lifecycle);
     TestRounded<FloatDP>::add_cases(suite, "FloatDP", dp);
     TestRounded<FloatMP>::add_cases(suite, "FloatMP", MultiplePrecision(128_bits));
     return Ariadne::Testing::run_suite(suite, argc, argv);

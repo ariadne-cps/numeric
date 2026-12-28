@@ -38,6 +38,7 @@
 #include "benchmark_absolute_workload.hpp"
 #include "numeric/big_unsigned.hpp"
 #include "numeric/floatmp.hpp"
+#include "numeric/rounded_float.hpp"
 
 using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
@@ -240,6 +241,58 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         record(selection, runner, bits, "floatmp", "construct_widen", mode_names[m],
                [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], mode, larger); });
     }
+    // Preconstructed wrapper operands isolate wrapper copying from input
+    // conversion. The raw controls perform the identical numerical work.
+    using R = Rounded<FloatMP>;
+    std::vector<R> rounded_sparse, rounded_dense;
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        rounded_sparse.emplace_back(mp_values[i]);
+        rounded_dense.emplace_back(mp_alternate[i]);
+    }
+    const auto saved_mode = R::get_rounding_mode();
+    record(selection, runner, bits, "rounded", "construct", "dense_lvalue",
+           [&](unsigned i) { return R(mp_alternate[i % pool_size]); });
+    record(selection, runner, bits, "rounded", "construct", "dense_temporary",
+           [&](unsigned i) { return R(FloatMP(mp_alternate[i % pool_size])); });
+    record(selection, runner, bits, "rounded", "construct", "same_precision",
+           [&](unsigned i) { return R(rounded_dense[i % pool_size], pr); });
+    record(selection, runner, bits, "rounded", "compare", "dense_sparse",
+           [&](unsigned i) { return decide(rounded_dense[i % pool_size] < rounded_sparse[i % pool_size]); });
+    record(selection, runner, bits, "floatmp", "compare_control", "dense_sparse",
+           [&](unsigned i) { return mp_alternate[i % pool_size] < mp_values[i % pool_size]; });
+    const auto measure_rounded_pair = [&](const char* label, const std::vector<FloatMP>& lhs,
+                                          const std::vector<FloatMP>& rhs, const std::vector<R>& a,
+                                          const std::vector<R>& b) {
+        for (std::size_t m = 0u; m < modes.size(); ++m) {
+            const auto mode = modes[m];
+            R::set_rounding_mode(mode);
+            const std::string input = std::string(label) + "_" + mode_names[m];
+            record(selection, runner, bits, "rounded", "add", input.c_str(),
+                   [&](unsigned i) { return a[i % pool_size] + b[(i + 1u) % pool_size]; });
+            record(selection, runner, bits, "floatmp", "add_control", input.c_str(),
+                   [&](unsigned i) { return add(mode, lhs[i % pool_size], rhs[(i + 1u) % pool_size]); });
+            record(selection, runner, bits, "rounded", "mul", input.c_str(),
+                   [&](unsigned i) { return mul(a[i % pool_size], b[(i + 1u) % pool_size]); });
+            record(selection, runner, bits, "floatmp", "mul_control", input.c_str(),
+                   [&](unsigned i) { return mul(mode, lhs[i % pool_size], rhs[(i + 1u) % pool_size]); });
+            record(selection, runner, bits, "rounded", "fma", input.c_str(),
+                   [&](unsigned i) { return fma(a[i % pool_size], b[(i + 1u) % pool_size], a[(i + 2u) % pool_size]); });
+            record(selection, runner, bits, "floatmp", "fma_control", input.c_str(),
+                   [&](unsigned i) { return fma(mode, lhs[i % pool_size], rhs[(i + 1u) % pool_size], lhs[(i + 2u) % pool_size]); });
+        }
+    };
+    measure_rounded_pair("sparse", mp_values, mp_values, rounded_sparse, rounded_sparse);
+    measure_rounded_pair("dense", mp_alternate, mp_alternate, rounded_dense, rounded_dense);
+    const std::vector<FloatMP> special_values{mp_zero, negative_zero, positive_inf, -positive_inf,
+                                             nan_value, mp_values[0], mp_values[1], mp_values[2],
+                                             mp_zero, negative_zero, positive_inf, -positive_inf,
+                                             nan_value, mp_values[3], mp_values[4], mp_values[5]};
+    std::vector<R> rounded_special;
+    for (const auto& value: special_values)
+        rounded_special.emplace_back(value);
+    measure_rounded_pair("special", mp_values, special_values, rounded_sparse, rounded_special);
+    R::set_rounding_mode(saved_mode);
+
     record(selection, runner, bits, "floatmp", "add_control", "finite",
            [&](unsigned i) { return add(FloatMP::ROUND_TO_NEAREST,
                                        mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
