@@ -12150,3 +12150,75 @@ controls. Use identical revised benchmark on OLD and NEW.
 Local maintainer timings only; CI functional/build qualification
 pending. Format disabled; no downstream propagation. N1d.3
 remains the separate finite scaled-ratio optimization.
+
+### N1d.2 qualification update (28 December 2026)
+
+At f2a3afc Ubuntu, macOS, Windows and Sanitizers succeeded.
+Coverage was still running when checked before N1d.3; no
+functional failure known. Format remains disabled.
+Local ABBA (prescribed OLD 90dae11, NEW f2a3afc): 12,880
+unique matched configurations per run, 51,520 medians, five
+precisions (24,53,128,256,512), all four rounding modes.
+The maintainer requested shorter timing campaigns; this run
+uses 5,000 iterations, 15 samples, 1 warmup. Estimated timed
+work from recorded medians 4m27s (not elapsed wall time).
+Median relative MAD below 0.46% in each run. All 4,000 former
+Rational-fallback rows improved with both NEW medians below
+both OLD medians; median speedup 7.06x, maximum 12.95x.
+Per-precision median/minimum speedups: 24:6.93/3.69,
+53:7.00/4.17, 128:7.09/2.87, 256:7.16/2.33, 512:7.15/2.52.
+Ordinary median time change -0.73%; per precision
+24:+1.50%, 53:-0.36%, 128:-1.27%, 256:-0.54%, 512:-2.93%.
+MP24 dense positive aligned subtraction classes show median
+increases of 12.29–14.81%, generally 3–5 ns, max 6.55 ns
+excluding initial-run anomalies. Cause not demonstrated;
+no dedicated corrective intervention. Accept N1d.2 measured
+performance. No claim beyond measured configurations, no
+executable hashes established by the logs. Prefer the shorter
+local measurement protocol unless a targeted repeat is needed.
+
+## N1d.3 — Reuse native finite product/quotient kernels (28 December 2026)
+
+Base f2a3afc. Finite nonzero mixed mul/div previously built an
+owned integer ratio, normalized it for an explicit wide Integer
+scale check, then rounded it through from_unsigned_ratio, repeating
+normalization and using Integer exponent arithmetic even when
+all intermediate exponents fit. Add a conservative sufficient
+range proof before that exceptional path. An exact finite nonzero
+binary64 imported at MP53 has stored exponent in [-1126,971];
+the product normalization adds 52 or 53. Quotient normalization
+and the intermediate power-of-two denominator shift have absolute
+adjustments bounded by 2*p+53 for p-bit MP. A signed headroom
+of 2*p+2048 at both ends of the MP stored exponent range therefore
+also protects the combined scale, reverse-division negation,
+and rounding carry. Check that the bound itself fits before
+computing it. Use the same existing native mul/div kernels at
+the original MP width whenever this proof holds; this eliminates
+owned ratio setup, duplicate normalization, and wide Integer
+exponent arithmetic for the ordinary path. No new arithmetic
+or rounding algorithm. The preexisting exact wide-scale route
+is retained only where the sufficient guard cannot certify
+intermediate range. It preserves the checked unrounded exponent
+and infinity-on-rounding-carry contract, including native-limit
+identities; no catch-and-retry dispatch or assumption that a
+rounded overflow is equivalent to an unrounded exponent error.
+Add/sub and special-value kernels unchanged; no API change.
+
+Keep the bounded Rational reference suite. Add independent
+range/rounding reference tests at each native exponent boundary,
+one step away, and immediately on both sides of the guard, at
+p=2,24,53,64,65,128,256,257,512. Use exact signed significand as
+a coefficient with exponent zero, bounded Rational multiplication
+or division and separate exact Integer exponent restoration.
+Toward-zero reference gives the unrounded normalized exponent;
+test checked overflow versus a rounded carry to infinity, exact
+output exponent/significand, both binary64 types and both orders,
+both signs and all modes. Include power-of-two and non-power-of-two
+divisors, subnormal and maximal binary64, and the next value above
+one. Extend the existing benchmark only with four guard boundary
+classes (products and quotients, both directions, mixed signs).
+Keep all previous classes and unchanged MP/MP controls; identical
+benchmark source OLD/NEW. Use 5,000 iterations, 15 samples, 1 warmup
+and representative precision matrix as in N1d.2. Functional and
+local performance qualification pending. No timed CI, no downstream
+propagation, no standalone documentation commit. Format disabled.

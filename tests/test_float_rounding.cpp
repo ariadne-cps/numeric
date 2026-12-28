@@ -5670,6 +5670,90 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / mixed scaled products and quotients near exponent limits", [](Ariadne::Testing::Context&) {
+        constexpr auto min_exponent = std::numeric_limits<FloatMP::Exponent>::min();
+        constexpr auto max_exponent = std::numeric_limits<FloatMP::Exponent>::max();
+        const Integer min_scale(min_exponent);
+        const Integer max_scale(max_exponent);
+        const std::array<ExactDouble, 7u> positive_binary{
+            ExactDouble(0.5), ExactDouble(1.0), ExactDouble(1.5),
+            ExactDouble(2.0), ExactDouble(std::bit_cast<double>(std::uint64_t{0x3ff0000000000001ULL})),
+            ExactDouble(std::numeric_limits<double>::denorm_min()),
+            ExactDouble(std::numeric_limits<double>::max())};
+        RoundingSession<FloatMP> session;
+        for (unsigned bits: {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u}) {
+            const MultiplePrecision pr(bits);
+            const Int margin = static_cast<Int>(2u * bits + 2048u);
+            const std::array<Int, 5u> distances{0, 1, margin - 1, margin, margin + 1};
+            for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                   FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                FloatMP::set_rounding_mode(mode);
+                for (bool at_upper_limit: {false, true}) {
+                    for (const auto distance: distances) {
+                        const auto positive_mp = at_upper_limit
+                            ? shft(FloatMP::max(pr), -distance)
+                            : shft(FloatMP::min(pr), distance);
+                        for (bool negative_mp: {false, true}) {
+                            const auto x = negative_mp ? -positive_mp : positive_mp;
+                            // Replace only the stored exponent by zero
+                            // in the reference calculation. The integer
+                            // coefficient is exactly representable at p.
+                            const FloatMP coefficient(
+                                Integer::from_magnitude(x.significand(), x.negative()), pr);
+                            const Rational r(coefficient);
+                            for (const auto& positive_y: positive_binary) {
+                                for (bool negative_y: {false, true}) {
+                                    const ExactDouble y(negative_y ? -positive_y.get_d()
+                                                                  : positive_y.get_d());
+                                    const Rational q(y);
+                                    const auto check = [&](const Rational& ratio,
+                                                           bool reciprocal_scale, auto evaluate) {
+                                        const Integer scale = reciprocal_scale
+                                            ? -Integer(x.exponent()) : Integer(x.exponent());
+                                        // Toward-zero gives the unrounded
+                                        // normalized exponent even when
+                                        // another mode rounds across a binade.
+                                        const FloatMP truncated(ratio, FloatMP::ROUND_TOWARD_ZERO, pr);
+                                        const FloatMP rounded_value(ratio, mode, pr);
+                                        const Integer base_exp = scale + Integer(truncated.exponent());
+                                        const Integer rounded_exp = scale + Integer(rounded_value.exponent());
+                                        const bool expect_error = cmp(base_exp, min_scale) == Comparison::LESS ||
+                                                                  cmp(base_exp, max_scale) == Comparison::GREATER;
+                                        const bool expect_inf = !expect_error &&
+                                                                cmp(rounded_exp, max_scale) == Comparison::GREATER;
+                                        FloatMP actual(pr);
+                                        try {
+                                            actual = evaluate();
+                                        } catch (const std::overflow_error&) {
+                                            if (expect_error)
+                                                return;
+                                            throw;
+                                        }
+                                        if (expect_error || actual.precision() != pr ||
+                                            actual.negative() != rounded_value.negative() ||
+                                            (expect_inf ? !actual.is_inf() :
+                                             (!actual.is_finite() || actual.is_zero() ||
+                                              cmp(Integer(actual.exponent()), rounded_exp) != Comparison::EQUAL ||
+                                              compare(actual.significand(), rounded_value.significand()) != 0)))
+                                            throw std::runtime_error("mixed scaled arithmetic range/rounding mismatch at bits=" +
+                                                                     std::to_string(bits));
+                                    };
+                                    const auto verify = [&](const auto& rhs) {
+                                        check(r * q, false, [&] { return mul(mode, x, rhs); });
+                                        check(r * q, false, [&] { return mul(mode, rhs, x); });
+                                        check(r / q, false, [&] { return div(mode, x, rhs); });
+                                        check(q / r, true, [&] { return div(mode, rhs, x); });
+                                    };
+                                    verify(y);
+                                    verify(FloatDP(y, dp));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

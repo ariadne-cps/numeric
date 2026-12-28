@@ -1512,6 +1512,32 @@ FloatMP FloatMP::mixed_binary(Rounding mode, const FloatMP& x,
         return result;
     }
 
+    // The binary operand has 53 significand bits and an exponent in
+    // [-1126, 971]. For a p-bit MP operand, the product normalization
+    // adds 52 or 53 to the raw scale. In either quotient direction the
+    // magnitude of the normalization adjustment (including the
+    // intermediate power-of-two denominator shift) is at most 2*p+53.
+    // Leave room for these adjustments, the binary exponent, negation
+    // in the reverse quotient, and a possible rounding carry.
+    // This sufficient (not necessary) bound also protects the guard
+    // calculation itself. No arithmetic result is approximated.
+    constexpr auto exponent_min = std::numeric_limits<Exponent>::min();
+    constexpr auto exponent_max = std::numeric_limits<Exponent>::max();
+    if (static_cast<std::uint64_t>(bits) <=
+        static_cast<std::uint64_t>((exponent_max - 2048) / 2)) {
+        const auto margin = 2 * static_cast<Exponent>(bits) + 2048;
+        if (x.exponent() >= exponent_min + margin &&
+            x.exponent() <= exponent_max - margin) {
+            // Use the same exact arithmetic and rounding kernels as
+            // homogeneous FloatMP, but at the original MP output width.
+            return operation == '*' ? mul(a, b, bits, mode)
+                                    : div(a, b, bits, mode);
+        }
+    }
+
+    // Near the exponent limits, retain the checked wide-scale path:
+    // an intermediate signed scale can overflow even when its
+    // normalized result is representable.
     // Keep an exact, small integer ratio and a separate signed scale.
     // Raw exponent addition/subtraction may overflow even for x*1
     // or x/1 at the native limits, before normalization cancels it.
