@@ -306,6 +306,11 @@ class Float<MultiplePrecision> {
     /** @brief Round the short quotient using the remainder. */
     static void round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
                             Exponent scale, Rounding mode);
+    //! Round using an already checked unrounded exponent in result.
+    static void round_short_normalized(FloatMP& result, BigUnsigned::LimbView magnitude,
+                                       Exponent shift, Rounding mode);
+    //! Same contract for an owned multilimb magnitude.
+    static void round_wide_normalized(FloatMP& result, Exponent shift, Rounding mode);
     //! Store a short normalized significand, applying an optional rounding carry.
     static void finish_short_rounding(FloatMP& result, std::uint64_t retained, bool increment);
     //! Increase a normalized magnitude by one ulp, including carry to infinity.
@@ -320,7 +325,7 @@ class Float<MultiplePrecision> {
     template<bool Multiple>
     static void multiply_into(FloatMP& result, const FloatMP& a, const FloatMP& b,
                               Rounding mode, FloatMP* upper, FloatMP* nearest);
-    //! Align two short exact magnitudes and round their signed sum once.
+    //! Align two bounded exact magnitudes and round their signed sum once.
     //! EqualScale specializes the same kernel for coincident input exponents.
     template<std::size_t H, std::size_t L, bool EqualScale = false, bool Multiple = false>
     static FloatMP short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,

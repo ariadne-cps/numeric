@@ -3078,10 +3078,13 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
     // All reference results use exact Rational arithmetic before a single
     // independent destination conversion. Test both product/addend scale
     // orderings, the one/two-limb product boundary and mixed precisions.
-    const std::array<std::array<unsigned, 3u>, 9u> widths{{
+    const std::array<std::array<unsigned, 3u>, 16u> widths{{
         {2u, 2u, 2u}, {24u, 24u, 24u}, {53u, 53u, 53u},
         {64u, 64u, 64u}, {32u, 33u, 64u}, {2u, 64u, 53u},
-        {64u, 53u, 2u}, {53u, 64u, 64u}, {64u, 65u, 53u}
+        {64u, 53u, 2u}, {53u, 64u, 64u}, {64u, 65u, 53u},
+        {65u, 65u, 65u}, {127u, 127u, 127u}, {128u, 128u, 128u},
+        {65u, 128u, 127u}, {128u, 65u, 128u}, {128u, 128u, 65u},
+        {128u, 129u, 128u}
     }};
     for (const auto& w: widths) {
         const MultiplePrecision pa(w[0]), pb(w[1]), pc(w[2]);
@@ -3162,7 +3165,7 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
     }
 
     // Both exponent-extreme directions without constructing a huge Rational.
-    for (unsigned bits: {2u, 53u, 64u}) {
+    for (unsigned bits: {2u, 53u, 64u, 65u, 128u, 129u}) {
         const MultiplePrecision pr(bits);
         const FloatMP one(1, pr), largest = FloatMP::max(pr), smallest = FloatMP::min(pr);
         ARIADNE_TESTING_PROVE(fma(near, largest, one, smallest) == largest);

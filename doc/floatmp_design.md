@@ -12740,8 +12740,8 @@ contract without forming an out-of-range artificial scale.
 All other operands and destinations use the prior paths.
 Special-value dispatch is unchanged.
 
-Independent integer-model experiment (execution confirmed
-during N4b, not at the original N3a entry; not a compiled
+Independent integer-model experiment (execution verified
+during N4b.1; not a compiled
 Numeric test): 120,000 deterministic randomized pairs,
 input/destination widths 2--64, dense/random/power-of-two
 significands, both signs, cutoff neighbors and gaps up to
@@ -12804,8 +12804,8 @@ existing general path. This isolates the short computation
 from the general add/sub source path but does not guarantee
 compiler inlining decisions or recovery of multilimb controls.
 
-An independent integer model (execution confirmed during
-N4b, not at the original N3b entry) compared signed-sticky
+An independent integer model (execution verified during
+N4b.1) compared signed-sticky
 alignment against full exact dyadic sums for 60,000 randomized
 short product/addend cases (240,000 rounding-mode comparisons,
 zero mismatches); includes power-of-two and dense operands,
@@ -13113,8 +13113,9 @@ zero-touch). Evaluate speed and enclosure quality
 separately. The fused wide scalar path may be costlier
 than two rounded operations; measure before acceptance.
 
-Retrospective integer-model verification executed now
-with Python Random(20261228): 120,000 sums and 60,000
+Retrospective integer-model verification (execution verified
+in N4b.1, not established for N4b) with Python
+Random(20261228): 120,000 sums and 60,000
 product/addend combinations, widths 2--64, both signs
 and scale orders, gap/cutoff neighbors, four rounding
 modes; 720,000 exact-versus-sticky comparisons, zero
@@ -13124,3 +13125,69 @@ earlier entries to reflect actual execution provenance.
 
 CI and local performance qualification pending. No
 downstream, dependency, Format or CI measurement changes.
+
+
+### N4b local performance and N4b.1 scope (28 December 2026)
+
+Recomputed from the four supplied ABBA logs, with
+2,238 ordered unique matched rows per run (8,952 total
+medians), 53/64/65/128/256/512 bits, 10,000 iterations,
+15 samples, 3 warmups. Bounds FMA 78 targets: median
+-12.5425%, 73 mean wins, 72 strict wins, 3 strict losses.
+MP128 point_cancellation +41.696%, positive_sparse
++38.806%, crossing_crossing +28.433%; all other widths
+had zero strict target losses. The 2,154 controls
+(excluding elidable finite swaps) median +0.710%,
+60 strict losses above 10%. Measured work estimate
+97.273 s (116.727 s including estimated warmups).
+No executable hashes or enclosure-width measurements
+in these logs. Retain the single-round interval
+semantics, independently of timing. All five functional
+workflows passed at the start of N4b.1.
+
+## N4b.1 -- Bounded two-limb FMA and direct sticky rounding
+
+Extend the existing compile-time aligned-sum kernel,
+rather than adding a second alignment implementation.
+For two-limb finite nonzero operands and a two-limb
+destination (65--128 bits), compute the exact product
+in four local limbs and combine with the two-limb
+addend in at most seven local limbs. Equal scale uses
+the same compact instantiation; ordinary and far gaps
+share the short kernel's signed-sticky and carry/borrow
+rules. Other widths, zero addends and special values
+retain the previous path. Materialize only the final
+aligned magnitude for the existing wide rounder; do
+not claim elimination of every allocation (the final
+aligned magnitude may exceed inline storage). General
+borrowed multilimb rounding remains N5b.
+
+Factor the scalar short and wide rounders to accept an
+already checked unrounded exponent and shift. The
+bounded signed-sticky scalar path already computes both;
+round there directly, rather than recalculating width
+at zero scale and restoring exponent afterwards. The
+same carry-to-infinity and rounding rules are used.
+This targets the short regressions without asserting
+that their cause has been isolated. Preserve coupled
+sum behavior and nonpoint interval dispatch.
+
+Extend the existing exact Rational FMA oracle with
+65/127/128-bit and mixed widths, 129-bit fallback,
+cutoff neighbors, both scale orders, all four modes,
+cancellation and native exponent edges. No benchmark
+source changes: reuse the full N4b ABBA matrix.
+
+Independent mathematical model actually executed in
+this iteration (Python Random(20261228)): 120,000 sum,
+60,000 short FMA and 30,000 two-limb FMA cases, four
+rounding modes, 840,000 comparisons of exact signed
+dyadic sums with bounded-window surrogates, zero
+mismatches. Maximum observed wide surrogate magnitude
+was six limbs; all sampled cases fit seven limbs.
+This is not a compiled C++ test or a proof of the limb
+implementation. Earlier journal claims now reflect
+the verified execution date.
+
+CI and local performance qualification pending. No
+dependency, Format or downstream changes.
