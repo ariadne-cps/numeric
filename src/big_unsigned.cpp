@@ -610,10 +610,7 @@ std::size_t BigUnsigned::bit_length() const noexcept {
 
 void BigUnsigned::swap(BigUnsigned& other) noexcept {
     using std::swap;
-
-    swap(_inline_limbs, other._inline_limbs);
-    _heap.swap(other._heap);
-    swap(_size, other._size);
+    swap(*this, other);
 }
 
 int compare(const BigUnsigned& a, const BigUnsigned& b) noexcept {

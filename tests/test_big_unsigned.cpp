@@ -640,6 +640,18 @@ void TestBigUnsigned::test_storage() {
             destination = add(destination, BigUnsigned(1u));
             ARIADNE_TESTING_PROVE(compare(source, original) == 0);
             ARIADNE_TESTING_PROVE(compare(destination, add(original, BigUnsigned(1u))) == 0);
+            BigUnsigned peer(initial);
+            const BigUnsigned before(destination);
+            using std::swap;
+            swap(destination, peer);
+            ARIADNE_TESTING_PROVE(compare(destination, initial) == 0);
+            ARIADNE_TESTING_PROVE(compare(peer, before) == 0);
+            destination.swap(peer);
+            ARIADNE_TESTING_PROVE(compare(destination, before) == 0);
+            ARIADNE_TESTING_PROVE(compare(peer, initial) == 0);
+            auto* self = &destination;
+            swap(destination, *self);
+            ARIADNE_TESTING_PROVE(compare(destination, before) == 0);
         }
     }
 }

@@ -5865,6 +5865,51 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / move and swap preserve owned representations", [](Ariadne::Testing::Context&) {
+        std::vector<FloatMP> values;
+        for (unsigned bits: {2u, 53u, 65u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision pr(bits);
+            const FloatMP unit(1, pr);
+            const FloatMP zero_value(0, pr);
+            for (const auto& value: {unit, -unit, zero_value, -zero_value, FloatMP::min(pr),
+                                     -FloatMP::max(pr), FloatMP::inf(pr), -FloatMP::inf(pr),
+                                     FloatMP::nan(pr)})
+                values.push_back(value);
+        }
+        const auto require_same = [](const FloatMP& actual, const FloatMP& expected) {
+            if (actual.precision() != expected.precision() || actual.kind() != expected.kind() ||
+                actual.negative() != expected.negative() || actual.exponent() != expected.exponent() ||
+                compare(actual.significand(), expected.significand()) != 0)
+                throw std::runtime_error("FloatMP move/swap changed representation");
+        };
+        for (const auto& initial: values) {
+            for (const auto& source: values) {
+                FloatMP a(initial);
+                FloatMP b(source);
+                a.swap(b);
+                require_same(a, source);
+                require_same(b, initial);
+                // FloatMP move assignment is exchange, not destructive
+                // assignment. Preserve the old destination in the source.
+                if (&(a = std::move(b)) != &a)
+                    throw std::runtime_error("FloatMP move assignment returned wrong object");
+                require_same(a, initial);
+                require_same(b, source);
+                auto* alias = &a;
+                a = std::move(*alias);
+                require_same(a, initial);
+                a.swap(*alias);
+                require_same(a, initial);
+                FloatMP moved(std::move(b));
+                require_same(moved, source);
+                b = initial;
+                require_same(b, initial);
+                require_same(moved, source);
+            }
+        }
+        static_assert(std::is_nothrow_move_constructible_v<FloatMP>);
+        static_assert(std::is_nothrow_move_assignable_v<FloatMP>);
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

@@ -142,6 +142,60 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     measure_values(selection, runner, bits, "big_unsigned", big_values, big_alternate,
                    mp_small.significand(), mp_large.significand(), BigUnsigned{});
 
+    // Swap and FloatMP move assignment are paired exchanges: each
+    // iteration restores the initial two owned values without allocating
+    // or recreating a source in the timed loop.
+    const auto measure_exchange = [&](const char* label, const FloatMP& left,
+                                      const FloatMP& right) {
+        FloatMP a(left);
+        FloatMP b(right);
+        record(selection, runner, bits, "floatmp", "swap_pair", label, [&](unsigned) {
+            a.swap(b);
+            Bench::keep_alive(a);
+            Bench::keep_alive(b);
+            a.swap(b);
+            Bench::keep_alive(a);
+            Bench::keep_alive(b);
+            return &a;
+        });
+        record(selection, runner, bits, "floatmp", "move_assign_pair", label, [&](unsigned) {
+            a = std::move(b);
+            Bench::keep_alive(a);
+            Bench::keep_alive(b);
+            b = std::move(a);
+            Bench::keep_alive(a);
+            Bench::keep_alive(b);
+            return &a;
+        });
+        // Move construction followed by move assignment restores a.
+        // Include the lifetime of the moved-from temporary.
+        record(selection, runner, bits, "floatmp", "move_roundtrip", label, [&](unsigned) {
+            FloatMP temporary(std::move(a));
+            Bench::keep_alive(temporary);
+            a = std::move(temporary);
+            Bench::keep_alive(a);
+            return &a;
+        });
+    };
+    measure_exchange("same_width", mp_values.front(), mp_alternate.front());
+    measure_exchange("zero", mp_values.front(), mp_zero);
+    measure_exchange("small", mp_values.front(), mp_small);
+    measure_exchange("large", mp_values.front(), mp_large);
+    measure_exchange("infinity", mp_values.front(), FloatMP::inf(pr));
+    // Keep the existing member-swap timing; separately measure the
+    // generic ADL idiom (std::swap fallback on the baseline revision).
+    BigUnsigned first(big_values.front()), second(big_alternate.front());
+    record(selection, runner, bits, "big_unsigned", "adl_swap_pair", "same_width", [&](unsigned) {
+        using std::swap;
+        swap(first, second);
+        Bench::keep_alive(first);
+        Bench::keep_alive(second);
+        swap(first, second);
+        Bench::keep_alive(first);
+        Bench::keep_alive(second);
+        return &first;
+    });
+
     FloatMP destination(pr);
     const FloatMP negative_zero = -mp_zero;
     const FloatMP positive_inf = FloatMP::inf(pr);
@@ -160,7 +214,7 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     record(selection, runner, bits, "floatmp", "construct_same_precision", "dense",
            [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], pr); });
     for (const auto& special: {mp_zero, negative_zero, positive_inf, -positive_inf, nan_value}) {
-        const char* label = special.is_nan() ? "nan" :
+        const char* label = special.is_nan() ? "not_a_number" :
                             special.is_inf() ? (special.negative() ? "negative_infinity" : "positive_infinity") :
                             (special.negative() ? "negative_zero" : "positive_zero");
         record(selection, runner, bits, "floatmp", "construct_same_precision", label,

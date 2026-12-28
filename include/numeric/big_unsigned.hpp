@@ -362,6 +362,13 @@ class BigUnsigned {
     std::size_t bit_length() const noexcept;
     /** @brief Exchange the contents of the operands. */
     void swap(BigUnsigned& other) noexcept;
+    /** @brief Exchange storage directly, allowing ADL callers to inline the exchange. */
+    friend void swap(BigUnsigned& a, BigUnsigned& b) noexcept {
+        using std::swap;
+        swap(a._inline_limbs, b._inline_limbs);
+        a._heap.swap(b._heap);
+        swap(a._size, b._size);
+    }
 
     //! Compare exact unsigned values: -1, 0 or +1.
     friend int compare(const BigUnsigned& a, const BigUnsigned& b) noexcept;

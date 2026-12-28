@@ -494,7 +494,10 @@ class Float<MultiplePrecision> {
     }
     /** @brief Exchange the contents of the operands. */
     void swap(FloatMP& x) noexcept {
-        _significand.swap(x._significand);
+        // ADL selects the inline BigUnsigned exchange. Keep the
+        // out-of-line BigUnsigned member for existing callers.
+        using std::swap;
+        swap(_significand, x._significand);
         std::swap(_precision, x._precision);
         std::swap(_exponent, x._exponent);
         std::swap(_kind, x._kind);

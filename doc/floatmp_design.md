@@ -12359,3 +12359,65 @@ revised source on OLD/NEW; 20,000 iterations, 15 samples,
 pending. Format disabled; no timed CI and no downstream
 propagation. N2c moves/swaps and N2d wrapper copies remain
 separate opportunities.
+
+### N2b measurement update (28 December 2026)
+
+At 79a70fd all five active workflows succeeded. At 43d6c59
+macOS succeeded; the other four workflows remain pending at
+the start of N2c, with no known functional failure. Local ABBA
+(prescribed OLD 79a70fd, NEW 43d6c59): 396 configurations per
+run, 1,584 medians, 20,000 iterations, 15 samples, 1 warmup.
+Same-precision construction median 2.23x, 110/110 strict
+wins; narrowing median 1.16x, widening 1.28x. MP53
+same-precision finite construction 5.99 to 2.65 ns
+(7.72 ns before N2, indicative cumulative 2.92x);
+MP257 21.99 to 20.84 ns, MP512 18.33 to 16.85 ns.
+High-precision conversion regressions at most +1.20%,
+absolute max +0.77 ns. FloatMP/BigUnsigned assignment
+median time change +0.06% each; FloatMP copy +0.65%,
+homogeneous add +0.57%, mul +0.30%. Three reproducible
+FloatMP alternating-width assignment regressions:
+MP65/1024 4.14 to 9.33 ns, MP128/1024 4.20 to 8.75 ns,
+MP256/1024 4.22 to 8.63 ns. Cause unestablished;
+no assignment implementation was modified in N2b.
+Keep these classes as controls in N2c and distinguish
+persistent regressions from run-to-run effects; do not
+alter the successful precision constructor to tune them
+without evidence. Accept N2b measured performance.
+Estimated timed work ~6s, excluding overhead.
+No executable hashes established by the logs.
+
+## N2c — Inline exchange of owned significand storage (28 December 2026)
+
+Base 43d6c59. FloatMP move assignment uses exchange, preserving
+the old destination in its source. Its inline swap calls the
+out-of-line BigUnsigned member swap; this can impose a shared
+library call boundary on each exchange, even when both operands
+are inline. Provide an inline ADL swap for BigUnsigned and
+delegate its existing out-of-line member to that same routine.
+FloatMP selects the ADL routine for its significand exchange.
+Retain existing member symbol, object layout, vector ownership,
+size, complete inline array, retained capacities and metadata.
+Do not replace FloatMP move assignment with destructive transfer
+or change moved-from behavior. Move constructors are already
+inline, so this increment does not change them. No arithmetic
+or rounding changes; no hand-coded ISA or force-inline attribute.
+Inlining is an opportunity, not a measured improvement.
+
+Test member and ADL exchange, self exchange, FloatMP move
+assignment and construction across storage classes and special
+values, including native-limit exponents, ownership independence,
+nothrow and moved-from reassignment. Add paired move assignments,
+paired swaps and move-construction/assignment roundtrips for
+same width, small/large width, zero and infinity, and the
+BigUnsigned ADL swap (generic std::swap baseline). Keep old
+lifecycle classes as controls, including N2b's alternating
+assignment rows. New swap/move pairs restore operands each
+iteration and include barriers between operations, to prevent
+optimization of the roundtrip away. Time per pair or roundtrip,
+not per primitive move. Relabel the NaN construction class
+not_a_number (the log importer rendered the previous nan label
+as empty); compare identical benchmark sources on OLD and NEW.
+Local maintainer timings only; functional and performance
+qualification pending. Format disabled; no downstream
+propagation. N2d wrapper copies remains next.
