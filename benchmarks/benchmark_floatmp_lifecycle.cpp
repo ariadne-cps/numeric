@@ -318,6 +318,35 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         }
     }
 
+    // Fused short products with exact gap in either scale direction.
+    // Distinguish cancellation/opposite signs from same-sign addition.
+    // Inputs and exact cancellation cases are prepared outside timing.
+    std::vector<FloatMP> fma_a, fma_b;
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        fma_a.emplace_back(gap_high[i]);
+        fma_b.emplace_back((i & 1u) == 0u ? leading : -leading);
+    }
+    for (Int gap: {Int(-1024), Int(-128), Int(-64), Int(-1), Int(0),
+                   Int(1), Int(64), Int(128), Int(1024)}) {
+        const FloatMP positive = shft(leading, gap);
+        const FloatMP negative = -positive;
+        for (std::size_t m = 0u; m < modes.size(); ++m) {
+            const auto mode = modes[m];
+            const std::string label = "scale_" + std::to_string(gap) + "_" + mode_names[m];
+            record(selection, runner, bits, "floatmp", "fma_window", ("same_" + label).c_str(),
+                   [&](unsigned i) { return fma(mode, fma_a[i % pool_size], fma_b[i % pool_size], positive); });
+            record(selection, runner, bits, "floatmp", "fma_window", ("opposite_" + label).c_str(),
+                   [&](unsigned i) { return fma(mode, fma_a[i % pool_size], fma_b[i % pool_size], negative); });
+        }
+    }
+    const FloatMP cancel = -shft(leading, static_cast<Int>(bits - 1u));
+    for (std::size_t m = 0u; m < modes.size(); ++m) {
+        const auto mode = modes[m];
+        const std::string label = std::string("cancellation_") + mode_names[m];
+        record(selection, runner, bits, "floatmp", "fma_window", label.c_str(),
+               [&](unsigned i) { return fma(mode, fma_a[i % pool_size], fma_b[i % pool_size], cancel); });
+    }
+
     // Independent endpoint ownership and complete interval operations.
     // The preconstructed operands are the same in both revisions.
     using B = Bounds<FloatMP>;

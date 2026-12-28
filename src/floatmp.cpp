@@ -415,6 +415,99 @@ FloatMP FloatMP::sub(const FloatMP& a, const FloatMP& b,
     return add_sub(a, b, p, mode, true);
 }
 
+// H and L are the supplied buffer lengths (one or two limbs); their
+// canonical bit lengths may be smaller. The operands are nonzero and
+// high_scale >= low_scale. The same alignment/rounding kernel serves
+// add/sub and the exact product plus addend of FMA.
+template<std::size_t H, std::size_t L>
+FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
+                                    std::uint64_t high_bits, std::uint64_t low_bits,
+                                    Exponent high_scale, Exponent low_scale,
+                                    bool high_negative, bool low_negative,
+                                    unsigned long p, Rounding mode) {
+    static_assert(H >= 1u && L >= 1u && H + L <= 3u);
+    const auto gap = static_cast<std::uint64_t>(high_scale) -
+                     static_cast<std::uint64_t>(low_scale);
+    const auto padding = (p > high_bits ? p - high_bits : 0u) + 3u;
+    const bool sticky = gap >= low_bits + padding;
+    // The aligned exact magnitude fits H+L+1 limbs. The high
+    // input has at least two significant bits, so shift <= 64*(L+1).
+    const auto shift = static_cast<unsigned>(sticky ? padding : gap);
+    const auto word = shift / 64u;
+    const auto offset = shift % 64u;
+    std::array<BigUnsigned::Limb, H + L + 1u> words{};
+    for (std::size_t i = 0u; i < H; ++i) {
+        words[word + i] |= high[i] << offset;
+        if (offset != 0u)
+            words[word + i + 1u] |= high[i] >> (64u - offset);
+    }
+    const auto low_word = [&](std::size_t i) -> BigUnsigned::Limb {
+        return sticky ? static_cast<BigUnsigned::Limb>(i == 0u) : low[i];
+    };
+
+    FloatMP result(p);
+    result._negative = high_negative;
+    if (high_negative == low_negative) {
+        bool carry = false;
+        for (std::size_t i = 0u; i < L; ++i) {
+            const auto before = words[i];
+            const auto partial = before + low_word(i);
+            words[i] = partial + static_cast<BigUnsigned::Limb>(carry);
+            carry = partial < before || words[i] < partial;
+        }
+        for (std::size_t i = L; carry && i < words.size(); ++i)
+            carry = ++words[i] == 0u;
+    } else {
+        // Compare the aligned integers before subtracting. A reversed
+        // difference fits within the low operand's L-word storage.
+        bool high_larger = true;
+        for (std::size_t i = words.size(); i != 0u;) {
+            --i;
+            const auto rhs = i < L ? low_word(i) : BigUnsigned::Limb{0};
+            if (words[i] != rhs) {
+                high_larger = words[i] > rhs;
+                break;
+            }
+        }
+        bool borrow = false;
+        for (std::size_t i = 0u; i < L; ++i) {
+            const auto rhs = low_word(i);
+            const auto a = high_larger ? words[i] : rhs;
+            const auto b = high_larger ? rhs : words[i];
+            const auto partial = a - b;
+            words[i] = partial - static_cast<BigUnsigned::Limb>(borrow);
+            borrow = a < b || partial < static_cast<BigUnsigned::Limb>(borrow);
+        }
+        for (std::size_t i = L; borrow && i < words.size(); ++i)
+            borrow = words[i]-- == 0u;
+        if (!high_larger)
+            result._negative = low_negative;
+    }
+    auto used = words.size();
+    while (used != 0u && words[used - 1u] == 0u)
+        --used;
+    if (used == 0u) {
+        result.set_zero(mode == Rounding::Downward);
+        return result;
+    }
+    const BigUnsigned::LimbView magnitude(words.data(), used);
+    if (!sticky) {
+        round_short(result, magnitude, low_scale, mode);
+    } else {
+        // Do not materialize high_scale-padding, which can underflow
+        // although the normalized exponent is representable.
+        const auto width = static_cast<Exponent>(
+            (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(words[used - 1u])));
+        const auto unrounded = width - static_cast<Exponent>(p);
+        const auto base = checked_add(high_scale, unrounded - static_cast<Exponent>(shift));
+        round_short(result, magnitude, 0, mode);
+        if (result._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
+            return infinity(p, result._negative);
+        result._exponent = checked_add(base, result._exponent - unrounded);
+    }
+    return result;
+}
+
 FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
                          unsigned long p, Rounding mode, bool subtract) {
     const bool b_negative = b._negative != subtract;
@@ -451,67 +544,11 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
     const std::uint64_t high_bits = static_cast<std::uint64_t>(high._precision);
     const std::uint64_t low_bits = static_cast<std::uint64_t>(low._precision);
 
-    // Short inputs and destination: align into a bounded borrowed window,
-    // with no owning Integer or BigUnsigned intermediary. When the small
-    // operand is below all relevant rounding boundaries, retain only its
-    // signed nonzero contribution. Three extra bits also cover the smaller
-    // spacing immediately below a power of two.
     if (p <= 64u && high_bits <= 64u && low_bits <= 64u) {
-        const auto padding = (p > high_bits ? p - high_bits : 0u) + 3u;
-        const bool sticky = gap >= low_bits + padding;
-        // padding <= 65, and an exact alignment has gap <= 128.
-        const auto shift = static_cast<unsigned>(sticky ? padding : gap);
-        const auto word = shift / 64u;
-        const auto offset = shift % 64u;
-        const auto h = high._significand.limb(0u);
-        const auto l = sticky ? std::uint64_t{1} : low._significand.limb(0u);
-        std::array<BigUnsigned::Limb, 3u> words{};
-        words[word] = h << offset;
-        if (offset != 0u)
-            words[word + 1u] = h >> (64u - offset);
-
-        FloatMP result(p);
-        result._negative = high_negative;
-        if (high_negative == low_negative) {
-            const auto before = words[0u];
-            words[0u] += l;
-            // At most one carry; the complete aligned sum fits 192 bits.
-            bool carry = words[0u] < before;
-            for (std::size_t i = 1u; carry && i < words.size(); ++i)
-                carry = ++words[i] == 0u;
-        } else if (words[2u] == 0u && words[1u] == 0u && words[0u] < l) {
-            words[0u] = l - words[0u];
-            result._negative = low_negative;
-        } else {
-            const auto before = words[0u];
-            words[0u] -= l;
-            bool borrow = before < l;
-            for (std::size_t i = 1u; borrow && i < words.size(); ++i)
-                borrow = words[i]-- == 0u;
-        }
-        const std::size_t used = words[2u] != 0u ? 3u : words[1u] != 0u ? 2u : words[0u] != 0u ? 1u : 0u;
-        if (used == 0u) {
-            result.set_zero(mode == Rounding::Downward);
-            return result;
-        }
-        const BigUnsigned::LimbView magnitude(words.data(), used);
-        if (!sticky) {
-            round_short(result, magnitude, low._exponent, mode);
-        } else {
-            // The artificial scale high.exponent-padding may itself be
-            // outside the native exponent range. Check the normalized
-            // exponent first, then apply any rounding carry separately,
-            // as in the general signed-sticky path.
-            const auto width = static_cast<Exponent>(
-                (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(words[used - 1u])));
-            const auto unrounded = width - static_cast<Exponent>(p);
-            const auto base = checked_add(high._exponent, unrounded - static_cast<Exponent>(shift));
-            round_short(result, magnitude, 0, mode);
-            if (result._exponent != unrounded && base == std::numeric_limits<Exponent>::max())
-                return infinity(p, result._negative);
-            result._exponent = checked_add(base, result._exponent - unrounded);
-        }
-        return result;
+        return short_aligned_sum<1u, 1u>(high._significand.limbs().data(),
+                                         low._significand.limbs().data(),
+                                         high_bits, low_bits, high._exponent, low._exponent,
+                                         high_negative, low_negative, p, mode);
     }
 
     const bool far_apart = gap > high_bits && gap - high_bits > low_bits &&
@@ -669,68 +706,33 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
         return infinity(p, c._negative);
     if (a.is_zero() || b.is_zero())
         return add(zero(p, neg), c, p, mode);
-    // Short fused a*b+c: align the exact 128-bit product and the exact
-    // one-limb addend directly, then round ONCE. This avoids creating a
-    // full-precision temporary FloatMP and re-entering add_sub's generic
-    // special-value and exponent dispatch. All arithmetic remains exact.
+    // The exact short product and a nonzero short addend now use the
+    // same bounded alignment window as add/sub, including large gaps
+    // and cancellation. No owning exact-product FloatMP is needed.
     if (p <= 64u && a._significand.size() == 1u &&
         b._significand.size() == 1u && c._significand.size() == 1u) {
         const Exponent product_scale = checked_add(a._exponent, b._exponent);
-        const bool product_high = product_scale >= c._exponent;
-        const std::uint64_t gap = product_high
-                                    ? static_cast<std::uint64_t>(product_scale) -
-                                          static_cast<std::uint64_t>(c._exponent)
-                                    : static_cast<std::uint64_t>(c._exponent) -
-                                          static_cast<std::uint64_t>(product_scale);
-        if (gap < 64u) {
-            std::array<BigUnsigned::Limb, 2u> product{};
-            BigUnsigned::mul_into(a._significand.limbs(),
-                                  b._significand.limbs(), product);
-            const auto used = product[1u] == 0u ? 1u : 2u;
-            const BigUnsigned::LimbView product_words(product.data(), used);
-            const auto addend_words = c._significand.limbs();
-            const unsigned product_shift = product_high
-                                             ? static_cast<unsigned>(gap)
-                                             : 0u;
-            const unsigned addend_shift = product_high
-                                            ? 0u
-                                            : static_cast<unsigned>(gap);
-            FloatMP result(p);
-            result._negative = neg;
-            if (neg == c._negative) {
-                result._significand = BigUnsigned::add_shifted(
-                    product_words, product_shift, addend_words, addend_shift);
-            } else {
-                // Different signs can cancel. Decide the exact magnitude
-                // ordering before subtracting; equal leading widths require
-                // a full limb comparison, never a rounded approximation.
-                const std::size_t product_width =
-                    (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(product[used - 1u])) + product_shift;
-                const std::size_t addend_width =
-                    c._significand.bit_length() + addend_shift;
-                const bool product_larger = product_width > addend_width ||
-                                            (product_width == addend_width &&
-                                             compare(shift_left(BigUnsigned(product_words), product_shift),
-                                                     shift_left(c._significand, addend_shift)) >= 0);
-                result._significand = product_larger
-                                        ? BigUnsigned::sub_shifted(product_words, product_shift,
-                                                                   addend_words, addend_shift)
-                                        : BigUnsigned::sub_shifted(addend_words, addend_shift,
-                                                                   product_words, product_shift);
-                if (!product_larger)
-                    result._negative = !result._negative;
-            }
-            if (result._significand.is_zero()) {
-                result.set_zero(mode == Rounding::Downward);
-            } else {
-                round_scaled_integer(result,
-                                     product_high ? c._exponent : product_scale, mode);
-            }
-            return result;
+        std::array<BigUnsigned::Limb, 2u> product{};
+        BigUnsigned::mul_into(a._significand.limbs(), b._significand.limbs(), product);
+        const auto used = product[1u] == 0u ? 1u : 2u;
+        const auto product_bits = static_cast<std::uint64_t>(
+            (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(product[used - 1u])));
+        const auto c_bits = static_cast<std::uint64_t>(c._precision);
+        if (product_scale >= c._exponent) {
+            if (used == 1u)
+                return short_aligned_sum<1u, 1u>(product.data(), c._significand.limbs().data(),
+                    product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
+            return short_aligned_sum<2u, 1u>(product.data(), c._significand.limbs().data(),
+                product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
         }
+        if (used == 1u)
+            return short_aligned_sum<1u, 1u>(c._significand.limbs().data(), product.data(),
+                c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
+        return short_aligned_sum<1u, 2u>(c._significand.limbs().data(), product.data(),
+            c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
     }
-    // Wide operands and large gaps retain the proven general single-round
-    // fused path, including signed-sticky alignment and mixed precisions.
+    // Zero addends, wider inputs and destinations retain the general
+    // single-round fused path and its existing special-value contract.
     BigUnsigned product = mul_big_unsigned(a._significand, b._significand);
     FloatMP exact(static_cast<unsigned long>(product.bit_length()));
     exact._significand = std::move(product);

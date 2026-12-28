@@ -295,6 +295,13 @@ class Float<MultiplePrecision> {
     /** @brief Round the short quotient using the remainder. */
     static void round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
                             Exponent scale, Rounding mode);
+    //! Align two short exact magnitudes and round their signed sum once.
+    template<std::size_t H, std::size_t L>
+    static FloatMP short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
+                                    std::uint64_t high_bits, std::uint64_t low_bits,
+                                    Exponent high_scale, Exponent low_scale,
+                                    bool high_negative, bool low_negative,
+                                    unsigned long p, Rounding mode);
     /** @brief Import a signed single-limb integer at the selected precision. */
     void import_integer_limb(std::uint64_t magnitude, bool negative, Rounding mode);
     /** @brief Compare with an exact signed integer magnitude. */

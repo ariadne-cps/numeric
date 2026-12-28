@@ -12755,3 +12755,67 @@ gap classes per precision, all four modes, matched source
 on OLD and NEW; retain all existing control rows.
 Functional CI and local performance qualification pending.
 No Format, dependency, or downstream changes.
+
+
+### N3a.1 performance decision (28 December 2026)
+
+The four local ABBA logs (2/24/53/64/65/128 bits, 20,000
+iterations, 15 samples, 3 warmups) showed all 256 direct
+short add/sub window classes improving (255 strict wins),
+median speedup 2.02x, max 6.57x; MP53 median 1.803x,
+MP64 1.923x. 478/480 directly or indirectly affected
+classes improved, median speedup 1.67x. MP53 gap-1024
+addition improved from about 65.34 to 14.54 ns. Keep N3a.1.
+Residual multilimb window medians +2.91% at MP65 and
++4.83% at MP128; 1,094 controls (excluding elidable swaps)
+median +1.53%. Bounds rec(crossing) slowed despite not
+calling add_sub. The cause of control changes is unresolved;
+do not infer universal nonregression or attribute all changes
+to the new dispatch. Estimated timed work 58.09 s, 69.71 s
+including estimated warmups; no identity log supplied.
+At the next development start, Ubuntu, macOS, Windows and
+Sanitizers succeeded; Coverage was still in progress.
+Acceptance of performance is distinct from full CI status.
+
+## N3b.1 -- Shared bounded short FMA alignment (28 December 2026)
+
+Base 0959325. The October FMA specialization still built an
+owning combined magnitude for gaps <64, with two shifted
+owners on equal-width opposite-sign comparisons, and used
+an owning exact product FloatMP and general add for other
+gaps. Generalize N3a.1's signed exact/sticky alignment
+into one short_aligned_sum<H,L> kernel: the two operand
+buffer lengths are compile-time 1+1, 2+1 or 1+2 limbs.
+The exact FMA product is obtained from the existing
+BigUnsigned::mul_into once; its actual bit length governs
+the same sticky proof as N3a.1. No duplicated rounder,
+no new multiplication kernel, no ISA selection. Both scale
+orders, both signs, exact cancellation and all four rounding
+modes use that common alignment. The result uses at most
+H+L+1=4 stack limbs; the largest possible shift is
+64*(L+1), with zero partial offset at that endpoint.
+The exact normalized exponent is checked separately from
+the rounding carry in the sticky path. Preserve the existing
+checked product-scale sum and special-value dispatch; zero
+addends and wider input/destination combinations retain the
+existing general path. This isolates the short computation
+from the general add/sub source path but does not guarantee
+compiler inlining decisions or recovery of multilimb controls.
+
+An independently executed integer/limb model compared the
+same alignment and carry/borrow rules with full exact dyadic
+sums for 60,000 randomized short product/addend cases
+(240,000 rounding-mode comparisons, zero mismatches);
+includes power-of-two and dense operands, both scale orders,
+mixed widths and cutoff neighbors. This is not compiled C++
+qualification. Add exact Rational-reference C++ tests for
+both scale orders, mixed precisions, one/two-limb product
+boundaries, cancellation and exponent extremes. Extend
+lifecycle benchmark by 76 FMA classes per precision, with
+identical source on OLD/NEW; keep all prior controls including
+N3a.1. Measure the reduced 2/24/53/64/65/128 set first,
+not the full precision battery for each incremental change.
+Acceptance requires preservation of the already measured
+N3a.1 gains as well as a material FMA improvement. No
+Format, dependency or downstream changes. CI and local
+timings pending.

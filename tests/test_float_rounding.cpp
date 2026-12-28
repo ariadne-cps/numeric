@@ -495,6 +495,7 @@ class TestFloatRounding : public Ariadne::Testing::ContextFixture {
     Void test_double_rounding();
     Void test_directed_residuals();
     Void test_short_add_sub_window();
+    Void test_short_fma_window();
     Void test_arithmetic();
     Void test_cosine();
     Void test_arctan();
@@ -3065,6 +3066,76 @@ Void TestFloatRounding<PR>::test_short_add_sub_window() {
         ARIADNE_TESTING_PROVE(sub(up, largest, smallest) == largest);
         ARIADNE_TESTING_PROVE(add(up, -largest, smallest) == next(up, -largest));
         ARIADNE_TESTING_PROVE(is_inf(sub(down, -largest, smallest)));
+    }
+}
+
+template<class PR>
+Void TestFloatRounding<PR>::test_short_fma_window() {
+    // All reference results use exact Rational arithmetic before a single
+    // independent destination conversion. Test both product/addend scale
+    // orderings, the one/two-limb product boundary and mixed precisions.
+    const std::array<std::array<unsigned, 3u>, 9u> widths{{
+        {2u, 2u, 2u}, {24u, 24u, 24u}, {53u, 53u, 53u},
+        {64u, 64u, 64u}, {32u, 33u, 64u}, {2u, 64u, 53u},
+        {64u, 53u, 2u}, {53u, 64u, 64u}, {64u, 65u, 53u}
+    }};
+    for (const auto& w: widths) {
+        const MultiplePrecision pa(w[0]), pb(w[1]), pc(w[2]);
+        const MultiplePrecision pr(std::min({w[0], w[1], w[2]}));
+        const Integer ha = pow(Integer(2), Nat(w[0] - 1u));
+        const Integer hb = pow(Integer(2), Nat(w[1] - 1u));
+        const Integer hc = pow(Integer(2), Nat(w[2] - 1u));
+        const std::array<FloatMP, 2u> as{FloatMP(ha, pa), FloatMP(ha + ha - Integer(1), pa)};
+        const std::array<FloatMP, 2u> bs{FloatMP(hb, pb), FloatMP(hb + hb - Integer(1), pb)};
+        const std::array<FloatMP, 2u> cs{FloatMP(hc, pc), FloatMP(hc + hc - Integer(1), pc)};
+        const Int cancellation = static_cast<Int>(w[0] + w[1]) - static_cast<Int>(w[2]) - 1;
+        for (const auto& a0: as) {
+            for (const auto& b: bs) {
+                for (const auto& c0: cs) {
+                    const Int product_width = static_cast<Int>(mul(a0.significand(), b.significand()).bit_length());
+                    const Int p = static_cast<Int>(pr.bits());
+                    const Int product_edge = static_cast<Int>(w[2]) + std::max<Int>(0, p - product_width) + 3;
+                    const Int addend_edge = product_width + std::max<Int>(0, p - static_cast<Int>(w[2])) + 3;
+                    for (Int shift: {Int(-1024), Int(-128), Int(-64), Int(-1), Int(0), Int(1),
+                                     Int(63), Int(64), Int(65), Int(128), Int(129), Int(1024),
+                                     cancellation - 1, cancellation, cancellation + 1,
+                                     -product_edge - 1, -product_edge, -product_edge + 1,
+                                     addend_edge - 1, addend_edge, addend_edge + 1}) {
+                        const FloatMP shifted = shft(c0, shift);
+                        for (bool product_negative: {false, true}) {
+                            const FloatMP a = product_negative ? -a0 : a0;
+                            const Rational product = static_cast<Rational>(a) * static_cast<Rational>(b);
+                            for (bool addend_negative: {false, true}) {
+                                const FloatMP c = addend_negative ? -shifted : shifted;
+                                const Rational exact = product + static_cast<Rational>(c);
+                                for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                                 FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                                    const FloatMP actual = fma(mode, a, b, c);
+                                    ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), pr);
+                                    ARIADNE_TESTING_EXPECT_EQUAL(actual, FloatMP(exact, mode, pr));
+                                    if (exact == Rational(0))
+                                        ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), mode == FloatMP::ROUND_DOWNWARD);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Both exponent-extreme directions without constructing a huge Rational.
+    for (unsigned bits: {2u, 53u, 64u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP one(1, pr), largest = FloatMP::max(pr), smallest = FloatMP::min(pr);
+        ARIADNE_TESTING_PROVE(fma(near, largest, one, smallest) == largest);
+        ARIADNE_TESTING_PROVE(is_inf(fma(up, largest, one, smallest)));
+        ARIADNE_TESTING_PROVE(fma(down, largest, one, -smallest) == next(down, largest));
+        // A product with finite scale and a tiny magnitude is dominated
+        // by the addend; retain its signed sticky contribution.
+        const FloatMP tiny = shft(one, Int(-1024));
+        ARIADNE_TESTING_PROVE(fma(near, tiny, one, largest) == largest);
+        ARIADNE_TESTING_PROVE(is_inf(fma(up, tiny, one, largest)));
+        ARIADNE_TESTING_PROVE(fma(down, -tiny, one, largest) == next(down, largest));
     }
 }
 
@@ -6019,6 +6090,10 @@ int main(int argc, char** argv) {
     suite.add("FloatMP / short add-sub / exact and sticky windows", [](Ariadne::Testing::Context& ctx) {
         TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
         fixture.test_short_add_sub_window();
+    });
+    suite.add("FloatMP / short FMA / exact and sticky windows", [](Ariadne::Testing::Context& ctx) {
+        TestFloatRounding<MultiplePrecision> fixture(MultiplePrecision(53_bits), ctx);
+        fixture.test_short_fma_window();
     });
     const auto add_historical_audit = [&suite](const char* name, const char* primary_path,
                                                std::size_t primary_rows, const char* supplement_path, std::size_t supplement_rows,
