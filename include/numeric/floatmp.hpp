@@ -289,6 +289,8 @@ class Float<MultiplePrecision> {
     /** @brief Round the short quotient using the remainder. */
     static void round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
                             Exponent scale, Rounding mode);
+    /** @brief Import a signed single-limb integer at the selected precision. */
+    void import_integer_limb(std::uint64_t magnitude, bool negative, Rounding mode);
     /** @brief Set the zero. */
     void set_zero(bool negative) {
         _kind = Kind::Finite;
@@ -313,7 +315,7 @@ class Float<MultiplePrecision> {
     /** @brief Construct a \c Float from n, precision. */
     template<BuiltinUnsignedIntegral M>
     Float(M n, PrecisionType precision)
-        : Float(Integer(n), ROUND_TO_NEAREST, precision) {}
+        : Float(n, ROUND_TO_NEAREST, precision) {}
     /** @brief Construct a \c Float from n, precision. */
     Float(const ExactDouble& n, PrecisionType precision);
     /** @brief Construct a \c Float from n, precision. */
@@ -345,7 +347,17 @@ class Float<MultiplePrecision> {
     /** @brief Construct a \c Float from n, mode, precision. */
     template<BuiltinIntegral N>
     Float(N n, RoundingModeType mode, PrecisionType precision)
-        : Float(Integer(n), mode, precision) {}
+        : Float(precision) {
+        if constexpr (std::is_signed_v<N>) {
+            const auto value = static_cast<std::int64_t>(n);
+            const auto word = static_cast<std::uint64_t>(value);
+            // Unsigned subtraction is defined even for INT64_MIN.
+            import_integer_limb(value < 0 ? std::uint64_t{0} - word : word,
+                                value < 0, mode);
+        } else {
+            import_integer_limb(static_cast<std::uint64_t>(n), false, mode);
+        }
+    }
     /** @brief Construct a \c Float from n, mode, precision. */
     Float(const Rational& n, RoundingModeType mode, PrecisionType precision);
     //! Round an exact signed native numerator/denominator once.

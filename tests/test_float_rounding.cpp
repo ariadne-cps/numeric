@@ -5245,6 +5245,92 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / native integer import", [](Ariadne::Testing::Context&) {
+        const std::array<FloatMP::RoundingModeType, 4u> modes{
+            FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+            FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
+        const Integer denominator(1u);
+        RoundingSession<FloatMP> session;
+        for (unsigned bits: {2u, 7u, 24u, 31u, 32u, 52u, 53u, 63u, 64u,
+                             65u, 128u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision pr(bits);
+            const auto reference = [&](const Integer& n, auto mode) {
+                // The old integer constructor used exactly this ratio path.
+                return FloatMP::from_ratio(n, denominator, mode, pr);
+            };
+            const auto require_same = [&](const FloatMP& actual, const FloatMP& expected) {
+                if (actual.precision() != pr || actual.kind() != expected.kind() ||
+                    actual.negative() != expected.negative() ||
+                    actual.exponent() != expected.exponent() ||
+                    compare(actual.significand(), expected.significand()) != 0)
+                    throw std::runtime_error("native integer import mismatch at bits=" +
+                                             std::to_string(bits));
+            };
+            for (const auto mode: modes) {
+                FloatMP::set_rounding_mode(mode);
+                const auto check_builtin = [&](auto n) {
+                    const Integer source(n);
+                    const FloatMP expected = reference(source, mode);
+                    require_same(FloatMP(n, mode, pr), expected);
+                    require_same(FloatMP(source, mode, pr), expected);
+                    const FloatMP nearest = reference(source, FloatMP::ROUND_TO_NEAREST);
+                    require_same(FloatMP(n, pr), nearest);
+                    FloatMP assigned(pr);
+                    assigned = n;
+                    // Preserve the established signed builtin nearest
+                    // assignment and unsigned ambient-mode assignment.
+                    if constexpr (std::is_signed_v<decltype(n)>)
+                        require_same(assigned, nearest);
+                    else
+                        require_same(assigned, expected);
+                    assigned = source;
+                    require_same(assigned, expected);
+                };
+                check_builtin(std::int64_t{0});
+                check_builtin(std::numeric_limits<std::int64_t>::min());
+                check_builtin(std::numeric_limits<std::int64_t>::max());
+                check_builtin(std::numeric_limits<std::uint64_t>::max());
+                for (unsigned width: {1u, 2u, 7u, 24u, 31u, 32u, 53u, 63u, 64u}) {
+                    const auto leading = std::uint64_t{1} << (width - 1u);
+                    const auto dense = leading | (leading - 1u);
+                    for (auto word: {leading - 1u, leading, leading | 1u, dense}) {
+                        check_builtin(word);
+                        if (word <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+                            const auto signed_word = static_cast<std::int64_t>(word);
+                            check_builtin(signed_word);
+                            check_builtin(-signed_word);
+                        }
+                    }
+                }
+                const auto check_big = [&](const BigUnsigned& magnitude) {
+                    for (bool negative: {false, true}) {
+                        const Integer source = Integer::from_magnitude(magnitude, negative);
+                        const FloatMP expected = reference(source, mode);
+                        require_same(FloatMP(source, mode, pr), expected);
+                        FloatMP assigned(pr);
+                        assigned = source;
+                        require_same(assigned, expected);
+                    }
+                };
+                for (unsigned width: {65u, 127u, 128u, 255u, 256u, 257u, 512u, 1024u}) {
+                    const auto leading = shift_left(BigUnsigned(1u), width - 1u);
+                    check_big(leading);
+                    check_big(add(leading, BigUnsigned(1u)));
+                    check_big(sub(shift_left(BigUnsigned(1u), width), BigUnsigned(1u)));
+                }
+                // Halfway, its neighbors, odd retained parity and carry;
+                // include integer inputs larger than both short and heap thresholds.
+                const auto half = shift_left(BigUnsigned(1u), 6u);
+                const auto leading = shift_left(BigUnsigned(1u), bits + 6u);
+                const auto tie = add(leading, half);
+                check_big(sub(tie, BigUnsigned(1u)));
+                check_big(tie);
+                check_big(add(tie, BigUnsigned(1u)));
+                check_big(add(tie, shift_left(BigUnsigned(1u), 7u)));
+                check_big(sub(shift_left(BigUnsigned(1u), bits + 7u), half));
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

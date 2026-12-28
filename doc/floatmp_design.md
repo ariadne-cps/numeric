@@ -11767,3 +11767,72 @@ Maintainer policy: no documentation-only commits going forward.
 Accumulate measurement and qualification updates in this journal
 with the next actual code intervention. Preserve the earlier entries
 as history; no change to the Numeric-only scope.
+
+### N1a qualification update — Local ABBA results (28 December 2026)
+
+Maintainer supplied four complete ABBA logs (OLD b7613d2, NEW 2f8a54d,
+revisions as prescribed in the run instructions; logs do not themselves
+record executable hashes). Each contains 1,352 matching configurations,
+20,000 iterations, 31 samples and two warmups: 1,000 binary64 and 352
+Rational controls. Compare mean of the two run medians for each variant,
+then summarize the per-configuration OLD/NEW ratios. All 1,000 binary64
+configurations have both NEW medians below both OLD medians; speedups
+range 1.812x to 18.365x, median 9.016x. Median ratios by destination p:
+2:8.966, 24:8.957, 52:8.874, 53:14.110, 54:13.668, 64:9.425,
+65:9.266, 128:9.164, 256:3.693, 257:3.973, 512:4.256.
+Rational controls show median time increase 0.882%; 13 have both NEW
+medians lower, 245 overlapping run-median ranges, 94 both NEW higher.
+Largest mean-median increases: MP2 nearest positive normal_low 14.31%
+(one early noisy run), MP64 downward positive normal_middle 5.42%,
+MP512 toward-zero positive normal_low 5.18%. These controls' source
+is unchanged; code placement and measurement noise are possible but
+not established causes. Retain the proven binary64 improvement;
+do not declare the controls fully qualified. Targeted BAAB repeat
+at 64 and 512 bits remains open. Ubuntu, macOS, Windows, Sanitizers
+and Coverage green at 2f8a54d; Format red (maintainer checkpoint).
+No downstream measurements or propagation.
+
+## N1b — Direct builtin and arbitrary integer import (28 December 2026)
+
+Base 2f8a54d922add2818be26df201f68b533c96c6e9. The old builtin
+constructors constructed Integer, then used the ratio constructor
+with denominator one; the latter always copied the source magnitude
+before rounding. Instead take an unsigned single-limb magnitude
+without signed overflow, normalize and round through the existing
+short or generic kernel. The signed minimum uses unsigned subtraction
+and never negates INT64_MIN. Preserve the existing conversion through
+64-bit builtin types, all four modes, canonical positive integer zero,
+precision validation and assignment contracts (signed builtin assignment
+nearest; unsigned and Integer assignment current rounding). Arbitrary
+Integer imports bypass the denominator-one ratio dispatch. At p<=64
+round the borrowed nonzero magnitude directly, including large integer
+inputs; at p>64 copy once and use the established owned rounding kernel.
+No change to the ratio implementation or N1a binary64 source, public
+overloads, exponent range or rounding policies.
+
+New functional case compares normalized metadata and significands
+against from_ratio(n,1), i.e. the prior import route, at 15 precisions
+from 2 through 1024, all modes, signed and unsigned builtins, integer
+width/limb/storage boundaries, signed minimum/maximum, unsigned maximum,
+dense/sparse values and midpoint/neighbor/carry cases. Test builtin
+and Integer assignment as well as constructors; restore ambient MP
+rounding via RoundingSession. The differential check is not a new
+independent rounding proof; retain the frozen construction/rounding
+oracles already in CI.
+
+Add benchmark_floatmp_integer_import, with distinct source, sign
+(in class name), actual input width, destination precision and
+rounding rows. Builtin/Integer classes include zero, signed minimum,
+unsigned maximum, sparse/dense 7/31/32/53/63/64-bit inputs, arbitrary
+65/128/256/257/512/1024-bit magnitudes, and halfway/neighbor/carry
+at each destination precision. Preconstructed inputs are outside
+timing; unchanged genuine-ratio and binary64 controls remain separate.
+Constructors and public integer assignment are measured separately;
+assignment uses a persistent destination and the selected ambient
+rounding mode (signed builtin assignment retains nearest). Broader
+N0a/historical batteries screen other paths. No aggregate
+acceptance, no timings in CI. Use identical new benchmark .cpp and
+CMake registration copied into an isolated OLD worktree, as for N1a.
+Measure OLD/NEW in alternating order and keep hashes and per-class
+CSV medians/MAD. Native build, test and local timing of N1b pending.
+No documentation-only commit, no dependency change or propagation.

@@ -675,10 +675,22 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
     return add(exact, c, p, mode);
 }
 
-// Integer owns a native signed magnitude; no mpz_t import is required,
-// including for INT64_MIN.
+// Direct builtin import; the three-argument constructor obtains the
+// unsigned magnitude without overflowing on INT64_MIN.
 FloatMP::Float(std::int64_t n, PrecisionType pr)
-    : Float(Integer(n), ROUND_TO_NEAREST, pr) {}
+    : Float(n, ROUND_TO_NEAREST, pr) {}
+
+void FloatMP::import_integer_limb(std::uint64_t magnitude, bool negative, Rounding mode) {
+    if (magnitude == 0u)
+        return; // Newly constructed finite positive zero.
+    _negative = negative;
+    if (_precision <= 64u) {
+        round_short(*this, BigUnsigned::LimbView(&magnitude, 1u), 0, mode);
+    } else {
+        _significand = BigUnsigned(magnitude);
+        round_scaled_integer(*this, 0, mode);
+    }
+}
 
 namespace {
 thread_local FloatMP::RoundingModeType floatmp_current_rounding =
@@ -806,7 +818,7 @@ FloatMP& FloatMP::operator=(const ExactDouble& n) {
 }
 
 FloatMP& FloatMP::assign_unsigned(std::uint64_t n) {
-    return *this = FloatMP(Integer(n), get_rounding_mode(), precision());
+    return *this = FloatMP(n, get_rounding_mode(), precision());
 }
 
 FloatMP::operator Dyadic() const {
@@ -1788,8 +1800,19 @@ FloatMP shft(const FloatMP& value, Int amount) {
 }
 
 FloatMP::Float(const Integer& n, RoundingModeType mode, PrecisionType pr)
-    : Float(from_native_ratio(n, Integer(1u), 0,
-                              static_cast<unsigned long>(pr.bits()), mode)) {
+    : Float(pr) {
+    const auto& magnitude = n.magnitude();
+    if (magnitude.is_zero())
+        return;
+    _negative = n.negative();
+    // The short rounder only reads a borrowed view; even a large
+    // integer need not be copied before rounding to one output limb.
+    if (_precision <= 64u) {
+        round_short(*this, magnitude.limbs(), 0, mode);
+    } else {
+        _significand = magnitude;
+        round_scaled_integer(*this, 0, mode);
+    }
 }
 
 namespace {
