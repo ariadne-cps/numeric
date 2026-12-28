@@ -1755,11 +1755,16 @@ FloatMP pow(FloatMP::RoundingModeType mode, const FloatMP& x, Int exponent) {
 }
 
 Comparison cmp(const FloatMP& a, const FloatDP& b) {
-    return cmp(a, Rational(b));
+    // Every finite binary64 value, including subnormals, is exactly
+    // representable at 53 MP bits. Keep that width independent of a:
+    // rounding to a.precision() could turn an inequality into equality.
+    // N1a imports without Rational; the native comparison aligns the
+    // significands only at equal leading positions, not by exponent size.
+    return cmp(a, FloatMP(b, MultiplePrecision(53u)));
 }
 
 Comparison cmp(const FloatDP& a, const FloatMP& b) {
-    return cmp(Rational(a), b);
+    return cmp(FloatMP(a, MultiplePrecision(53u)), b);
 }
 
 bool operator==(const FloatMP& a, const FloatDP& b) { return cmp(a, b) == Comparison::EQUAL; }

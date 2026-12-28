@@ -5331,6 +5331,92 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / exact mixed binary64 comparison", [](Ariadne::Testing::Context&) {
+        constexpr std::uint64_t hidden = std::uint64_t{1} << 52u;
+        const std::array<unsigned, 12u> fields{
+            0u, 1u, 2u, 63u, 511u, 1022u, 1023u, 1024u, 1535u, 2045u, 2046u, 2047u};
+        const std::array<std::uint64_t, 7u> fractions{
+            0u, 1u, 3u, hidden >> 1u, 0x5555555555555ULL, hidden - 2u, hidden - 1u};
+        const auto require = [](const FloatMP& a, const FloatDP& b, Comparison expected) {
+            const auto reversed = expected == Comparison::LESS ? Comparison::GREATER
+                                : expected == Comparison::GREATER ? Comparison::LESS : expected;
+            const bool equal = expected == Comparison::EQUAL;
+            const bool less = expected == Comparison::LESS;
+            const bool greater = expected == Comparison::GREATER;
+            if (cmp(a, b) != expected || cmp(b, a) != reversed ||
+                (a == b) != equal || (b == a) != equal ||
+                (a != b) != !equal || (b != a) != !equal ||
+                (a < b) != less || (b > a) != less ||
+                (a > b) != greater || (b < a) != greater ||
+                (a <= b) != (less || equal) || (b >= a) != (less || equal) ||
+                (a >= b) != (greater || equal) || (b <= a) != (greater || equal))
+                throw std::runtime_error("mixed FloatMP/FloatDP comparison mismatch");
+        };
+        std::vector<FloatDP> dp_values;
+        for (auto field: fields) {
+            for (auto fraction: fractions) {
+                if (field == 2047u && fraction != 0u && (fraction & (hidden >> 1u)) == 0u)
+                    continue;
+                const auto raw = (static_cast<std::uint64_t>(field) << 52u) | fraction;
+                dp_values.emplace_back(ExactDouble(std::bit_cast<double>(raw)), dp);
+                dp_values.emplace_back(ExactDouble(std::bit_cast<double>(raw | (std::uint64_t{1} << 63u))), dp);
+            }
+        }
+        RoundingSession<FloatMP> session;
+        for (unsigned bits: {2u, 7u, 24u, 52u, 53u, 54u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision pr(bits);
+            std::vector<FloatMP> mp_values;
+            for (const auto& value: dp_values) {
+                mp_values.emplace_back(value, FloatMP::ROUND_DOWNWARD, pr);
+                mp_values.emplace_back(value, FloatMP::ROUND_UPWARD, pr);
+            }
+            // Neighbors on the MP lattice include differences below a
+            // binary64 ulp at p>53; test both sides and both signs.
+            const FloatMP one(1, pr);
+            for (const auto& v: {next(down, one), one, next(up, one)}) {
+                mp_values.push_back(v);
+                mp_values.push_back(-v);
+            }
+            std::vector<Rational> dp_references;
+            for (const auto& b: dp_values)
+                dp_references.emplace_back(b);
+            for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                   FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                FloatMP::set_rounding_mode(mode);
+                // Independent exact Rational ordering on bounded exponents.
+                // Sampled pairs include zero, infinity, quiet NaN, sign changes,
+                // equal/unequal leading positions and cross-precision ties.
+                for (std::size_t i = 0u; i < mp_values.size(); ++i) {
+                    const auto& a = mp_values[i];
+                    const Rational qa(a);
+                    const auto check = [&](std::size_t j) {
+                        require(a, dp_values[j], cmp(qa, dp_references[j]));
+                    };
+                    check((i / 2u) % dp_values.size());
+                    check((i / 2u + 1u) % dp_values.size());
+                    check((i * 13u + 7u) % dp_values.size());
+                    check((i * 17u + 31u) % dp_values.size());
+                    check(0u);
+                    check(1u);
+                    check(dp_values.size() - 8u);
+                    check(dp_values.size() - 7u);
+                    check(dp_values.size() - 4u);
+                    check(dp_values.size() - 3u);
+                    check(dp_values.size() - 2u);
+                    check(dp_values.size() - 1u);
+                }
+                const auto lo = FloatMP::min(pr);
+                const auto hi = FloatMP::max(pr);
+                const FloatDP small(ExactDouble(std::numeric_limits<double>::denorm_min()), dp);
+                const FloatDP large(ExactDouble(std::numeric_limits<double>::max()), dp);
+                // Native MP exponent limits cannot be materialized as Rational.
+                require(lo, small, Comparison::LESS);
+                require(hi, large, Comparison::GREATER);
+                require(-lo, -small, Comparison::GREATER);
+                require(-hi, -large, Comparison::LESS);
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

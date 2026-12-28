@@ -11836,3 +11836,78 @@ CMake registration copied into an isolated OLD worktree, as for N1a.
 Measure OLD/NEW in alternating order and keep hashes and per-class
 CSV medians/MAD. Native build, test and local timing of N1b pending.
 No documentation-only commit, no dependency change or propagation.
+
+### N1b qualification update — Local ABBA and BAAB (28 December 2026)
+
+OLD 2f8a54d, NEW 11a9c17 (the revisions prescribed in the instructions;
+the CSV logs do not themselves contain executable hashes). Recomputed
+from the eight complete logs, matching the full configuration keys
+and averaging the two run medians for each variant. First ABBA:
+8,928 configurations per run, 8,840 affected and 88 controls;
+8,787/8,840 affected configurations improve, median speedup 1.842x,
+MP53 2.314x. Every affected configuration at p<=128 has both NEW
+medians below both OLD medians (6,560 rows). Median ratios by p:
+2:2.198, 24:2.192, 32:2.262, 53:2.314, 63:2.289, 64:2.303,
+65:1.412, 128:1.414, 256:1.151, 257:1.182, 512:1.135.
+Controls median time increase 1.483%; a concurrent Codex session
+may have influenced timings, but causality is not established.
+Targeted BAAB repeat at p=24,256,512: 2,424 configurations per run,
+2,400 affected, 24 controls. Speedup medians 2.232x, 1.132x, 1.149x,
+respectively; 2,372/2,400 improve. Controls median time increase
+0.654%. Ten affected configurations have both NEW medians above
+both OLD medians in BOTH campaigns, all p=256 with dense 512/1024-bit
+Integer sources. In BAAB their median increase is 3.901% (3.550 ns),
+range 1.401 to 7.440 ns, largest relative increase 7.140%
+(104.200 -> 111.640 ns, 512-bit dense negative, nearest constructor).
+The 512-bit signed-minimum assignment anomaly reduces to a small
+difference in BAAB. No claim of absence of regressions. Maintainer
+agrees to proceed without a separate special-case patch: preserve
+N1b, track these ten configurations as known performance debt and
+revisit the general large-to-small magnitude rounding/storage path in
+N5, with the same OLD/NEW class-specific measurements. No additional
+run on the unchanged N1b implementation requested. Ubuntu, macOS,
+Windows, Sanitizers, Coverage green at 11a9c17; Format red.
+
+## N1c.1 — Exact mixed FloatMP/FloatDP comparison (28 December 2026)
+
+Base 11a9c170d09e32f87236cd94f5824dcd1f926101. Replace the two
+FloatMP/FloatDP comparison bodies' Rational conversion with exact
+native FloatMP import of the binary64 operand at 53 bits (N1a) and
+the existing native FloatMP comparison. Every binary64 finite
+value, including subnormals, is exactly representable at that
+precision with the MP exponent range. Do not convert to the other
+operand's possibly smaller precision, nor convert the MP operand
+to DP. Native comparison handles signed zeros, infinities, NaNs,
+different precisions and arbitrarily separated exponents; when
+leading positions agree, alignment is bounded by the significand
+widths, and the shifted comparison operand fits at most one limb
+for this mixed pair. No new public overloads or rounding/comparison
+algorithm. Existing relational operators use the two cmp bodies.
+ExactDouble, Integer and builtin mixed comparisons are a separate
+increment of N1c, as their implicit Rational overload routing needs
+separate overload-resolution and semantic qualification. No changes
+to MP/MP or Rational comparison.
+
+Add a normal CI functional case using exact Rational ordering on
+bounded inputs, both operand orders and all six relational operators.
+Cover p=2..1024 at 13 representative widths, all ambient MP rounding
+modes, signed zeros, infinities, quiet NaNs, signed normal/subnormal
+sources, low/middle/high exponents, sparse/dense fractions, neighboring
+MP values around one, and native MP min/max with analytical expected
+ordering (no unbounded Rational conversion). Use bounded sampled pairs,
+not the full Cartesian product.
+
+Add benchmark_floatmp_mixed_compare with rows separated by MP
+precision, sign, input class, source and operand direction. Includes
+zero and special categories, opposite signs, equal powers of two,
+dense low/middle/high binades, sparse normal and subnormal values,
+neighbors on each lattice, distinct binades and native exponent
+limits. Controls use preconstructed MP53 and Rational operands
+for selected bounded classes. Measure both MP/DP directions separately,
+without timing input setup or aggregation. Use the same new benchmark
+source and registration in OLD and NEW worktrees; default 11 widths,
+2,000 iterations and 11 samples, optional CLI overrides. Compare
+per-class median and MAD, and record revision and executable hashes.
+Functional build and local timing pending; no speedup claimed yet.
+No downstream propagation, no timing in CI, no documentation-only
+commit or formatting intervention.
