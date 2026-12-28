@@ -12222,3 +12222,75 @@ benchmark source OLD/NEW. Use 5,000 iterations, 15 samples, 1 warmup
 and representative precision matrix as in N1d.2. Functional and
 local performance qualification pending. No timed CI, no downstream
 propagation, no standalone documentation commit. Format disabled.
+
+### N1d.3 qualification update (28 December 2026)
+
+At 69ec213 all five active functional workflows succeeded.
+Local ABBA (prescribed OLD f2a3afc, NEW 69ec213): 13,520
+matched unique configurations per run, 54,080 medians, p=24,
+53,128,256,512, all four modes; 5,000 iterations, 15 samples,
+1 warmup. All 4,000 guarded finite mul/div targets improve
+with both NEW medians below both OLD medians; median 2.21x,
+max 4.13x, median absolute saving 40.37 ns. 3,680 ordinary
+targets median 2.213x, 320 guard-inside targets 2.200x,
+560 guard-outside/native-limit rows 0.998x. Per precision
+ordinary mul/div median speedups: 24:2.559/2.389,
+53:2.598/2.408, 128:2.023/1.592, 256:1.892/1.434,
+512:2.159/1.612. MP53 median OLD/NEW ns: mul 64.26/24.61,
+div 56.57/23.56. Median time changes for unaffected paths:
+mixed add/sub +1.26%, special values +0.25%, exceptional
++0.18%, MP/MP controls +1.17%. 194/800 MP/MP controls
+consistently slower, median +1.11 ns among those, max +7.90 ns.
+Mixed zero-add MP128 cases up to +35.76% (~8 ns); ordinary
+add/sub maximum increase 14.31 ns. Variability higher in
+the second execution, cause not established for all changes.
+Accept N1d.3, close N1 without dedicated mixed-arithmetic
+recovery. Mixed operations are relatively rare in maintainer
+workloads; prioritize general homogeneous arithmetic/lifecycle.
+Estimated timed work 3m43s, not wall-clock elapsed time.
+No hashes established by the logs; no claim outside measured
+classes. N1b remains accepted, N5 independent.
+
+## N2a — Direct copy assignment (28 December 2026)
+
+Base 69ec213. FloatMP copy assignment formerly constructed
+a complete copy and swapped all members, defeating reuse of
+the destination heap. BigUnsigned default copy assignment
+updated its inline array before its potentially throwing
+vector copy assignment. Define explicit BigUnsigned assignment
+with heap preparation first, then nonthrowing inline array
+and size copies. If capacity suffices, resize and copy the
+trivial limbs without allocating; otherwise construct a new
+vector before committing with swap. This explicitly preserves
+the destination value on allocation failure and reuses capacity
+without relying on vector copy-assignment allocation strategy. FloatMP now assigns the significand first,
+then its nonthrowing metadata, rather than constructing a
+temporary and swapping. Self-assignment is unchanged. No
+storage-layout, allocation-policy, move/swap, arithmetic,
+rounding, precision propagation or public API change. Retain
+the existing copy constructor and avoid changing BigUnsigned's
+borrowed-view assign contract in this increment.
+
+Test BigUnsigned cross-storage assignments at 0,1,2,4,5,8,16
+limbs, self-assignment, source independence and subsequent
+arithmetic. FloatMP representation tests cross 2,53,64,65,
+256,257,512,1024 bit sources/destinations, all modes, both
+signs, signed zero, nonfinite and extreme exponents; preserve
+precision and metadata exactly. Repeated growth/shrink tests.
+Strong exception guarantee justified by ordering and trivial
+vector elements; no injected allocation-failure test yet.
+New class-separated benchmark_floatmp_lifecycle measures
+direct FloatMP and BigUnsigned copies, assignments into reused
+same-width destinations and alternating small/large/zero
+and dense/sparse sources, self assignment, swap controls,
+special values, equal-precision conversion and homogeneous
+add/mul controls. Fixed preconstructed operands, same benchmark
+on OLD/NEW; no timing CI. Alternating classes measure both
+directions together; same-width isolates reuse, not an
+allocation-count measurement. Use 20,000 iterations, 15 samples,
+1 warmup for this much smaller timing matrix (sub-ns effects
+require more samples than the broad mixed arithmetic workload).
+Functional and local performance qualification pending. Format
+disabled; no downstream propagation or doc-only commit.
+N2b conversion temporaries, N2c moves/swaps if justified and
+N2d wrapper copies remain separate, evidence-driven increments.

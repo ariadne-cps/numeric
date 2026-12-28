@@ -1,0 +1,191 @@
+/***************************************************************************
+ *            benchmark_floatmp_lifecycle.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Numeric.
+ *
+ *  Ariadne Numeric is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Numeric is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Numeric. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file benchmark_floatmp_lifecycle.cpp
+ *  @brief Copy/assignment timings separated by source and destination storage.
+ */
+
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "benchmark_absolute_workload.hpp"
+#include "numeric/big_unsigned.hpp"
+#include "numeric/floatmp.hpp"
+
+using namespace Ariadne;
+namespace Bench = Ariadne::Benchmarking;
+
+namespace {
+
+constexpr unsigned pool_size = 16u;
+
+template<class Operation>
+void record(const AriadneBenchmark::AbsoluteSelection& selection,
+            const Bench::Runner& runner, unsigned bits, const char* type,
+            const char* operation, const char* input_class, Operation evaluate) {
+    std::vector<AriadneBenchmark::AbsoluteDatum> rows;
+    AriadneBenchmark::record_absolute(rows, runner, operation, bits,
+        selection.iterations, selection.samples, evaluate);
+    const auto& stats = rows.front().statistics;
+    std::cout << bits << ',' << type << ',' << operation << ',' << input_class << ','
+              << selection.iterations << ',' << stats.count << ',' << runner.warmups()
+              << ',' << stats.median << ',' << stats.mad << ','
+              << stats.minimum << ',' << stats.maximum << '\n';
+}
+
+template<class T>
+void measure_values(const AriadneBenchmark::AbsoluteSelection& selection,
+                    const Bench::Runner& runner, unsigned bits, const char* type,
+                    const std::vector<T>& finite, const std::vector<T>& alternate,
+                    const T& small, const T& large, const T& zero_value) {
+    const auto measure = [&](const char* op, const char* label, auto evaluate) {
+        record(selection, runner, bits, type, op, label, evaluate);
+    };
+    measure("copy_construct", "finite", [&](unsigned i) { return T(finite[i % pool_size]); });
+    T destination(finite.front());
+    measure("copy_assign", "same_width", [&](unsigned i) {
+        destination = finite[i % pool_size];
+        Bench::keep_alive(destination);
+        return &destination;
+    });
+    // Both alternating transitions are timed; do not time the creation
+    // of source values or a reset of the destination per iteration.
+    measure("copy_assign", "alternate_zero", [&](unsigned i) {
+        destination = (i & 1u) != 0u ? finite[(i / 2u) % pool_size] : zero_value;
+        Bench::keep_alive(destination);
+        return &destination;
+    });
+    destination = large;
+    measure("copy_assign", "alternate_small", [&](unsigned i) {
+        destination = (i & 1u) != 0u ? finite[(i / 2u) % pool_size] : small;
+        Bench::keep_alive(destination);
+        return &destination;
+    });
+    destination = small;
+    measure("copy_assign", "alternate_large", [&](unsigned i) {
+        destination = (i & 1u) != 0u ? finite[(i / 2u) % pool_size] : large;
+        Bench::keep_alive(destination);
+        return &destination;
+    });
+    measure("copy_assign", "alternate_pattern", [&](unsigned i) {
+        destination = (i & 1u) != 0u ? finite[(i / 2u) % pool_size]
+                                     : alternate[(i / 2u) % pool_size];
+        Bench::keep_alive(destination);
+        return &destination;
+    });
+    measure("self_assign", "finite", [&](unsigned) {
+        const T* alias = &destination;
+        destination = *alias;
+        Bench::keep_alive(destination);
+        return &destination;
+    });
+    // Unchanged swap control; a swap pair is explicitly
+    // reported as one measured iteration.
+    T peer(alternate.front());
+    measure("swap_pair", "finite", [&](unsigned) {
+        destination.swap(peer);
+        destination.swap(peer);
+        Bench::keep_alive(destination);
+        Bench::keep_alive(peer);
+        return &destination;
+    });
+}
+
+void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& selection,
+                   const Bench::Runner& runner) {
+    const MultiplePrecision pr(bits);
+    std::vector<FloatMP> mp_values, mp_alternate;
+    std::vector<BigUnsigned> big_values, big_alternate;
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        // Both dense and sparse normalized significands, varied signs.
+        auto dense = FloatMP::max(pr);
+        // Use bounded finite exponents for later arithmetic controls.
+        dense = FloatMP(Integer::from_magnitude(dense.significand(), (i & 1u) != 0u), pr);
+        const auto sparse = FloatMP(i + 1u, pr);
+        mp_values.push_back((i & 1u) != 0u ? -sparse : sparse);
+        mp_alternate.push_back(dense);
+        big_values.push_back(mp_values.back().significand());
+        big_alternate.push_back(dense.significand());
+    }
+    const FloatMP mp_small(7, MultiplePrecision(53u));
+    const FloatMP mp_large(3, MultiplePrecision(1024u));
+    const FloatMP mp_zero(0, pr);
+    measure_values(selection, runner, bits, "floatmp", mp_values, mp_alternate,
+                   mp_small, mp_large, mp_zero);
+    measure_values(selection, runner, bits, "big_unsigned", big_values, big_alternate,
+                   mp_small.significand(), mp_large.significand(), BigUnsigned{});
+
+    FloatMP destination(pr);
+    const FloatMP negative_zero = -mp_zero;
+    const FloatMP positive_inf = FloatMP::inf(pr);
+    const FloatMP nan_value = FloatMP::nan(pr);
+    for (const auto& special: {negative_zero, positive_inf, nan_value}) {
+        const char* label = special.is_nan() ? "alternate_nan" :
+                            special.is_inf() ? "alternate_infinity" : "alternate_negative_zero";
+        record(selection, runner, bits, "floatmp", "copy_assign", label, [&](unsigned i) {
+            destination = (i & 1u) != 0u ? mp_values[(i / 2u) % pool_size] : special;
+            Bench::keep_alive(destination);
+            return &destination;
+        });
+    }
+    record(selection, runner, bits, "floatmp", "construct_same_precision", "finite",
+           [&](unsigned i) { return FloatMP(mp_values[i % pool_size], pr); });
+    record(selection, runner, bits, "floatmp", "add_control", "finite",
+           [&](unsigned i) { return add(FloatMP::ROUND_TO_NEAREST,
+                                       mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
+    record(selection, runner, bits, "floatmp", "mul_control", "finite",
+           [&](unsigned i) { return mul(FloatMP::ROUND_TO_NEAREST,
+                                       mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
+}
+
+} // namespace
+
+int main(int argc, const char* argv[]) {
+    try {
+        AriadneBenchmark::AbsoluteSelection selection;
+        selection.bits = {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u};
+        selection.iterations = 20000u;
+        selection.samples = 15u;
+        Bench::CommandLine cli;
+        if (!AriadneBenchmark::acquire_absolute(selection, cli, "numeric-floatmp-lifecycle", argc, argv))
+            return 0;
+        if (selection.summary_only)
+            throw std::invalid_argument("per-class measurements cannot be summarized");
+        const Bench::Runner runner(cli, selection.bits.size());
+        std::cout << std::setprecision(std::numeric_limits<double>::max_digits10)
+                  << "bits,type,operation,input_class,iterations,samples,warmups,"
+                     "median_ns,mad_ns,min_ns,max_ns\n";
+        for (unsigned bits: selection.bits)
+            measure_width(bits, selection, runner);
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "benchmark_floatmp_lifecycle: " << error.what() << '\n';
+        return 1;
+    }
+}

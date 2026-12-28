@@ -618,6 +618,30 @@ void TestBigUnsigned::test_storage() {
     ARIADNE_TESTING_PROVE(copy.is_zero());
     const std::array<std::uint64_t, 5> zeros{};
     ARIADNE_TESTING_PROVE(BigUnsigned(zeros).is_zero());
+
+    // Copy assignment across inline/heap boundaries, including a heap
+    // destination shrunk to inline and subsequently grown again.
+    std::vector<BigUnsigned> values;
+    for (std::size_t count: {0u, 1u, 2u, 4u, 5u, 8u, 16u}) {
+        std::vector<BigUnsigned::Limb> digits(count);
+        for (std::size_t i = 0u; i < count; ++i)
+            digits[i] = static_cast<BigUnsigned::Limb>(i + 1u);
+        values.emplace_back(BigUnsigned::LimbView(digits));
+    }
+    for (const auto& initial: values) {
+        BigUnsigned destination(initial);
+        for (const auto& source: values) {
+            const BigUnsigned original(source);
+            ARIADNE_TESTING_PROVE(&(destination = source) == &destination);
+            ARIADNE_TESTING_PROVE(compare(destination, original) == 0);
+            auto* alias = &destination;
+            destination = *alias;
+            ARIADNE_TESTING_PROVE(compare(destination, original) == 0);
+            destination = add(destination, BigUnsigned(1u));
+            ARIADNE_TESTING_PROVE(compare(source, original) == 0);
+            ARIADNE_TESTING_PROVE(compare(destination, add(original, BigUnsigned(1u))) == 0);
+        }
+    }
 }
 
 void TestBigUnsigned::test_boundaries() {

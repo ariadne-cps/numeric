@@ -451,8 +451,14 @@ class Float<MultiplePrecision> {
     /** @brief Assign the supplied value and return this object. */
     FloatMP& operator=(const FloatMP& x) {
         if (this != &x) {
-            FloatMP copy(x);
-            swap(copy);
+            // BigUnsigned commits its allocation before any metadata.
+            // Copy directly into the destination, retaining the strong
+            // exception guarantee without a temporary or a swap.
+            _significand = x._significand;
+            _precision = x._precision;
+            _exponent = x._exponent;
+            _kind = x._kind;
+            _negative = x._negative;
         }
         return *this;
     }

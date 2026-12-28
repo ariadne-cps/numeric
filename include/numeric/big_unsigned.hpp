@@ -29,6 +29,7 @@
 #ifndef ARIADNE_BIG_UNSIGNED_HPP
 #define ARIADNE_BIG_UNSIGNED_HPP
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -141,7 +142,25 @@ class BigUnsigned {
         other._size = 0u;
     }
     /** @brief Assign the supplied value and return this object. */
-    BigUnsigned& operator=(const BigUnsigned&) = default;
+    BigUnsigned& operator=(const BigUnsigned& other) {
+        if (this != &other) {
+            // Finish any potentially throwing allocation before updating
+            // the inline digits or active size. Limb is uint64_t, so
+            // vector::resize has the strong guarantee and copying the
+            // already-sized storage cannot throw. Resize preserves
+            // existing capacity when it suffices.
+            if (other._heap.size() > _heap.capacity()) {
+                std::vector<Limb> replacement(other._heap);
+                _heap.swap(replacement);
+            } else {
+                _heap.resize(other._heap.size());
+                std::copy(other._heap.begin(), other._heap.end(), _heap.begin());
+            }
+            _inline_limbs = other._inline_limbs;
+            _size = other._size;
+        }
+        return *this;
+    }
     /** @brief Assign the supplied value and return this object. */
     BigUnsigned& operator=(BigUnsigned&& other) noexcept {
         if (this != &other) {
