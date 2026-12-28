@@ -5417,6 +5417,96 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / exact mixed integer and binary64 comparison", [](Ariadne::Testing::Context&) {
+        const auto require = [](const FloatMP& a, const auto& b, Comparison expected) {
+            const auto reversed = expected == Comparison::LESS ? Comparison::GREATER
+                                : expected == Comparison::GREATER ? Comparison::LESS : expected;
+            const bool equal = expected == Comparison::EQUAL;
+            const bool less = expected == Comparison::LESS;
+            const bool greater = expected == Comparison::GREATER;
+            if (cmp(a, b) != expected || cmp(b, a) != reversed ||
+                (a == b) != equal || (b == a) != equal ||
+                (a != b) != !equal || (b != a) != !equal ||
+                (a < b) != less || (b > a) != less ||
+                (a > b) != greater || (b < a) != greater ||
+                (a <= b) != (less || equal) || (b >= a) != (less || equal) ||
+                (a >= b) != (greater || equal) || (b <= a) != (greater || equal))
+                throw std::runtime_error("exact mixed comparison mismatch");
+        };
+        RoundingSession<FloatMP> session;
+        for (unsigned bits: {2u, 24u, 52u, 53u, 54u, 63u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision pr(bits);
+            const FloatMP one_mp(1, pr);
+            const FloatMP zero_mp(0, pr);
+            const auto check = [&](const auto& source) {
+                const Rational exact(source);
+                const FloatMP lower(source, FloatMP::ROUND_DOWNWARD, pr);
+                const FloatMP upper(source, FloatMP::ROUND_UPWARD, pr);
+                const auto check_one = [&](const FloatMP& v) {
+                    require(v, source, cmp(Rational(v), exact));
+                };
+                for (const auto& v: {lower, upper, zero_mp, -zero_mp, one_mp, -one_mp,
+                                     FloatMP::infinity(static_cast<unsigned long>(pr.bits())), -FloatMP::infinity(static_cast<unsigned long>(pr.bits())), FloatMP::nan(pr)})
+                    check_one(v);
+                if (lower.is_finite() && !lower.is_zero()) {
+                    check_one(next(down, lower));
+                    check_one(next(up, lower));
+                }
+                if (upper.is_finite() && !upper.is_zero()) {
+                    check_one(next(down, upper));
+                    check_one(next(up, upper));
+                }
+            };
+            for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                   FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
+                FloatMP::set_rounding_mode(mode);
+                check(0);
+                check(1);
+                check(-1);
+                check(std::numeric_limits<std::int64_t>::min());
+                check(std::numeric_limits<std::int64_t>::max());
+                check(std::numeric_limits<std::uint64_t>::max());
+                for (unsigned width: {7u, 31u, 32u, 53u, 63u, 64u}) {
+                    const auto word = std::uint64_t{1} << (width - 1u);
+                    check(word);
+                    check(word | (word - 1u));
+                    if (width <= 63u) {
+                        check(static_cast<std::int64_t>(word));
+                        check(-static_cast<std::int64_t>(word));
+                    }
+                }
+                for (unsigned width: {1u, 64u, 65u, 128u, 255u, 256u, 257u, 512u, 1024u}) {
+                    const auto leading = shift_left(BigUnsigned(1u), width - 1u);
+                    const auto dense = sub(shift_left(BigUnsigned(1u), width), BigUnsigned(1u));
+                    for (bool negative: {false, true}) {
+                        check(Integer::from_magnitude(leading, negative));
+                        check(Integer::from_magnitude(dense, negative));
+                    }
+                }
+                check(Integer(0));
+                constexpr std::uint64_t hidden = std::uint64_t{1} << 52u;
+                for (unsigned field: {0u, 1u, 511u, 1022u, 1023u, 1535u, 2046u, 2047u}) {
+                    for (std::uint64_t fraction: {std::uint64_t{0}, std::uint64_t{1}, hidden >> 1u, hidden - 1u}) {
+                        if (field == 2047u && fraction == 1u)
+                            continue;
+                        const auto raw = (static_cast<std::uint64_t>(field) << 52u) | fraction;
+                        check(ExactDouble(std::bit_cast<double>(raw)));
+                        check(ExactDouble(std::bit_cast<double>(raw | (std::uint64_t{1} << 63u))));
+                    }
+                }
+                const auto lo_mp = FloatMP::min(pr);
+                const auto hi_mp = FloatMP::max(pr);
+                require(lo_mp, 0, Comparison::GREATER);
+                require(lo_mp, 1, Comparison::LESS);
+                require(hi_mp, std::numeric_limits<std::uint64_t>::max(), Comparison::GREATER);
+                require(-hi_mp, std::numeric_limits<std::int64_t>::min(), Comparison::LESS);
+                require(lo_mp, Integer(1), Comparison::LESS);
+                require(hi_mp, Integer(1), Comparison::GREATER);
+                require(lo_mp, ExactDouble(std::numeric_limits<double>::denorm_min()), Comparison::LESS);
+                require(hi_mp, ExactDouble(std::numeric_limits<double>::max()), Comparison::GREATER);
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

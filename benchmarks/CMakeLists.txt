@@ -3,6 +3,7 @@ set(BENCHMARKS
     benchmark_floatmp_import
     benchmark_floatmp_integer_import
     benchmark_floatmp_mixed_compare
+    benchmark_floatmp_exact_compare
     benchmark_floatmp_integration_workload
     benchmark_compare_double_precision_backends
     benchmark_dyadic

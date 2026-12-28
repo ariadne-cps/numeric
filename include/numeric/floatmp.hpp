@@ -291,6 +291,29 @@ class Float<MultiplePrecision> {
                             Exponent scale, Rounding mode);
     /** @brief Import a signed single-limb integer at the selected precision. */
     void import_integer_limb(std::uint64_t magnitude, bool negative, Rounding mode);
+    /** @brief Compare with an exact signed integer magnitude. */
+    static Comparison compare_integer_magnitude(const FloatMP& a, const BigUnsigned& magnitude, bool negative);
+    /** @brief Compare with an exact arbitrary integer. */
+    static Comparison compare_exact_operand(const FloatMP& a, const Integer& b);
+    /** @brief Compare with an exact binary64 operand. */
+    static Comparison compare_exact_operand(const FloatMP& a, const ExactDouble& b);
+    template<BuiltinIntegral N>
+    static Comparison compare_exact_operand(const FloatMP& a, N b) {
+        if constexpr (std::is_signed_v<N>) {
+            const auto value = static_cast<std::int64_t>(b);
+            const auto word = static_cast<std::uint64_t>(value);
+            return compare_integer_magnitude(a, BigUnsigned(value < 0 ? std::uint64_t{0} - word : word), value < 0);
+        } else {
+            return compare_integer_magnitude(a, BigUnsigned(static_cast<std::uint64_t>(b)), false);
+        }
+    }
+    // Constrain the new overloads to actual operand types, not implicit
+    // conversions, so the existing Rational route remains available to
+    // other exact-number types.
+    template<class T>
+    static constexpr bool direct_compare_operand =
+        BuiltinIntegral<T> || std::is_same_v<T, Integer> || std::is_same_v<T, ExactDouble>;
+
     /** @brief Set the zero. */
     void set_zero(bool negative) {
         _kind = Kind::Finite;
@@ -619,6 +642,90 @@ class Float<MultiplePrecision> {
     friend bool eq(const FloatMP& a, const FloatMP& b) { return a == b; }
     /** @brief Test whether the first operand is less than the second. */
     friend bool lt(const FloatMP& a, const FloatMP& b) { return a < b; }
+    /** @brief Compare with an exact integer or binary64 operand. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend Comparison cmp(const FloatMP& a, const T& b) {
+        return compare_exact_operand(a, b);
+    }
+    /** @brief Compare an exact integer or binary64 operand with FloatMP. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend Comparison cmp(const T& a, const FloatMP& b) {
+        const auto result = compare_exact_operand(b, a);
+        return result == Comparison::LESS ? Comparison::GREATER
+             : result == Comparison::GREATER ? Comparison::LESS : result;
+    }
+    /** @brief Test equality for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator==(const FloatMP& a, const T& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::EQUAL;
+    }
+    /** @brief Test equality for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator==(const T& a, const FloatMP& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::EQUAL;
+    }
+    /** @brief Test inequality for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator!=(const FloatMP& a, const T& b) {
+        const auto c = cmp(a, b);
+        return c != Comparison::EQUAL;
+    }
+    /** @brief Test inequality for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator!=(const T& a, const FloatMP& b) {
+        const auto c = cmp(a, b);
+        return c != Comparison::EQUAL;
+    }
+    /** @brief Test strict less-than for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator<(const FloatMP& a, const T& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::LESS;
+    }
+    /** @brief Test strict less-than for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator<(const T& a, const FloatMP& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::LESS;
+    }
+    /** @brief Test strict greater-than for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator>(const FloatMP& a, const T& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::GREATER;
+    }
+    /** @brief Test strict greater-than for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator>(const T& a, const FloatMP& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::GREATER;
+    }
+    /** @brief Test less-than or equal for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator<=(const FloatMP& a, const T& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::LESS || c == Comparison::EQUAL;
+    }
+    /** @brief Test less-than or equal for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator<=(const T& a, const FloatMP& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::LESS || c == Comparison::EQUAL;
+    }
+    /** @brief Test greater-than or equal for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator>=(const FloatMP& a, const T& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::GREATER || c == Comparison::EQUAL;
+    }
+    /** @brief Test greater-than or equal for exact mixed operands. */
+    template<class T> requires (direct_compare_operand<T>)
+    friend bool operator>=(const T& a, const FloatMP& b) {
+        const auto c = cmp(a, b);
+        return c == Comparison::GREATER || c == Comparison::EQUAL;
+    }
     /** @brief Compare the operands using the comparison result type. */
     friend Comparison cmp(const FloatMP& a, const Rational& b);
     /** @brief Compare the operands using the comparison result type. */

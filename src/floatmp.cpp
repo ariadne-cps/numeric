@@ -868,30 +868,13 @@ Integer cast_integer(const FloatMP& value) {
         shift_right(magnitude, static_cast<std::size_t>(distance)), value.negative());
 }
 
-Comparison cmp(const FloatMP& a, const Rational& b) {
-    if (a.is_nan() || is_nan(b)) {
-        return Comparison::INCOMPARABLE;
-    }
-    // Conversions of zero and infinity are bounded and preserve the
-    // existing Rational ordering of special values and signed zeros.
-    if (a.is_inf() || a.is_zero())
-        return cmp(static_cast<Rational>(a), b);
-    if (is_inf(b))
-        return cmp(Rational(0), b);
-
-    const auto& numerator = b.numerator_reference();
-    if (numerator.magnitude().is_zero())
-        return a.negative() ? Comparison::LESS : Comparison::GREATER;
-    if (a.negative() != numerator.negative())
-        return a.negative() ? Comparison::LESS : Comparison::GREATER;
-
-    // Compare |a|=s*2^e with |b|=n/d via (s*d)*2^e and n.
-    // The cross product occupies at most p+bit_length(d) bits.
-    const auto left = mul_big_unsigned(a.significand(), b.denominator_reference());
-    const auto& right = numerator.magnitude();
+namespace {
+// Compare positive left * 2^exponent with positive right. Only align
+// actual significands when their leading binary positions coincide.
+int compare_scaled_magnitude_to_integer(const BigUnsigned& left, std::int64_t exponent,
+                                        const BigUnsigned& right) {
     const auto left_width = left.bit_length();
     const auto right_width = right.bit_length();
-    const auto exponent = a.exponent();
     int order = 0;
     if (exponent >= 0) {
         const auto scale = static_cast<std::uint64_t>(exponent);
@@ -924,6 +907,58 @@ Comparison cmp(const FloatMP& a, const Rational& b) {
     // An actual shift occurs only at equal resulting bit widths.
     // Its allocation is bounded by the existing cross-product widths,
     // never by the independent native exponent.
+    return order;
+}
+} // namespace
+
+Comparison FloatMP::compare_integer_magnitude(const FloatMP& a, const BigUnsigned& magnitude, bool negative) {
+    if (a.is_nan())
+        return Comparison::INCOMPARABLE;
+    if (a.is_inf())
+        return a.negative() ? Comparison::LESS : Comparison::GREATER;
+    if (magnitude.is_zero())
+        return a.is_zero() ? Comparison::EQUAL
+             : a.negative() ? Comparison::LESS : Comparison::GREATER;
+    if (a.is_zero())
+        return negative ? Comparison::GREATER : Comparison::LESS;
+    if (a.negative() != negative)
+        return a.negative() ? Comparison::LESS : Comparison::GREATER;
+    int order = compare_scaled_magnitude_to_integer(a.significand(), a.exponent(), magnitude);
+    if (negative)
+        order = -order;
+    return order < 0 ? Comparison::LESS : order > 0 ? Comparison::GREATER : Comparison::EQUAL;
+}
+
+Comparison FloatMP::compare_exact_operand(const FloatMP& a, const Integer& b) {
+    return compare_integer_magnitude(a, b.magnitude(), b.negative());
+}
+
+Comparison FloatMP::compare_exact_operand(const FloatMP& a, const ExactDouble& b) {
+    return cmp(a, FloatMP(b, MultiplePrecision(53u)));
+}
+
+Comparison cmp(const FloatMP& a, const Rational& b) {
+    if (a.is_nan() || is_nan(b)) {
+        return Comparison::INCOMPARABLE;
+    }
+    // Conversions of zero and infinity are bounded and preserve the
+    // existing Rational ordering of special values and signed zeros.
+    if (a.is_inf() || a.is_zero())
+        return cmp(static_cast<Rational>(a), b);
+    if (is_inf(b))
+        return cmp(Rational(0), b);
+
+    const auto& numerator = b.numerator_reference();
+    if (numerator.magnitude().is_zero())
+        return a.negative() ? Comparison::LESS : Comparison::GREATER;
+    if (a.negative() != numerator.negative())
+        return a.negative() ? Comparison::LESS : Comparison::GREATER;
+
+    // Compare |a|=s*2^e with |b|=n/d via (s*d)*2^e and n.
+    // The cross product occupies at most p+bit_length(d) bits.
+    const auto left = mul_big_unsigned(a.significand(), b.denominator_reference());
+    const auto& right = numerator.magnitude();
+    int order = compare_scaled_magnitude_to_integer(left, a.exponent(), right);
     if (a.negative())
         order = -order;
     return order < 0 ? Comparison::LESS : order > 0 ? Comparison::GREATER

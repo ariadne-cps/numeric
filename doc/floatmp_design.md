@@ -11946,3 +11946,37 @@ Do not treat Format as an intermediate gate or run apply-format
 on the maintainer's behalf. Re-enable and qualify formatting before
 campaign closure. No dependency propagation or documentation-only
 commit.
+
+## N1c.2 — ExactDouble and integer mixed comparison (28 December 2026)
+
+Base f7a460fb492bac6d383c9de904f8e0a4cec7fcb0. Add constrained
+mixed cmp and six relational operator overloads for actual ExactDouble,
+Integer and builtin integral types, in both operand orders. Do not
+intercept implicit conversions from unrelated numeric types. Binary64
+reuses N1a's exact MP53 import and existing native MP comparison.
+Integer comparison borrows its magnitude; builtin integral sources
+provide a single-limb unsigned magnitude with well-defined signed
+minimum handling. No conversion to Rational or rounding of an operand
+to the other operand's precision. Integer and Rational comparisons
+share the existing scaled magnitude ordering kernel: compare leading
+positions first and align only when widths match after scaling.
+No change to the cross-product or special handling of Rational.
+Signed zero, signs, infinities and unordered NaNs retain exact ordering.
+The native signed exponent difference never determines an unbounded
+allocation. No change to MP/MP or MP/DP comparison bodies.
+
+Functional case compares to exact Rational/Rational ordering on
+bounded inputs; exercises both cmp directions and all relational
+operators across p=2..1024, all ambient MP rounding modes, builtin
+signed/unsigned extrema, arbitrary integer widths through 1024,
+binary64 sign/special/subnormal/exponent classes, neighboring MP
+values and native MP exponent limits with analytical expectations.
+Add benchmark_floatmp_exact_compare with distinct source, operand
+width/sign/class, MP precision and public comparison operation.
+Benchmark exact aligned/neighbor, opposite sign, distinct exponents,
+zero and specials, dense/sparse integers and binary64 and prebuilt
+Rational controls. Default nine widths and 2,000 iterations/11
+samples, to keep the matrix practical; run ABBA locally with identical
+benchmark source and registration on OLD and NEW, no timed CI runs.
+No performance claim before measurement. Functional CI pending.
+Format remains disabled; no downstream propagation.
