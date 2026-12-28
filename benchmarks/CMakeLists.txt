@@ -1,5 +1,6 @@
 set(BENCHMARKS
     benchmark_floatmp
+    benchmark_floatmp_import
     benchmark_floatmp_integration_workload
     benchmark_compare_double_precision_backends
     benchmark_dyadic

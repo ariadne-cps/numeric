@@ -5177,6 +5177,74 @@ int main(int argc, char** argv) {
     std::cerr << std::setprecision(20);
 
     Ariadne::Testing::Suite suite("float_rounding");
+    suite.add("FloatMP / native binary64 import", [](Ariadne::Testing::Context&) {
+        // The Rational route decodes with frexp/ldexp, independently of
+        // the binary64 field extraction. Existing frozen rounding
+        // oracles continue to qualify the shared native rounding kernels.
+        constexpr std::uint64_t hidden = std::uint64_t{1} << 52u;
+        constexpr std::array<std::uint64_t, 9u> fractions{
+            0u, 1u, 2u, 3u, hidden >> 1u, (hidden >> 1u) + 1u,
+            0x5555555555555ULL, hidden - 2u, hidden - 1u};
+        constexpr std::array<unsigned, 14u> fields{
+            0u, 1u, 2u, 63u, 511u, 960u, 1022u, 1023u, 1024u,
+            1086u, 1535u, 2045u, 2046u, 2047u};
+        constexpr std::array<unsigned, 13u> precisions{
+            2u, 7u, 24u, 51u, 52u, 53u, 54u, 64u, 65u, 128u, 256u, 257u, 1024u};
+        const std::array<FloatMP::RoundingModeType, 4u> modes{
+            FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+            FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
+        for (unsigned bits: precisions) {
+            const MultiplePrecision pr(bits);
+            for (const auto mode: modes) {
+                const auto check = [&](std::uint64_t raw) {
+                    const ExactDouble source(std::bit_cast<double>(raw));
+                    const FloatMP via_rational = (raw & (UINT64_MAX >> 1u)) == 0u
+                        ? FloatMP::zero(static_cast<unsigned long>(bits), (raw >> 63u) != 0u)
+                        : FloatMP(Rational(source), mode, pr);
+                    const FloatMP direct(source, mode, pr);
+                    const FloatMP via_dp(FloatDP(source, dp), mode, pr);
+                    const auto same = [&](const FloatMP& value) {
+                        return value.precision() == pr &&
+                               value.kind() == via_rational.kind() &&
+                               value.negative() == via_rational.negative() &&
+                               value.exponent() == via_rational.exponent() &&
+                               compare(value.significand(), via_rational.significand()) == 0;
+                    };
+                    if (!same(direct) || !same(via_dp))
+                        throw std::runtime_error("binary64 import mismatch: raw=" +
+                                                 std::to_string(raw) + ", bits=" +
+                                                 std::to_string(bits) + ", mode=" +
+                                                 std::to_string(static_cast<unsigned>(mode.value())));
+                };
+                for (unsigned field: fields) {
+                    for (auto fraction: fractions) {
+                        // Only quiet NaNs and infinities in the special
+                        // field; signalling host exceptions are not a
+                        // FloatMP payload contract.
+                        if (field == 2047u && fraction != 0u && (fraction & (hidden >> 1u)) == 0u)
+                            continue;
+                        const auto raw = (static_cast<std::uint64_t>(field) << 52u) | fraction;
+                        check(raw);
+                        check(raw | (std::uint64_t{1} << 63u));
+                    }
+                }
+                if (bits < 53u) {
+                    const auto half = std::uint64_t{1} << (52u - bits);
+                    // Even/odd halfway and immediate neighbors, plus a
+                    // tie carrying into the next binade.
+                    for (auto fraction: std::array<std::uint64_t, 7u>{
+                             half - 1u, half, half + 1u, 3u * half - 1u,
+                             3u * half, 3u * half + 1u, hidden - half}) {
+                        for (unsigned field: {1u, 1023u, 2046u}) {
+                            const auto raw = (static_cast<std::uint64_t>(field) << 52u) | fraction;
+                            check(raw);
+                            check(raw | (std::uint64_t{1} << 63u));
+                        }
+                    }
+                }
+            }
+        }
+    });
     // Preserve the legacy order: 16 phases for FloatDP, FloatMP/64, FloatMP/192.
     // Each phase has its own result; an exception does not hide later phases.
     auto register_precision = [&suite]<class PR>(std::string variant, PR precision) {

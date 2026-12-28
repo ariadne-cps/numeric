@@ -11706,3 +11706,64 @@ coverage and no known reproducible avoidable regressions within Numeric.
 N0a local execution is evidenced by the supplied rows; N1 proceeds
 subject to the existing functional CI policy. This entry changes
 documentation only.
+
+## N1a — Direct binary64 import (28 December 2026)
+
+Base: Numeric main b7613d28f660bf4acba76bb9ee6c259932ff03e1.
+This is the first production optimization in N1. The N0a local MP53
+binary64-construction median was 35.50415 ns (DP53 0.8458 ns), but
+that one input distribution is not an acceptance test.
+
+Decode the IEEE binary64 sign, 11-bit exponent and 52-bit fraction.
+For normal inputs import (2^52+fraction)*2^(field-1075); for nonzero
+subnormals import fraction*2^-1074. No denominator, Integer, Rational,
+floating calculation, or intermediate rounded FloatDP result is needed.
+Reuse round_short on a borrowed single word for p<=64 and the existing
+round_scaled_integer otherwise. Trailing zero removal is unnecessary:
+the width/scale normalization and guard/sticky rounding produce the
+same result. Retain the constructor's precision validation, signed
+zero, signed infinity and canonical unsigned NaN. Both FloatDP import
+constructors and ExactDouble assignment inherit this path. No new
+rounding algorithm or public API. The existing binary64 assumption is
+already enforced in floatdp.cpp. No change to arbitrary Rational,
+Dyadic, integer or mixed arithmetic; those are separate candidates.
+NaN payloads and host signalling-NaN exception flags are not represented
+in FloatMP; no claim about preserving incidental host FP flags.
+
+Add a normal CI functional case in test_float_rounding: both signs,
+normal/subnormal/exponent boundaries, special values, sparse/dense
+fractions, even/odd halfway cases and their neighbors and carry, 13
+precisions from 2 through 1024, all four modes. Compare both import
+overloads to the previous Rational route (frexp-based independent
+decoding), including native kind, sign, normalized exponent,
+significand and precision. This is a differential check of import
+and delegation, not an independent proof of the shared rounding
+kernels, which retain their existing exact-oracle coverage.
+
+Add benchmark_floatmp_import with separate CSV rows for precision,
+rounding, sign, input class and source. Classes include signed zeros,
+infinities, quiet NaNs, powers of two, sparse normal significands,
+dense normal inputs in low/middle/high binades, sparse/dense
+subnormals, and low-precision halfway/neighbor/carry cases. The
+preconstructed Rational controls in low/middle/high/subnormal classes
+exercise the unaffected generic constructor; do not time Rational
+construction in these controls. Default 11 precisions, 2000 operations
+and 11 samples, optional CLI overrides. Each class must be assessed
+separately, not via a sum of medians. Keep the N0a and historical
+batteries unchanged as broader regression controls.
+
+For OLD/NEW use the same new benchmark source and CMake registration
+in an isolated OLD worktree at the base above (copy only the new
+benchmark .cpp and benchmarks/CMakeLists.txt from NEW; no production
+or dependency changes). Build both Release targets and compare
+same-host runs in alternating OLD/NEW order, keeping CSV results,
+MAD, checkout and executable hashes. Existing benchmark_floatmp
+and benchmark_floatmp_integration_workload remain available to screen
+unaffected operations. No recursive submodule initialization, timing
+in CI, downstream profiling or propagation. Functional CI and local
+per-class measurements are pending; no speedup is claimed yet.
+
+Maintainer policy: no documentation-only commits going forward.
+Accumulate measurement and qualification updates in this journal
+with the next actual code intervention. Preserve the earlier entries
+as history; no change to the Numeric-only scope.

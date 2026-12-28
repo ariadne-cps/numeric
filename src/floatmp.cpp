@@ -948,11 +948,40 @@ FloatMP::Float(const std::string& value, PrecisionType precision)
 
 FloatMP::Float(const ExactDouble& value, RoundingModeType mode,
                PrecisionType precision)
-    : Float(Rational(value), mode, precision) {
-    // Rational has one canonical zero. Preserve the source binary sign
-    // before it is lost at this otherwise exact conversion boundary.
-    if (value.get_d() == 0.0)
-        set_zero(std::signbit(value.get_d()));
+    : Float(precision) {
+    // Import the exact binary64 coefficient and scale, not a materialized
+    // numerator or denominator. Reuse the native rounding kernels.
+    static_assert(std::numeric_limits<double>::is_iec559 &&
+                  std::numeric_limits<double>::radix == 2 &&
+                  std::numeric_limits<double>::digits == 53 &&
+                  sizeof(double) == sizeof(std::uint64_t));
+    constexpr std::uint64_t hidden_bit = std::uint64_t{1} << 52u;
+    const auto raw = std::bit_cast<std::uint64_t>(value.get_d());
+    const auto field = static_cast<unsigned>((raw >> 52u) & 0x7ffu);
+    std::uint64_t magnitude = raw & (hidden_bit - 1u);
+    _negative = (raw >> 63u) != 0u;
+    if (field == 0x7ffu) {
+        if (magnitude == 0u) {
+            _kind = Kind::Infinity;
+        } else {
+            _kind = Kind::NaN;
+            _negative = false; // Preserve the canonical FloatMP NaN.
+        }
+        return;
+    }
+    if (field == 0u && magnitude == 0u)
+        return; // Signed zero, with the default empty significand.
+    Exponent scale = -1074;
+    if (field != 0u) {
+        magnitude |= hidden_bit;
+        scale = static_cast<Exponent>(field) - 1075;
+    }
+    if (_precision <= 64u) {
+        round_short(*this, BigUnsigned::LimbView(&magnitude, 1u), scale, mode);
+    } else {
+        _significand = BigUnsigned(magnitude);
+        round_scaled_integer(*this, scale, mode);
+    }
 }
 
 FloatMP::Float(const Dyadic& value, RoundingModeType mode,
