@@ -777,7 +777,7 @@ struct Operations<Ball<F, FE>> {
     //! Return nearest, upper and lower products with identical operands.
     static std::array<F, 3u> _rounded_product(const F& x, const F& y) {
         if constexpr (std::is_same_v<F, FloatMP>) {
-            const PR pr(min(x.precision(), y.precision()));
+            const typename F::PrecisionType pr(min(x.precision(), y.precision()));
             std::array<F, 3u> result{F(pr), F(pr), F(pr)};
             floatmp_mul_roundings(x, y, result[2u], result[1u], &result[0u]);
             return result;
