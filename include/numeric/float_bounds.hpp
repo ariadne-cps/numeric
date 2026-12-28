@@ -29,6 +29,9 @@
 #ifndef ARIADNE_FLOAT_BOUNDS_HPP
 #define ARIADNE_FLOAT_BOUNDS_HPP
 
+#include <memory>  // For std::addressof
+#include <utility> // For std::move
+
 #include "float.decl.hpp"
 #include "float_factory.hpp"
 #include "float_operations.hpp"
@@ -104,6 +107,9 @@ class Bounds
     explicit Bounds(const RawType& l, const RawType& u) : _l(l), _u(u) {
         ARIADNE_PRECONDITION(_l.precision() == _u.precision());
     }
+    //! Construct bounds by taking ownership of two already computed endpoints.
+    explicit Bounds(RawType&& l, RawType&& u)
+        : _l(_take_lower_endpoint(l, u)), _u(std::move(u)) {}
     //! Construct from a lower bound \a lower and an upper bound \a upper.
     Bounds(const LowerBound<F>& lower, const UpperBound<F>& upper);
     /** @brief Construct a \c Bounds from lower, upper. */
@@ -777,6 +783,14 @@ class Bounds
     static Void set_output_places(Nat p) { output_places = p; }
 
   private:
+    // Validate before moving either endpoint. If both rvalue references
+    // denote the same object, retain one copy before transferring ownership.
+    static RawType _take_lower_endpoint(RawType& l, RawType& u) {
+        ARIADNE_PRECONDITION(l.precision() == u.precision());
+        if (std::addressof(l) == std::addressof(u))
+            return l;
+        return std::move(l);
+    }
 
   public:
     RawType _l, _u;
@@ -860,6 +874,8 @@ class Positive<Bounds<F>> : public Bounds<F>,
     explicit Positive(const F& x) : Bounds<F>(x) {}
     /** @brief Construct a \c Positive from l, u. */
     explicit Positive(const F& l, const F& u) : Bounds<F>(l, u) {}
+    /** @brief Take ownership of the supplied endpoints. */
+    explicit Positive(F&& l, F&& u) : Bounds<F>(std::move(l), std::move(u)) {}
     /** @brief Construct a \c Positive from x. */
     explicit Positive(const Bounds<F>& x) : Bounds<F>(x) {}
     /** @brief Construct a \c Positive from xl, xu. */
@@ -1042,7 +1058,7 @@ inline auto Operations<Bounds<F>>::_mul(const Bounds<F>& x1, const Bounds<F>& x2
             ru = max(mul(up, x1l, x2l), mul(up, x1u, x2u));
         }
     }
-    return Bounds<F>(rl, ru);
+    return Bounds<F>(std::move(rl), std::move(ru));
 }
 
 template<class F>
@@ -1082,7 +1098,7 @@ inline auto Operations<Bounds<F>>::_div(const Bounds<F>& x1, const Bounds<F>& x2
         rl = -F::inf(pr);
         ru = +F::inf(pr);
     }
-    return Bounds<F>(rl, ru);
+    return Bounds<F>(std::move(rl), std::move(ru));
 }
 
 template<class F>

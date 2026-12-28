@@ -39,6 +39,7 @@
 #include "numeric/big_unsigned.hpp"
 #include "numeric/floatmp.hpp"
 #include "numeric/rounded_float.hpp"
+#include "numeric/float_bounds.hpp"
 
 using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
@@ -292,6 +293,90 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         rounded_special.emplace_back(value);
     measure_rounded_pair("special", mp_values, special_values, rounded_sparse, rounded_special);
     R::set_rounding_mode(saved_mode);
+
+    // Independent endpoint ownership and complete interval operations.
+    // The preconstructed operands are the same in both revisions.
+    using B = Bounds<FloatMP>;
+    std::vector<B> positive_sparse, positive_dense, negative_dense, crossing_dense;
+    for (unsigned i = 0u; i < pool_size; ++i) {
+        const FloatMP magnitude = abs(mp_values[i]);
+        const FloatMP dense_magnitude = abs(mp_alternate[i]);
+        const FloatMP sparse_high = add(up, magnitude, magnitude);
+        const FloatMP dense_high = add(up, dense_magnitude, magnitude);
+        positive_sparse.emplace_back(magnitude, sparse_high);
+        positive_dense.emplace_back(dense_magnitude, dense_high);
+        negative_dense.emplace_back(-dense_high, -dense_magnitude);
+        crossing_dense.emplace_back(-dense_high, dense_magnitude);
+    }
+    record(selection, runner, bits, "bounds", "construct", "dense_lvalues_control",
+           [&](unsigned i) {
+               const auto& x = positive_dense[i % pool_size];
+               return B(x.lower_raw(), x.upper_raw());
+           });
+    record(selection, runner, bits, "bounds", "construct", "dense_temporaries",
+           [&](unsigned i) {
+               const auto& x = positive_dense[i % pool_size];
+               return B(FloatMP(x.lower_raw()), FloatMP(x.upper_raw()));
+           });
+    record(selection, runner, bits, "bounds", "construct", "sparse_temporaries",
+           [&](unsigned i) {
+               const auto& x = positive_sparse[i % pool_size];
+               return B(FloatMP(x.lower_raw()), FloatMP(x.upper_raw()));
+           });
+    record(selection, runner, bits, "bounds", "construct", "nonfinite_temporaries",
+           [&](unsigned i) {
+               return B(FloatMP(special_values[i % pool_size]),
+                        FloatMP(special_values[(i + 1u) % pool_size]));
+           });
+    record(selection, runner, bits, "bounds", "construct", "aliased_rvalues",
+           [&](unsigned i) {
+               FloatMP endpoint(positive_dense[i % pool_size].upper_raw());
+               return B(std::move(endpoint), std::move(endpoint));
+           });
+    record(selection, runner, bits, "positive_bounds", "construct", "dense_temporaries",
+           [&](unsigned i) {
+               const auto& x = positive_dense[i % pool_size];
+               return PositiveBounds<FloatMP>(FloatMP(x.lower_raw()), FloatMP(x.upper_raw()));
+           });
+    const auto measure_bounds = [&](const char* label, const std::vector<B>& a,
+                                    const std::vector<B>& b) {
+        record(selection, runner, bits, "bounds", "add", label,
+               [&](unsigned i) { return add(a[i % pool_size], b[(i + 1u) % pool_size]); });
+        record(selection, runner, bits, "bounds", "sub", label,
+               [&](unsigned i) { return sub(a[i % pool_size], b[(i + 1u) % pool_size]); });
+        record(selection, runner, bits, "bounds", "mul", label,
+               [&](unsigned i) { return mul(a[i % pool_size], b[(i + 1u) % pool_size]); });
+        record(selection, runner, bits, "bounds", "div", label,
+               [&](unsigned i) { return div(a[i % pool_size], b[(i + 1u) % pool_size]); });
+        record(selection, runner, bits, "bounds", "fma", label,
+               [&](unsigned i) { return fma(a[i % pool_size], b[(i + 1u) % pool_size], a[(i + 2u) % pool_size]); });
+    };
+    measure_bounds("positive_sparse", positive_sparse, positive_sparse);
+    measure_bounds("positive_dense", positive_dense, positive_dense);
+    measure_bounds("negative_dense", negative_dense, negative_dense);
+    measure_bounds("opposite_signs", positive_dense, negative_dense);
+    measure_bounds("crossing_positive", crossing_dense, positive_dense);
+    measure_bounds("positive_crossing", positive_dense, crossing_dense);
+    measure_bounds("crossing_negative", crossing_dense, negative_dense);
+    measure_bounds("negative_crossing", negative_dense, crossing_dense);
+    measure_bounds("negative_positive", negative_dense, positive_dense);
+    measure_bounds("crossing_crossing", crossing_dense, crossing_dense);
+    record(selection, runner, bits, "bounds", "sqr", "crossing",
+           [&](unsigned i) { return sqr(crossing_dense[i % pool_size]); });
+    record(selection, runner, bits, "bounds", "sqr", "positive",
+           [&](unsigned i) { return sqr(positive_dense[i % pool_size]); });
+    record(selection, runner, bits, "bounds", "sqr", "negative",
+           [&](unsigned i) { return sqr(negative_dense[i % pool_size]); });
+    const B whole_line(-positive_inf, positive_inf);
+    const B zero_bounds(negative_zero, mp_zero);
+    record(selection, runner, bits, "bounds", "add", "whole_line",
+           [&](unsigned i) { return add(positive_dense[i % pool_size], whole_line); });
+    record(selection, runner, bits, "bounds", "div", "zero_divisor",
+           [&](unsigned i) { return div(positive_dense[i % pool_size], zero_bounds); });
+    record(selection, runner, bits, "bounds", "rec", "zero",
+           [&](unsigned) { return rec(zero_bounds); });
+    record(selection, runner, bits, "bounds", "rec", "crossing",
+           [&](unsigned i) { return rec(crossing_dense[i % pool_size]); });
 
     record(selection, runner, bits, "floatmp", "add_control", "finite",
            [&](unsigned i) { return add(FloatMP::ROUND_TO_NEAREST,

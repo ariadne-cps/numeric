@@ -12471,3 +12471,67 @@ source on OLD/NEW; 20,000 iterations, 15 samples, 1 warmup.
 Local maintainer timings only; functional and performance
 qualification pending. Format disabled; no downstream propagation,
 no standalone journal commit.
+
+
+### N2d.1 measurement and functional status (28 December 2026)
+
+Local ABBA (prescribed OLD 4039058, NEW d8f43ab), 1,326
+unique matched configurations per execution, 5,304 medians,
+ten precisions from 2 to 1024 bits, 20,000 iterations,
+15 samples, 1 warmup. All 400 Rounded targets improve on
+average, 399 strict wins (both NEW medians below both OLD).
+Median speedup 1.189x; construction 1.176x, comparison 1.731x,
+add 1.167x, mul 1.207x, fma 1.162x. MP53 median 1.152x,
+MP256 1.066x, MP257 1.847x, MP512 1.714x, MP1024 1.657x.
+MP257 comparison 42.869 to 2.582 ns (16.60x). The only
+non-strict win is MP24 sparse upward fma (1.006x average).
+After excluding ten potentially elidable raw swap controls,
+916 controls show median time change -0.628%; 190 strict
+wins, 78 strict losses, median increase among those losses
+0.265 ns, maximum 3.166 ns (MP512 raw copy). Estimated
+timed work 55.63 s, not wall-clock elapsed; executable
+hashes not attested by logs. Accept measured N2d.1 benefit;
+no dedicated regression-recovery campaign. The initial CI
+compile errors were confined to the new tests (unsupported
+BigUnsigned equality and Clang's self-assignment warning);
+corrected without changing the production or timing code.
+Maintainer confirmed resolution; Ubuntu, macOS and Coverage
+succeeded on the corrective tip when inspected, Windows and
+Sanitizers still running. No known remaining functional failure.
+Do not claim all CI jobs completed until confirmed.
+
+## N2d.2 — Transfer owned Bounds endpoints (28 December 2026)
+
+Base 74bdee1. Bounds copied both raw endpoints even when
+both were freshly computed temporaries. Add a two-rvalue
+constructor that validates equal precision before transferring
+either endpoint, preserves the existing copy constructor for
+lvalues and mixed value categories, and copies the first
+endpoint if both references alias the same object. The latter
+preserves the original singleton representation instead of
+moving the same significand twice. PositiveBounds forwards
+owned endpoints to the same implementation. Transfer the
+already owned final local endpoints of Bounds multiplication
+and division instead of copying them again. Their sign
+classification, precision selection, directed rounding and
+special-value branches are unchanged; so are addition,
+subtraction, FMA and all numerical kernels. No new layout or
+algorithm. The overload consumes explicitly moved sources;
+lvalue and mixed-category constructors retain copy semantics.
+
+Exercise exact endpoint representation, signed zeros, infinities,
+NaNs, empty and native-extreme intervals, mismatched precisions
+before either source is consumed, distinct and aliased sources,
+mixed value categories, moved-from reassignment, positive bounds,
+and directed add/sub/mul/div endpoints at ten MP widths.
+Existing independent interval and DP test suites remain unchanged.
+Extend benchmark_floatmp_lifecycle with construction from owned
+endpoints, lvalue-copy control, alias and special-value paths,
+PositiveBounds construction, and complete add/sub/mul/div/fma
+operations over sparse positive and all nine sign combinations,
+squares and zero/infinite reciprocal/division/addition paths.
+Retain existing raw and Rounded controls. Identical benchmark
+source on OLD/NEW, 20,000 iterations, 15 samples, 1 warmup;
+timings only on the maintainer host. Functional and performance
+qualification pending. Format disabled, no downstream propagation,
+no standalone journal commit.

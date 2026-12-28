@@ -28,6 +28,8 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "numeric/builtin.hpp"
 #include "numeric/decimal.hpp"
@@ -98,6 +100,86 @@ constexpr bool check_float_bounds_concept() {
 
 static_assert(check_float_bounds_concept<DoublePrecision>());
 static_assert(check_float_bounds_concept<MultiplePrecision>());
+
+class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
+  public:
+    using ContextFixture::ContextFixture;
+
+    Void test_endpoint_ownership() {
+        using B = Bounds<FloatMP>;
+        const auto check_endpoint = [&](const FloatMP& actual, const FloatMP& expected) {
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), expected.precision());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.is_nan(), expected.is_nan());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.is_inf(), expected.is_inf());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.exponent(), expected.exponent());
+            ARIADNE_TESTING_PROVE(compare(actual.significand(), expected.significand()) == 0);
+        };
+        const auto check_bounds = [&](const B& actual, const FloatMP& lo, const FloatMP& hi) {
+            check_endpoint(actual.lower_raw(), lo);
+            check_endpoint(actual.upper_raw(), hi);
+        };
+        for (unsigned bits: {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
+            const MultiplePrecision precision(bits);
+            const FloatMP sparse(3, precision);
+            const FloatMP dense(Integer::from_magnitude(FloatMP::max(precision).significand(), false), precision);
+            const FloatMP zero_value(0, precision);
+            const FloatMP infinity_value = FloatMP::inf(precision);
+            const FloatMP nan_value = FloatMP::nan(precision);
+            const std::vector<std::pair<FloatMP, FloatMP>> endpoints{
+                {sparse, dense}, {-dense, -sparse}, {-dense, sparse},
+                {zero_value, -zero_value}, {-zero_value, zero_value},
+                {-infinity_value, infinity_value}, {nan_value, nan_value},
+                {FloatMP::min(precision), FloatMP::max(precision)}, {sparse, zero_value}
+            };
+            for (const auto& pair: endpoints) {
+                const auto& lo = pair.first;
+                const auto& hi = pair.second;
+                const B copied(lo, hi);
+                check_bounds(copied, lo, hi);
+                const B temporary{FloatMP(lo), FloatMP(hi)};
+                check_bounds(temporary, lo, hi);
+                FloatMP owned_lo(lo), owned_hi(hi);
+                const B transferred(std::move(owned_lo), std::move(owned_hi));
+                check_bounds(transferred, lo, hi);
+                // Moved-from values may be assigned a fresh representation.
+                owned_lo = sparse;
+                owned_hi = dense;
+                check_bounds(transferred, lo, hi);
+                // Exercise both mixed value categories, which continue to copy.
+                check_bounds(B(FloatMP(lo), hi), lo, hi);
+                check_bounds(B(lo, FloatMP(hi)), lo, hi);
+                FloatMP shared_endpoint(lo);
+                const B shared(std::move(shared_endpoint), std::move(shared_endpoint));
+                check_bounds(shared, lo, lo);
+                check_bounds(copied, lo, hi);
+            }
+
+            FloatMP different_lo(sparse);
+            FloatMP different_hi(1, MultiplePrecision(bits + 1u));
+            const FloatMP original_hi(different_hi);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(B(std::move(different_lo), std::move(different_hi)));
+            check_endpoint(different_lo, sparse);
+            check_endpoint(different_hi, original_hi);
+
+            const FloatMP high_value = add(up, sparse, dense);
+            const B positive(sparse, high_value);
+            const B crossing(-dense, high_value);
+            const PositiveBounds<FloatMP> positive_owned{FloatMP(sparse), FloatMP(high_value)};
+            check_bounds(positive_owned, sparse, high_value);
+            check_bounds(add(positive, crossing), add(down, sparse, crossing.lower_raw()),
+                         add(up, high_value, crossing.upper_raw()));
+            check_bounds(sub(positive, crossing), sub(down, sparse, crossing.upper_raw()),
+                         sub(up, high_value, crossing.lower_raw()));
+            check_bounds(mul(positive, positive), mul(down, sparse, sparse),
+                         mul(up, high_value, high_value));
+            check_bounds(div(positive, positive), div(down, sparse, high_value),
+                         div(up, high_value, sparse));
+            check_bounds(div(positive, crossing), -infinity_value, infinity_value);
+            check_bounds(positive, sparse, high_value);
+        }
+    }
+};
 
 } // namespace
 
@@ -1017,6 +1099,7 @@ void TestFloatBounds<PR>::add_cases(Ariadne::Testing::Suite& suite,
 
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("float bounds");
+    ARIADNE_TESTING_ADD_TEST_TO(suite, TestBoundsEndpointOwnership, test_endpoint_ownership);
     TestFloatBounds<DoublePrecision>::add_cases(suite, "FloatDP", dp);
     TestFloatBounds<MultiplePrecision>::add_cases(suite, "FloatMP 53", MultiplePrecision(53_bits));
     TestFloatBounds<MultiplePrecision>::add_cases(suite, "FloatMP 128", MultiplePrecision(128_bits));
