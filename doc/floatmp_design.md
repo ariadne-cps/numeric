@@ -11552,3 +11552,19 @@ the same numerical implementation at every precision with justified
 internal limb specializations. No DP approximation substituted for MP.
 Prioritize by measured integration contribution; no arbitrary speedup
 gate before establishing the baseline.
+
+### N0a follow-up — Const-correct Horner preflight (28 December 2026)
+
+At revision 08040ad7731769dec4c7982ec504e85943500e0d, the maintainer's
+AppleClang ARM64 Release build fails at the three-point Horner preflight:
+the braced initializer list contains two `const F*` endpoints and
+one `F*` from the mutable vector of center points. Initializer-list
+element deduction precedes conversion to the range-for variable type.
+Explicitly bind the center to a `const F*` before forming the list,
+so both FloatDP and FloatMP instantiate a homogeneous list. No change
+to the three evaluation points, exact Rational checks, timed workloads,
+sample counts, arithmetic or dependencies. At the failing revision,
+Coverage and Sanitizers succeeded; Ubuntu, macOS, Windows and Format
+failed. Only the reported compilation defect is addressed here;
+new full build and benchmark measurements remain pending. No
+apply-format or CI workflow changes.

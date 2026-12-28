@@ -146,7 +146,8 @@ void run_workloads(const char* backend, unsigned bits,
             check_contains(interval_quotient, Rational(*u) / Rational(positive[j].upper_raw()));
         }
         const B result = interval_horner(j);
-        for (const F* point : {&point_boxes[j].lower_raw(), &points[j],
+        const F* center_point = &points[j];
+        for (const F* point : {&point_boxes[j].lower_raw(), center_point,
                               &point_boxes[j].upper_raw()}) {
             Rational reference(b[j]);
             for (unsigned k = 1u; k <= horner_steps; ++k)
