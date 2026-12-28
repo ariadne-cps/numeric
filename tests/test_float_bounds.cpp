@@ -218,9 +218,12 @@ class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
             check_bounds(rec(B(zero_value)), FloatMP(1, precision), FloatMP(-1, precision));
             check_bounds(neg(positive), neg(high_value), neg(sparse));
             check_bounds(hlf(positive), hlf(sparse), hlf(high_value));
+            // Fused interval FMA rounds each selected corner only once.
+            // Retain the endpoint representation checks, but use the
+            // directed fused scalar operations as the reference.
             check_bounds(fma(positive, positive, crossing),
-                         add(down, mul(down, sparse, sparse), crossing.lower_raw()),
-                         add(up, mul(up, high_value, high_value), crossing.upper_raw()));
+                         fma(down, sparse, sparse, crossing.lower_raw()),
+                         fma(up, high_value, high_value, crossing.upper_raw()));
             const MultiplePrecision wider(bits + 1u);
             const B wider_positive(FloatMP(2, wider), FloatMP(3, wider));
             check_bounds(mul(positive, wider_positive),
