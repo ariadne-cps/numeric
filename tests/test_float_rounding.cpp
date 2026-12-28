@@ -3463,8 +3463,8 @@ Void TestFloatRounding<PR>::test_fused_bounds_fma() {
         check(B(FloatMP(a, wider), FloatMP(b, wider)), B(-b, -a), B(z));
 
         // Preserve the established nonfinite and reversed-bound fallback.
-        const FloatMP inf = FloatMP::inf(pr);
-        const B whole(-inf, inf), positive(a, b), reversed(b, a);
+        const FloatMP infinity_value = FloatMP::inf(pr);
+        const B whole(-infinity_value, infinity_value), positive(a, b), reversed(b, a);
         for (const auto& special: {whole, reversed}) {
             const auto old = add(mul(special, positive), positive);
             const auto current = fma(special, positive, positive);
