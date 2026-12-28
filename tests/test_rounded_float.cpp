@@ -272,7 +272,7 @@ Void TestNumericCasts::test_rounded_mp_lifecycle() {
         ARIADNE_TESTING_EXPECT_EQUAL(actual.is_inf(), expected.is_inf());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.exponent(), expected.exponent());
-        ARIADNE_TESTING_EXPECT_EQUAL(actual.significand(), expected.significand());
+        ARIADNE_TESTING_PROVE(compare(actual.significand(), expected.significand()) == 0);
     };
     for (unsigned bits: {2u, 24u, 53u, 64u, 65u, 128u, 256u, 257u, 512u, 1024u}) {
         const MultiplePrecision pr(bits);
@@ -309,16 +309,17 @@ Void TestNumericCasts::test_rounded_mp_lifecycle() {
                 // Aliasing a compound-assignment operand must not change its
                 // meaning when the formerly copied operand is borrowed.
                 R alias(a);
-                alias += alias;
+                const R* const same_operand = &alias;
+                alias += *same_operand;
                 check_representation(alias.raw(), add(mode, a, a));
                 alias = R(a);
-                alias -= alias;
+                alias -= *same_operand;
                 check_representation(alias.raw(), sub(mode, a, a));
                 alias = R(a);
-                alias *= alias;
+                alias *= *same_operand;
                 check_representation(alias.raw(), mul(mode, a, a));
                 alias = R(a);
-                alias /= alias;
+                alias /= *same_operand;
                 check_representation(alias.raw(), div(mode, a, a));
                 // Keep the historical mixed operation semantics: import the
                 // exact-double operand at the active precision and rounding.
