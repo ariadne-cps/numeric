@@ -176,6 +176,26 @@ class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
             check_bounds(div(positive, positive), div(down, sparse, high_value),
                          div(up, high_value, sparse));
             check_bounds(div(positive, crossing), -infinity_value, infinity_value);
+            check_bounds(sqr(positive), mul(down, sparse, sparse),
+                         mul(up, high_value, high_value));
+            check_bounds(sqr(crossing), zero_value,
+                         max(mul(up, dense, dense), mul(up, high_value, high_value)));
+            check_bounds(rec(positive), rec(down, high_value), rec(up, sparse));
+            check_bounds(rec(crossing), -infinity_value, infinity_value);
+            check_bounds(rec(B(zero_value)), FloatMP(1, precision), FloatMP(-1, precision));
+            check_bounds(neg(positive), neg(high_value), neg(sparse));
+            check_bounds(hlf(positive), hlf(sparse), hlf(high_value));
+            check_bounds(fma(positive, positive, crossing),
+                         add(down, mul(down, sparse, sparse), crossing.lower_raw()),
+                         add(up, mul(up, high_value, high_value), crossing.upper_raw()));
+            const MultiplePrecision wider(bits + 1u);
+            const B wider_positive(FloatMP(2, wider), FloatMP(3, wider));
+            check_bounds(mul(positive, wider_positive),
+                         mul(down, sparse, wider_positive.lower_raw()),
+                         mul(up, high_value, wider_positive.upper_raw()));
+            check_bounds(div(positive, wider_positive),
+                         div(down, sparse, wider_positive.upper_raw()),
+                         div(up, high_value, wider_positive.lower_raw()));
             check_bounds(positive, sparse, high_value);
         }
     }

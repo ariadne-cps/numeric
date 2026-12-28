@@ -12535,3 +12535,72 @@ source on OLD/NEW, 20,000 iterations, 15 samples, 1 warmup;
 timings only on the maintainer host. Functional and performance
 qualification pending. Format disabled, no downstream propagation,
 no standalone journal commit.
+
+
+### N2d.2 qualification and rejected performance gate (28 December 2026)
+
+Both 74bdee1 and fcc8aef passed all five active workflows.
+The four local ABBA logs contain 1,956 unique, identically
+ordered configurations each (7,824 medians), 20,000
+iterations, 15 samples, 1 warmup. Recomputed using the
+arithmetic mean of the two medians for each revision and
+strict wins/losses requiring separation of both pairs.
+620 Bounds/PositiveBounds targets (excluding the lvalue
+control): 328 mean improvements, 238 strict wins,
+194 strict losses, median time change -0.2933%.
+Per-width median changes in percent (2,24,53,64,65,128,
+256,257,512,1024): -0.385, +0.346, +0.998, +1.356,
++3.220, +2.314, -0.309, -12.576, -10.969, -8.807.
+Constructor class median changes at MP53/65/128/256:
++11.886/+7.730/+8.721/+8.750%; at MP257/512/1024:
+-46.094/-42.716/-41.575%. MP128 rec(zero) 32.317 to
+43.285 ns, MP65 rec(zero) 35.320 to 44.143 ns.
+After excluding ten potentially elidable raw swap rows,
+1,326 controls have median +1.244%, 106 strict wins,
+497 strict losses. First run shows marked initial timing
+drift; median control ratios matched by run are 1.0074
+and 1.0109. This does not explain the systematic small
+constructor regressions. Estimated measured work 169.64 s,
+not wall-clock elapsed; hashes not attested in logs.
+N2d.2 functionally qualified but performance not accepted.
+Keep N2d open; preserve large-width gains while recovering
+small-width paths.
+
+## N2d.3 — Construct computed endpoints in their final storage (28 December 2026)
+
+Base fcc8aef. The preceding change transferred endpoints
+which were already independent computed results, and invoked
+the public alias-safe constructor even for such internal
+results. Avoid both copies and moves in unary nul/pos/neg/hlf,
+add/sub, sqr and reciprocal via one private constructor
+taking two endpoint producers. Member initialization from
+the producers' same-type prvalues uses C++17 guaranteed
+copy elision; the precision precondition remains after
+initialization. No precision threshold or representation
+dispatch. Evaluation now proceeds lower then upper; all
+these endpoint operations use explicit rounding or exact
+unary operations. Use the existing direct integral constructor
+for the exact empty reciprocal of zero. Multiplication and
+division retain their original initial raw endpoint storage,
+branching and assignments, but that storage is directly the
+result's members, with a final precision check. Return the
+named result (NRVO where available). FMA inherits the changes
+without changing its two-stage arithmetic. The public rvalue
+constructor retains precision validation before consumption
+and alias-safe copy-before-move; its helper returns only the
+alias decision, placing the conditional raw construction
+directly in the member initializer. This is a code-generation
+hypothesis, not a proven speedup. Other operations and raw
+storage/move implementations are unchanged.
+
+Extend representation tests for square, reciprocal including
+zero and crossing, exact unary operations, FMA, and mixed-width
+multiply/divide. Keep the existing 1,956-row lifecycle workload
+unchanged so that comparison remains possible against BOTH
+the pre-N2d.2 baseline 74bdee1 (with the fcc8aef benchmark
+source) and fcc8aef. Rerun local measurements under stable
+conditions; verify public temporary constructors separately
+from internal computed results. Do not accept solely on an
+aggregate or assume the public path's low-width regressions
+are resolved. Functional and performance qualification
+pending; no Format or downstream changes.

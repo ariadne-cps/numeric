@@ -109,7 +109,8 @@ class Bounds
     }
     //! Construct bounds by taking ownership of two already computed endpoints.
     explicit Bounds(RawType&& l, RawType&& u)
-        : _l(_take_lower_endpoint(l, u)), _u(std::move(u)) {}
+        : _l(_distinct_endpoints(l, u) ? RawType(std::move(l)) : RawType(l)),
+          _u(std::move(u)) {}
     //! Construct from a lower bound \a lower and an upper bound \a upper.
     Bounds(const LowerBound<F>& lower, const UpperBound<F>& upper);
     /** @brief Construct a \c Bounds from lower, upper. */
@@ -265,54 +266,64 @@ class Bounds
     //! \name Arithmetic operations
     /** @brief Return the additive zero with the operand characteristics. */
     friend Bounds<F> nul(const Bounds<F>& x) {
-        return Bounds<F>(nul(x._l), nul(x._u));
+        return _from_computed([&] { return nul(x._l); },
+                              [&] { return nul(x._u); });
     } //!< <p/>
     /** @brief Return the unary positive value. */
     friend Bounds<F> pos(const Bounds<F>& x) {
-        return Bounds<F>(pos(x._l), pos(x._u));
+        return _from_computed([&] { return pos(x._l); },
+                              [&] { return pos(x._u); });
     } //!< <p/>
     /** @brief Return the additive inverse. */
     friend Bounds<F> neg(const Bounds<F>& x) {
-        return Bounds<F>(neg(x._u), neg(x._l));
+        return _from_computed([&] { return neg(x._u); },
+                              [&] { return neg(x._l); });
     } //!< <p/>
     /** @brief Divide the value by two. */
     friend Bounds<F> hlf(const Bounds<F>& x) {
-        return Bounds<F>(hlf(x._l), hlf(x._u));
+        return _from_computed([&] { return hlf(x._l); },
+                              [&] { return hlf(x._u); });
     } //!< <p/>
     /** @brief Return the square. */
     friend Bounds<F> sqr(const Bounds<F>& x) {
         if (x._l > 0) {
-            return Bounds<F>(mul(down, x._l, x._l), mul(up, x._u, x._u));
+            return _from_computed([&] { return mul(down, x._l, x._l); },
+                              [&] { return mul(up, x._u, x._u); });
         } //!< <p/>
         else if (x._u < 0) {
-            return Bounds<F>(mul(down, x._u, x._u), mul(up, x._l, x._l));
+            return _from_computed([&] { return mul(down, x._u, x._u); },
+                              [&] { return mul(up, x._l, x._l); });
         } //!< <p/>
         else {
-            return Bounds<F>(nul(x._l), max(mul(up, x._l, x._l), mul(up, x._u, x._u)));
+            return _from_computed([&] { return nul(x._l); },
+                              [&] { return max(mul(up, x._l, x._l), mul(up, x._u, x._u)); });
         }
     } //!< <p/>
     /** @brief Return the multiplicative inverse. */
     friend Bounds<F> rec(const Bounds<F>& x) {
         if (x._l > 0 || x._u < 0) {
-            return Bounds<F>(rec(down, x._u), rec(up, x._l));
+            return _from_computed([&] { return rec(down, x._u); },
+                              [&] { return rec(up, x._l); });
         } //!< <p/>
         if (x._l == 0 && x._u == 0) {
-            F one(1, x.precision());
-            return Bounds<F>(one, -one);
+            return Bounds<F>(1, -1, x.precision());
         }
         // The reciprocal image of an interval crossing zero is disconnected;
         // its interval hull is the whole real line.
         F inf_ = F::inf(x.precision());
-        return Bounds<F>(-inf_, +inf_);
+        return _from_computed([&] { return -inf_; },
+                              [&] { return +inf_; });
     } //!< <p/>
 
     /** @brief Return the sum of the operands. */
     friend Bounds<F> add(const Bounds<F>& x1, const Bounds<F>& x2) {
-        return Bounds<F>(add(down, x1._l, x2._l), add(up, x1._u, x2._u));
+        return _from_computed([&] { return add(down, x1._l, x2._l); },
+                              [&] { return add(up, x1._u, x2._u); });
     } //!< <p/>
     /** @brief Return the difference of the operands. */
     friend Bounds<F> sub(const Bounds<F>& x1, const Bounds<F>& x2) {
-        return Bounds<F>(sub(down, x1._l, x2._u), sub(up, x1._u, x2._l));
+        return _from_computed([&] { return sub(down, x1._l, x2._u); },
+                              [&] { return sub(up, x1._u, x2._l); });
     } //!< <p/>
     /** @brief Return the product of the operands. */
     friend Bounds<F> mul(const Bounds<F>& x1, const Bounds<F>& x2) {
@@ -785,12 +796,32 @@ class Bounds
   private:
     // Validate before moving either endpoint. If both rvalue references
     // denote the same object, retain one copy before transferring ownership.
-    static RawType _take_lower_endpoint(RawType& l, RawType& u) {
+    // Return only the decision, not an owning raw value.
+    static Bool _distinct_endpoints(const RawType& l, const RawType& u) {
         ARIADNE_PRECONDITION(l.precision() == u.precision());
-        if (std::addressof(l) == std::addressof(u))
-            return l;
-        return std::move(l);
+        return std::addressof(l) != std::addressof(u);
     }
+
+    // Internally computed endpoints are independent prvalues. Initialize
+    // each member directly from its producer; no alias check or ownership
+    // transfer is necessary. Preserve the endpoint precision invariant.
+    struct ComputedEndpoints {};
+    template<class Lower, class Upper>
+    Bounds(ComputedEndpoints, Lower&& lower, Upper&& upper)
+        : _l(std::forward<Lower>(lower)()), _u(std::forward<Upper>(upper)()) {
+        ARIADNE_PRECONDITION(_l.precision() == _u.precision());
+    }
+
+    template<class Lower, class Upper>
+    static Bounds _from_computed(Lower&& lower, Upper&& upper) {
+        return Bounds(ComputedEndpoints{}, std::forward<Lower>(lower), std::forward<Upper>(upper));
+    }
+
+    // Multiplication and division already assign their endpoints after
+    // sign classification. Use the result's own members as that storage.
+    struct WorkingEndpoints {};
+    Bounds(WorkingEndpoints, PR pr) : _l(pr), _u(pr) {}
+    friend class Operations<Bounds<F>>;
 
   public:
     RawType _l, _u;
@@ -1023,7 +1054,9 @@ inline auto Operations<Bounds<F>>::_mul(const Bounds<F>& x1, const Bounds<F>& x2
     const F& x2l = x2._l;
     const F& x2u = x2._u;
     PR pr(min(x1.precision(), x2.precision()));
-    F rl(pr), ru(pr);
+    Bounds<F> result(typename Bounds<F>::WorkingEndpoints{}, pr);
+    F& rl = result._l;
+    F& ru = result._u;
     if (x1l >= 0) {
         if (x2l >= 0) {
             rl = mul(down, x1l, x2l);
@@ -1058,7 +1091,8 @@ inline auto Operations<Bounds<F>>::_mul(const Bounds<F>& x1, const Bounds<F>& x2
             ru = max(mul(up, x1l, x2l), mul(up, x1u, x2u));
         }
     }
-    return Bounds<F>(std::move(rl), std::move(ru));
+    ARIADNE_PRECONDITION(rl.precision() == ru.precision());
+    return result;
 }
 
 template<class F>
@@ -1068,7 +1102,9 @@ inline auto Operations<Bounds<F>>::_div(const Bounds<F>& x1, const Bounds<F>& x2
     const F& x2l = x2.lower_raw();
     const F& x2u = x2.upper_raw();
     PR pr(min(x1.precision(), x2.precision()));
-    F rl(pr), ru(pr);
+    Bounds<F> result(typename Bounds<F>::WorkingEndpoints{}, pr);
+    F& rl = result._l;
+    F& ru = result._u;
 
     // IMPORTANT: Need to be careful when one of the bounds is 0, since if x2l=-0.0 and x1u>0, then x2l>=0 but x1u/x2l=-inf
     if (x2l > 0) {
@@ -1098,7 +1134,8 @@ inline auto Operations<Bounds<F>>::_div(const Bounds<F>& x1, const Bounds<F>& x2
         rl = -F::inf(pr);
         ru = +F::inf(pr);
     }
-    return Bounds<F>(std::move(rl), std::move(ru));
+    ARIADNE_PRECONDITION(rl.precision() == ru.precision());
+    return result;
 }
 
 template<class F>
