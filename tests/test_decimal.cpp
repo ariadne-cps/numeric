@@ -181,6 +181,7 @@ void TestDecimal::test_decimal() {
 
     ARIADNE_TESTING_EXPECT_EQUAL(Decimal("3.014").literal(), String("3.014"));
     ARIADNE_TESTING_EXPECT_EQUAL(Decimal(3).literal(), String("3."));
+    ARIADNE_TESTING_EXPECT_EQUAL(class_name<Decimal>(), String("Decimal"));
     ARIADNE_TESTING_EXPECT_EQUAL(class_name<DecimalBounds>(), String("DecimalBounds"));
 
     ExactNumber exact_decimal = static_cast<ExactNumber>(Decimal("1.25"));
