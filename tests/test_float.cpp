@@ -2084,6 +2084,18 @@ void TestFloatStandalone::test_floatmp_native_exact_conversions() {
         ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::overflow_error,
                                               (void)FloatMP(below_range, FloatMP::ROUND_DOWNWARD, precision),
                                               "FloatMP exponent overflow");
+
+        // The unrounded exponent is INT64_MIN. At two bits, 127 rounds
+        // to either 96 or 128, and rounding to 128 carries the exponent.
+        const Dyadic rounds_with_carry(Integer(127), distance + 5u);
+        const auto lower = next(up, FloatMP::min(precision));
+        const auto upper = next(up, lower);
+        ARIADNE_TESTING_PROVE(FloatMP(rounds_with_carry, FloatMP::ROUND_DOWNWARD, precision) == lower);
+        ARIADNE_TESTING_PROVE(FloatMP(rounds_with_carry, FloatMP::ROUND_UPWARD, precision) == upper);
+        ARIADNE_TESTING_PROVE(FloatMP(rounds_with_carry, FloatMP::ROUND_TO_NEAREST, precision) == upper);
+        ARIADNE_TESTING_PROVE(FloatMP(-rounds_with_carry, FloatMP::ROUND_DOWNWARD, precision) == -upper);
+        ARIADNE_TESTING_PROVE(FloatMP(-rounds_with_carry, FloatMP::ROUND_UPWARD, precision) == -lower);
+        ARIADNE_TESTING_PROVE(FloatMP(-rounds_with_carry, FloatMP::ROUND_TO_NEAREST, precision) == -upper);
     }
 
     for (unsigned bits: {2u, 53u, 65u, 128u}) {
