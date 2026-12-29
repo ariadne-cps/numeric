@@ -3476,6 +3476,16 @@ Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
                 check(x, y, false);
         }
     }
+    // At 64 and 65 bits, the two magnitudes have equal widths after
+    // alignment even though only one significand occupies two limbs.
+    const FloatMP one64(1, MultiplePrecision(64_bits));
+    const FloatMP one65(1, MultiplePrecision(65_bits));
+    check(one64, one65, true);
+    check(one64, next(up, one65), true);
+    const auto cancelled = sub(one64, one65);
+    ARIADNE_TESTING_PROVE(cancelled.lower_raw().is_zero() && cancelled.lower_raw().negative());
+    ARIADNE_TESTING_PROVE(cancelled.upper_raw().is_zero() && !cancelled.upper_raw().negative());
+
     // Both signs of exact cancellation, and scale restoration at both
     // native exponent limits. Avoid materializing enormous rationals.
     for (unsigned bits: {2u, 53u, 64u, 65u, 128u}) {
