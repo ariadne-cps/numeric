@@ -3494,6 +3494,15 @@ Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
     ARIADNE_TESTING_PROVE(cancelled.lower_raw().is_zero() && cancelled.lower_raw().negative());
     ARIADNE_TESTING_PROVE(cancelled.upper_raw().is_zero() && !cancelled.upper_raw().negative());
 
+    // For two 65-bit operands, the sticky path begins at a stored
+    // exponent gap of 198. Verify the directed endpoints and nearest
+    // on either side while the tiny operand changes the exact result.
+    for (Int gap: {Int(-197), Int(-198)}) {
+        const auto tiny = shft(one65, gap);
+        check(one65, tiny, true);
+        check(one65, -tiny, true);
+    }
+
     // Both signs of exact cancellation, and scale restoration at both
     // native exponent limits. Avoid materializing enormous rationals.
     for (unsigned bits: {2u, 53u, 64u, 65u, 128u}) {
