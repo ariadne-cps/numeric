@@ -13691,3 +13691,63 @@ No timing in CI, no downstream or dependency changes,
 Format remains disabled. Further N7a changes only if a
 material opportunity is supported by evidence; otherwise
 advance to N7b.
+
+
+### N7a.1 local decision and N7b entry (29 December 2026)
+
+Revalidated the four supplied ABBA CSVs against b2d64a4:
+480 matched unique rows per run, 1,920 medians, 10
+iterations, 7 samples, zero warmups. All 300 reconstructed
+sin/cos/tan cases improve on the mean of the two medians,
+median time -42.0293% (1.7250x), 281 strict wins and zero
+strict losses; individual changes -61.4848 to -7.7495%.
+By input: +/-2 -28.5298%, +/-355 -40.1894%, +/-1024
+-38.0755%, +/-2^20 -43.1872%, +/-2^128 -51.2409%.
+The 180 controls have median -0.5316%, 69 strict wins
+and five strict losses (largest +2.1895%). Estimated
+measured work 28.69705293 s, not wall time. Executable
+identity log not supplied. Retain N7a.1; no further
+exploratory transcendental work. Functional CI at entry:
+Coverage in_progress, macOS success, Ubuntu success, Windows success, Sanitizers success.
+Remaining workflow qualification must be checked.
+
+## N7b -- Final cumulative Numeric qualification
+
+Add a local CSV qualification driver, not another numerical
+optimization. Pin A=b7613d2, the actual pre-N1 revision after
+N0a's benchmark compilation fix; C=198fdf0, final numerical
+candidate. B=bea15fb (pre-N5b) is a secondary baseline
+for lifecycle only, so the residual N5b control regressions
+cannot be masked by unrelated earlier improvements.
+No storage redesign, no downstream or timing in CI.
+Use detached worktrees and separate Release builds, identical
+benchmark source overlays, matching build configuration,
+executable/source hashes, two measured runs per variant,
+two warmups, raw per-class CSV/MAD/min/max and stderr logs.
+Use ACCA for the eight existing public-workload CSV batteries
+except lifecycle, where ABCCBA shares the two final-candidate
+runs for both comparisons. Record all individual ratios and
+strict wins/losses (disjoint pairs of run medians); do not
+substitute a global median for per-class assessment.
+The N0a workload includes DP53 as a control and a current
+DP53/MP53 comparison, not as the OLD/NEW performance gate.
+The exact-compare, mixed-compare, mixed-arithmetic and import
+batteries cover their previously qualified dispatch classes;
+the lifecycle and trigonometric batteries retain branch and
+fallback coverage. Do not edit numerical baseline sources.
+The driver checks matching rows, parameters and statistic
+validity. Native compilation and execution against the
+pre-N1 checkout have not been performed in this runtime.
+If a baseline benchmark cannot be built/run with the exact
+same source, report it and make only a shared benchmark
+compatibility correction before comparison.
+Local command: python3 benchmarks/qualify_floatmp.py
+--output ../numeric-n7b-results --jobs 8 (one command).
+Collect n7b_results.zip after successful completion. Analyze
+persistent regressions and seek concrete causes before any
+additional optimization; preserve the already qualified
+numerical gains and report unavoidable tradeoffs explicitly.
+Format remains disabled until the performance decision;
+maintainer executes apply-format, then restore and qualify
+the existing Format workflow. Do not declare the campaign
+closed before those gates.
