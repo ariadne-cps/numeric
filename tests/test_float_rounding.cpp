@@ -3514,6 +3514,20 @@ Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
                                           (void)add(wide_maximum, narrow_minimum),
                                           "FloatMP exponent overflow");
 
+    // At 64 output bits, subtracting a tiny positive value from the first
+    // value beyond the finite binade leaves the unrounded exponent in range.
+    // Only the rounding carry can take the result to infinity.
+    const FloatMP narrow_maximum = FloatMP::max(MultiplePrecision(64_bits));
+    const FloatMP widened(narrow_maximum, MultiplePrecision(65_bits));
+    const FloatMP next_binade = next(up, next(up, widened));
+    const FloatMP positive_infinity = FloatMP::inf(MultiplePrecision(64_bits));
+    const auto near_overflow = sub(next_binade, narrow_minimum);
+    check_same(near_overflow.lower_raw(), narrow_maximum);
+    check_same(near_overflow.upper_raw(), positive_infinity);
+    check_same(sub(down, next_binade, narrow_minimum), narrow_maximum);
+    check_same(sub(up, next_binade, narrow_minimum), positive_infinity);
+    check_same(sub(near, next_binade, narrow_minimum), positive_infinity);
+
     // Both signs of exact cancellation, and scale restoration at both
     // native exponent limits. Avoid materializing enormous rationals.
     for (unsigned bits: {2u, 53u, 64u, 65u, 128u}) {
