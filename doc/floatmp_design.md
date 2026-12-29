@@ -13783,3 +13783,59 @@ pending; no new native build or timings performed here. After the final
 data are acquired and assessed, remove temporary qualification scripts
 and redundant campaign artifacts, preserving independent tests/oracles,
 useful C++ benchmarks, reproducibility information and journal results.
+
+
+### N7b final performance decision and cleanup (29 December 2026)
+
+The maintainer completed N7b and supplied n7b_results.zip (SHA-256
+7dc6cbd3a6daddaa84ddfb1eef8a18fd1d22af66ea39157e8015d96945373b93).
+Rechecked the archive integrity, 34 raw CSVs, 210,836 medians,
+unique keys after source-label recovery, finite ordered statistics,
+and all 54,924 reported comparison ratios and strict win/loss flags.
+No nonempty stderr logs. Recorded host macOS ARM64, Apple Clang
+21.0.0, Release -O3 -DNDEBUG. Executable hashes are in identity.json,
+not independently rehashed from binaries. Estimated measured work
+645.64 s, plus 100.68 s estimated warmups (not wall time).
+
+A=b7613d2 (pre-N1), B=bea15fb (pre-N5b), C=198fdf0
+(final numerical implementation). Same benchmark sources, ACCA
+except lifecycle ABCCBA; two warmups. Compare means of run medians;
+strict wins/losses require disjoint pairs. The 10% screen below is
+descriptive, not an acceptance threshold.
+
+| Suite | Rows | C/A median time change | Strict wins | Strict losses | Strict losses >10% |
+|---|---:|---:|---:|---:|---:|
+| Integration workload | 200 | -14.07185% | 125 | 15 | 3 |
+| Binary64 import | 1352 | -83.79063% | 1111 | 130 | 16 |
+| Integer import | 8928 | -47.97104% | 8845 | 15 | 0 |
+| Mixed compare | 1408 | -72.28594% | 1196 | 111 | 8 |
+| Exact compare | 9360 | -72.88976% | 9269 | 49 | 5 |
+| Mixed arithmetic | 24336 | -77.62833% | 23790 | 232 | 42 |
+| Lifecycle | 4430 | -16.15063% | 3321 | 383 | 47 |
+| Trigonometric | 480 | -30.95615% | 292 | 51 | 2 |
+| Total | 50494 | heterogeneous workloads | 47949 | 986 | 123 |
+
+Lifecycle B/C: 4430 rows, median -1.04885%, 1618 strict wins,
+636 strict losses, 52 strict losses above 10%. Fourteen lifecycle
+configurations show strict losses above 10% against both baselines.
+The recurring MP64 opposite-scale -64 FMA nearest/up regressions
+against B do not belong to that intersection: both improve against A.
+Observed variability does not establish that every regression is noise
+or establish its cause. The maintainer explicitly declines further
+investigation of volatile performance regressions and accepts the
+measured tradeoffs. Close performance qualification without another
+diagnostic/optimization campaign or universal nonregression claim.
+
+Remove the two benchmark-only Python drivers qualify_floatmp.py
+and compare_floatmp_revisions.py. They remain retrievable at 29e4c70;
+earlier commands in this journal are historical. No live README,
+CMake, CI or other design document references require changes.
+Retain all thirteen C++ benchmark executables because their general
+and targeted workloads have distinct reproducibility value. Preserve
+production code, tests, independent oracle fixtures/generators, Python
+binding tests and tutorials. No dependency or downstream changes.
+All five functional workflows on 29e4c70 succeeded. Cleanup commit
+still requires functional qualification. Format remains disabled until
+the maintainer runs apply-format; then restore Format and qualify
+final main. Performance qualification is closed, overall campaign
+closure remains gated by final formatting and CI.
