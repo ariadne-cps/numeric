@@ -1174,9 +1174,29 @@ void TestFloatBounds<PR>::add_cases(Ariadne::Testing::Suite& suite,
     add("regression tests", &Fixture::regression_tests);
 }
 
+static void test_floatmp_tangent_pole_resolution(Ariadne::Testing::Context& context) {
+    const MultiplePrecision precision(384_bits);
+    // The independently certified lower bound from floatmp_pi.tsv,
+    // divided exactly by two. Its MP384 successor is above pi/2.
+    const Integer coefficient(
+        "30946263300823101954888425259784296108860594177929936231961025381527827855583154673559277957637088071546809309872923");
+    const FloatMP lower(Dyadic(coefficient, 383u), precision);
+    const FloatMP upper = next(up, lower);
+    const auto left = tan(FloatMPBounds(next(down, lower), lower));
+    const auto right = tan(FloatMPBounds(upper, next(up, upper)));
+    const auto crossing = tan(FloatMPBounds(lower, upper));
+    const FloatMP positive_inf = FloatMP::inf(precision);
+
+    ARIADNE_TESTING_PROVE_CTX(context, left.lower_raw() > 0 && left.upper_raw() < positive_inf);
+    ARIADNE_TESTING_PROVE_CTX(context, right.lower_raw() > -positive_inf && right.upper_raw() < 0);
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(context, crossing.lower_raw(), -positive_inf);
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(context, crossing.upper_raw(), positive_inf);
+}
+
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("float bounds");
     ARIADNE_TESTING_ADD_TEST_TO(suite, TestBoundsEndpointOwnership, test_endpoint_ownership);
+    suite.add("FloatMP tangent classifies adjacent intervals at pi/2", test_floatmp_tangent_pole_resolution);
     TestFloatBounds<DoublePrecision>::add_cases(suite, "FloatDP", dp);
     TestFloatBounds<MultiplePrecision>::add_cases(suite, "FloatMP 53", MultiplePrecision(53_bits));
     TestFloatBounds<MultiplePrecision>::add_cases(suite, "FloatMP 128", MultiplePrecision(128_bits));
