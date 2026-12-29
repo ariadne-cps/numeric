@@ -13384,3 +13384,60 @@ including unrelated controls, and both conditional
 effects and interaction before deciding what to keep.
 No timed CI, Format, dependency or downstream changes.
 Functional CI and local timings pending.
+
+
+### N5a.3 factorial decision and N5a closure (29 December 2026)
+
+Recomputed all eight supplied CSVs, 3,320 unique identically
+ordered rows per run (26,560 medians), 53/64/65/127/128/
+129/256/512 bits, 10,000 iterations, 15 samples, zero warmups.
+The prescribed variants are A=0544e4d (neither change),
+B=cd46521 (both), C=5ab46f1 (skip only), D=local B with
+skip removed (normalization only). No executable/source
+identity log supplied; variant identities are as prescribed,
+not independently attested. Estimated measured work 259.777 s,
+not process wall time. Compare means of the two per-run
+medians for each variant, and call a win/loss strict only
+when the two pairs of run medians are disjoint.
+
+Against A, the 48 direct divrem_into classes have median
+time changes B +1.132%, C +2.011%, D +1.552%; strict
+wins/losses 17/15, 8/20, 9/17 respectively. The 288 scalar
+div/rec rows improve slightly in median (-1.695/-1.566/
+-1.336%), but there are 34/43/31 strict losses. Across all
+504 division/reciprocal rows, median changes -1.417/
+-1.343/-1.111%, with 11/13/9 strict losses above 10%.
+For the 12 true multilimb zero-estimate cases, B/C/D
+medians -12.128/-6.272/+0.345%; the incremental skip
+effect B versus D is -10.777% with 12/12 strict wins.
+For the 24 other multilimb kernel classes B/C/D medians
++2.438/+7.665/+1.780%. Thus skipping genuinely saves
+work in the target class, but no tested configuration
+has satisfactory general behavior. At MP128 all six
+direct kernel classes strictly regress with B and D,
+median +14.364/+14.503%; C median +6.151%.
+At MP512 B and D strictly improve all six, medians
+-9.203/-10.505%; C median +0.655%. B has seven strict
+Bounds crossing reciprocal losses above 10% (15.89 to
+31.50%); C has eight binary scaling losses at MP129/256
+(48.22 to 53.79%). These latter paths are controls for
+the changed loop; do not infer direct causation or
+universal regression from timing alone.
+
+The maintainer explicitly limits N5a.3 to the last
+exploratory division campaign: no further experiments,
+threshold tuning or new specialization if there is no
+clear generally satisfactory candidate. Retain the
+previously accepted N5a.1 production kernel A (reported
+1.22x local-buffer benefit), restoring src/big_unsigned.cpp
+byte-for-byte from 0544e4d. Preserve the stronger tests
+and corrected benchmark classification, which remain
+valid for A. No change to FloatMP's N5a.1 storage adapter.
+All five functional workflows passed on 5ab46f1 before
+restoration; the restored kernel was previously qualified
+on 0544e4d, but the new tip requires its own CI. Do not
+claim universal absence of regression or request another
+division timing campaign. Close N5a's performance
+decision and proceed to N5b (direct multilimb rounding).
+No downstream, dependency, Format or CI measurement
+changes.

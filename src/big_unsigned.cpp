@@ -1664,15 +1664,8 @@ void BigUnsigned::divrem_selected_into(
                             static_cast<std::size_t>(
                                 std::count(v.begin(), v.end(), Limb{0})) >= m / 2u + m % 2u;
 
-    // If the leading two-word estimate is provably zero, the
-    // first quotient digit is already zero and the partial dividend
-    // is unchanged. Skip its divide, multiplication and subtraction,
-    // without adding a test to every subsequent digit.
-    const std::size_t active_digits =
-        quotient_digits - static_cast<std::size_t>(
-            u[n] == 0u && u[n - 1u] < v.back());
     const auto divide_digits = [&]<bool SparseZero>() {
-        for (std::size_t counter = active_digits; counter != 0u; --counter) {
+        for (std::size_t counter = quotient_digits; counter != 0u; --counter) {
             const std::size_t j = counter - 1u;
             const Limb high = u[j + m];
             const Limb low = u[j + m - 1u];
