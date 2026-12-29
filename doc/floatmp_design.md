@@ -13862,3 +13862,12 @@ upper endpoint is positive. The nonnegative scan therefore always
 receives distinct endpoints. Keep singleton handling at the entry
 point and retain the existing masks for both signed zeros and other
 singleton values.
+
+### Coverage audit of compact Dyadic exponent restoration (29 December 2026)
+
+In the wide-scale import path the denominator exponent exceeds INT64_MAX.
+Adding its negative to a signed stored exponent gives a strictly negative
+result. The checked unrounded exponent and the nonnegative rounding carry
+bound it below by INT64_MIN. Consequently its magnitude fits one limb and
+is strictly positive. Subtract one before the signed conversion to handle
+INT64_MIN with the same expression as other negative exponents.

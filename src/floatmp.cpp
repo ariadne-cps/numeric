@@ -1527,16 +1527,10 @@ FloatMP::Float(const Dyadic& value, RoundingModeType mode,
         throw std::overflow_error("FloatMP exponent overflow");
     round_borrowed(*this, coefficient.limbs(), 0, mode);
     const Integer exponent = scale + Integer(_exponent);
-    if (cmp(exponent, Integer(max_exponent)) == Comparison::GREATER) {
-        *this = infinity(_precision, _negative);
-        return;
-    }
-    const auto magnitude = exponent.magnitude().is_zero()
-                             ? std::uint64_t{0}
-                             : exponent.magnitude().limb(0u);
-    _exponent = exponent.negative()
-                  ? (magnitude == (std::uint64_t{1} << 63u) ? min_exponent : -static_cast<Exponent>(magnitude))
-                  : static_cast<Exponent>(magnitude);
+    // The oversized denominator makes the restored exponent negative.
+    // The base check and nonnegative rounding carry give its lower bound.
+    const auto magnitude = exponent.magnitude().limb(0u);
+    _exponent = -static_cast<Exponent>(magnitude - 1u) - 1;
 }
 
 FloatMP::Float(const Decimal& value, RoundingModeType mode,
