@@ -1637,32 +1637,23 @@ void BigUnsigned::divrem_selected_into(
     }
 
     auto u = scratch.first(n + 1u);
+    auto v = scratch.subspan(n + 1u, m);
 
     // All three compile-time output modes share the same normalized
     // quotient estimation, in-place subtraction and correction.
-    // A divisor whose high bit is already set can be borrowed: the
-    // digit kernel never writes it. Keep the public scratch contract.
     const unsigned shift = static_cast<unsigned>(std::countl_zero(b.back()));
-    LimbView v = b;
-    if (shift == 0u) {
-        std::copy(a.begin(), a.end(), u.begin());
-        u[n] = 0u;
-    } else {
-        Limb carry = 0u;
-        for (std::size_t i = 0u; i < n; ++i) {
-            const auto digit = a[i];
-            u[i] = (digit << shift) | carry;
-            carry = digit >> (64u - shift);
-        }
-        u[n] = carry;
-        auto normalized_divisor = scratch.subspan(n + 1u, m);
-        carry = 0u;
-        for (std::size_t i = 0u; i < m; ++i) {
-            const auto digit = b[i];
-            normalized_divisor[i] = (digit << shift) | carry;
-            carry = digit >> (64u - shift);
-        }
-        v = normalized_divisor;
+    Limb carry = 0u;
+    for (std::size_t i = 0u; i < n; ++i) {
+        const auto digit = a[i];
+        u[i] = (digit << shift) | carry;
+        carry = shift == 0u ? 0u : digit >> (64u - shift);
+    }
+    u[n] = carry;
+    carry = 0u;
+    for (std::size_t i = 0u; i < m; ++i) {
+        const auto digit = b[i];
+        v[i] = (digit << shift) | carry;
+        carry = shift == 0u ? 0u : digit >> (64u - shift);
     }
 
     // B29: only sufficiently large, sparse normalized divisors
@@ -1718,13 +1709,9 @@ void BigUnsigned::divrem_selected_into(
 
     if constexpr (WantRemainder) {
         // The final partial dividend already holds the remainder.
-        if (shift == 0u) {
-            std::copy_n(u.begin(), m, remainder.begin());
-        } else {
-            for (std::size_t i = 0u; i < m; ++i) {
-                const Limb high = i + 1u < m ? u[i + 1u] : Limb{0};
-                remainder[i] = (u[i] >> shift) | (high << (64u - shift));
-            }
+        for (std::size_t i = 0u; i < m; ++i) {
+            const Limb high = i + 1u < m ? u[i + 1u] : Limb{0};
+            remainder[i] = shift == 0u ? u[i] : (u[i] >> shift) | (high << (64u - shift));
         }
     }
 }

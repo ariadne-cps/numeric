@@ -13317,3 +13317,70 @@ functional CI. No local full build available in this
 runtime (GitHub DNS resolution failed). No timed CI,
 Format, dependency or downstream changes. N5a remains
 open; N5b has not started.
+
+
+### N5a.2 local performance decision (29 December 2026)
+
+Recomputed the four supplied ABBA CSVs: 3,304 unique
+matched rows per run, 13,216 medians, 53/64/65/127/128/
+129/256/512 bits, 10,000 iterations, 15 samples, zero
+warmups. The 32 direct divrem_into rows show median
+time +3.6555%, 6 strict wins and 18 strict losses.
+At MP65/127/128 the median changes are +7.37/+9.27/
++19.62%; MP512 -8.60%. Scalar div/rec (288 rows)
+median +1.9328%, 39 strict wins and 134 strict losses.
+Estimated measured work 129.9608 s; executable hashes
+not supplied. Reject the combined change as a short
+division optimization; the observed 512-bit benefit
+does not identify the responsible mechanism.
+All five functional workflows succeeded on cd46521.
+
+Coverage defect: the old top_zero pool guarantees
+a zero *exact* leading quotient digit, but not a zero
+normalized estimate. It is an estimate-correction
+control, not a test of the skipped iteration. Retain
+these inputs under corrected labels. Do not interpret
+the above timings as a direct qualification of the
+skip branch.
+
+## N5a.3 -- Isolate leading-zero estimate elimination
+
+Base cd46521. Restore the exact pre-N5a.2 normalization
+and remainder-copy implementation from 0544e4d, keeping
+only the single initial zero-estimate test and skip.
+This is an experimental production candidate pending
+local evidence, not acceptance of the skip or a claim
+that normalization borrowing caused the slowdown.
+All public contracts and the single shared digit loop
+remain unchanged. No FloatMP algorithm or rounding
+changes.
+
+Add 128 Euclidean cases (64 shifts, two divisor low
+words) with q=3*B/4 and r=1, B=2^64. The second most
+significant bit of b is set when its highest limb has
+one significant bit, ensuring a has three limbs even
+at shift 63. Assert the actual normalized leading
+estimate condition, then check all three output modes,
+dirty extra output words and the divisor. Preserve the
+256 prior exact quotient-boundary cases. Add two direct
+benchmark pools for the real zero-estimate condition,
+retain and relabel the old pools, and verify normalized
+classification before timing. A separate integer-model
+check actually executed in this iteration confirms the
+128 new test constructions and 448 new benchmark
+operands at 14 widths (2/3/4/5/24/53/64/65/127/128/129/
+256/512/1024). This is not compiled C++ validation.
+
+Measure a local four-way factorial comparison using
+the same corrected benchmark source: A=0544e4d (neither),
+B=cd46521 (both), C=N5a.3 (skip only), D=local cd46521
+with just the skip removed (normalization only).
+Use separate Release worktrees and executable/source
+identity, balanced A B C D D C B A process order,
+same precision/iterations/sample/warmup settings.
+D is a local diagnostic, not another production
+algorithm or a published branch. Compare each class,
+including unrelated controls, and both conditional
+effects and interaction before deciding what to keep.
+No timed CI, Format, dependency or downstream changes.
+Functional CI and local timings pending.

@@ -478,29 +478,43 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         record(selection, runner, bits, "floatmp", "rec_control", dense_label.c_str(),
                [&](unsigned i) { return rec(mode, mp_alternate[i % pool_size]); });
     }
-    // Direct shared-kernel controls. The divisor has exactly 'bits'
-    // bits, the quotient is B-1 or B=2^64, and the dividend is
-    // just below or above denominator*B. At multi-limb widths this
-    // forces the leading estimate to be zero or nonzero. All setup and
-    // output allocation are outside the timed closure.
+    // Direct shared-kernel controls. Distinguish a provably zero
+    // leading estimate from a corrected zero and an exact nonzero.
+    // Verify the actual normalized predicate outside the timed closure.
+    // The single-limb rows are controls, not long-division cases.
     using Limb = BigUnsigned::Limb;
+    enum class LeadingDigit { EstimateZero, CorrectedZero, Nonzero };
     const auto measure_kernel_division = [&](const char* label,
                                              const BigUnsigned& denominator,
-                                             bool leading_zero) {
+                                             LeadingDigit leading_digit) {
         std::vector<BigUnsigned> dividends;
         for (unsigned i = 0u; i < pool_size; ++i) {
-            const BigUnsigned expected_quotient = leading_zero
-                ? BigUnsigned(std::numeric_limits<Limb>::max())
-                : BigUnsigned(std::array<Limb, 2>{0u, 1u});
+            const BigUnsigned expected_quotient =
+                leading_digit == LeadingDigit::EstimateZero
+                    ? BigUnsigned(Limb{0xc000000000000000ULL})
+                    : leading_digit == LeadingDigit::CorrectedZero
+                        ? BigUnsigned(std::numeric_limits<Limb>::max())
+                        : BigUnsigned(std::array<Limb, 2>{0u, 1u});
             const BigUnsigned offset(bits >= 5u ? i + 1u : 1u);
-            const BigUnsigned expected_remainder = leading_zero
-                ? sub(denominator, offset) : offset;
+            const BigUnsigned expected_remainder =
+                leading_digit == LeadingDigit::CorrectedZero
+                    ? sub(denominator, offset) : offset;
             dividends.push_back(add(mul(expected_quotient, denominator), expected_remainder));
             const auto actual = divrem(dividends.back(), denominator);
             if (dividends.back().size() != denominator.size() + 1u ||
                 compare(actual.first, expected_quotient) != 0 ||
                 compare(actual.second, expected_remainder) != 0)
                 throw std::runtime_error("direct division benchmark invariant failed");
+            if (denominator.size() > 1u) {
+                const auto normalization = 64u * denominator.size() - denominator.bit_length();
+                const auto normalized_a = shift_left(dividends.back(), normalization);
+                const auto normalized_b = shift_left(denominator, normalization);
+                const bool estimate_zero =
+                    normalized_a.size() == dividends.back().size() &&
+                    normalized_a.limb(normalized_a.size() - 1u) < normalized_b.limb(normalized_b.size() - 1u);
+                if (estimate_zero != (leading_digit == LeadingDigit::EstimateZero))
+                    throw std::runtime_error("direct division benchmark estimate class mismatch");
+            }
         }
         std::vector<Limb> quotient_words(denominator.size() + 2u);
         std::vector<Limb> remainder_words(denominator.size());
@@ -520,10 +534,19 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         shift_left(BigUnsigned(1u), bits - 1u), BigUnsigned(1u));
     const BigUnsigned dense_denominator = sub(
         shift_left(BigUnsigned(1u), bits), BigUnsigned(1u));
-    measure_kernel_division("sparse_top_zero", sparse_denominator, true);
-    measure_kernel_division("sparse_top_nonzero", sparse_denominator, false);
-    measure_kernel_division("dense_top_zero", dense_denominator, true);
-    measure_kernel_division("dense_top_nonzero", dense_denominator, false);
+    // Preserve the original four operand pools, correcting their labels.
+    measure_kernel_division("sparse_top_corrected_zero", sparse_denominator, LeadingDigit::CorrectedZero);
+    measure_kernel_division("sparse_top_nonzero", sparse_denominator, LeadingDigit::Nonzero);
+    measure_kernel_division("dense_top_corrected_zero", dense_denominator, LeadingDigit::CorrectedZero);
+    measure_kernel_division("dense_top_nonzero", dense_denominator, LeadingDigit::Nonzero);
+    // Set the second highest bit so that q=3*B/4 gives an (m+1)-limb
+    // dividend even at widths 65, 129, etc.; keep the low bit nonzero.
+    const BigUnsigned sparse_estimate_denominator = add(
+        add(shift_left(BigUnsigned(1u), bits - 1u),
+            shift_left(BigUnsigned(1u), bits - 2u)),
+        BigUnsigned(bits > 2u ? 1u : 0u));
+    measure_kernel_division("sparse_top_estimate_zero", sparse_estimate_denominator, LeadingDigit::EstimateZero);
+    measure_kernel_division("dense_top_estimate_zero", dense_denominator, LeadingDigit::EstimateZero);
 
     const auto point_quotients = [&](const char* label, const std::vector<FloatMP>& a) {
         record(selection, runner, bits, "point_bounds", "div", label,
