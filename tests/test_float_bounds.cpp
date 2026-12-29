@@ -994,6 +994,12 @@ Void TestFloatBounds<PR>::test_native_trigonometric_interval_limits() {
         ARIADNE_TESTING_EXPECT_EQUAL(tail_sine.upper_raw(), one);
         ARIADNE_TESTING_PROVE(tail_sine.lower_raw() > -one);
 
+        // Only the two-bit left endpoint is on the integer 8-grid.
+        // Both endpoints are strictly between 15*pi/2 and 8*pi.
+        const FloatMP grid_left(24, MultiplePrecision(2_bits));
+        const FloatMP fine_right(Dyadic(193, 3u), pr);
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(grid_left, fine_right), 0u);
+
         // Distinct adjacent values at the minimum exponent have a
         // width below the normalized FloatMP range, but no nonzero
         // critical point. Check both the mask and all public wrappers.
