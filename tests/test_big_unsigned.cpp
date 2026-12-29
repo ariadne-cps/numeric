@@ -3571,6 +3571,47 @@ void TestBigUnsigned::test_division() {
     if (b145_normalization >> b145_extra)
         throw std::runtime_error("Extra B145 normalization TSV rows");
 
+    // N5a.2: prescribed leading quotient digits on both sides of
+    // B=2^64, for every normalization shift. The divisor is dense
+    // or sparse but never a power of two or a whole-limb multiple.
+    // Construct a=q*b+r with 0<=r<b, independently of division.
+    for (unsigned shift = 0u; shift < 64u; ++shift) {
+        for (const auto lower_word: {std::uint64_t{1}, max}) {
+            const BigUnsigned divisor_value(
+                std::array<std::uint64_t, 2>{lower_word, max >> shift});
+            for (bool leading_zero: {false, true}) {
+                const BigUnsigned expected_quotient = leading_zero
+                    ? BigUnsigned(max)
+                    : BigUnsigned(std::array<std::uint64_t, 2>{0u, 1u});
+                const BigUnsigned expected_remainder = leading_zero
+                    ? sub(divisor_value, BigUnsigned(1u))
+                    : BigUnsigned(1u);
+                const auto dividend_value = add(
+                    mul(expected_quotient, divisor_value), expected_remainder);
+                ARIADNE_TESTING_PROVE(dividend_value.size() == 3u);
+                std::array<std::uint64_t, 5> quotient_words;
+                std::array<std::uint64_t, 3> remainder_words;
+                std::array<std::uint64_t, 7> scratch_words;
+                quotient_words.fill(max);
+                remainder_words.fill(max);
+                scratch_words.fill(max);
+                BigUnsigned::divrem_into(
+                    dividend_value.limbs(), divisor_value.limbs(),
+                    quotient_words, remainder_words, scratch_words);
+                ARIADNE_TESTING_PROVE(compare(
+                    BigUnsigned(quotient_words), expected_quotient) == 0);
+                ARIADNE_TESTING_PROVE(compare(
+                    BigUnsigned(remainder_words), expected_remainder) == 0);
+                ARIADNE_TESTING_PROVE(compare(
+                    quot(dividend_value, divisor_value), expected_quotient) == 0);
+                ARIADNE_TESTING_PROVE(compare(
+                    rem(dividend_value, divisor_value), expected_remainder) == 0);
+                ARIADNE_TESTING_PROVE(divisor_value.limb(0u) == lower_word);
+                ARIADNE_TESTING_PROVE(divisor_value.limb(1u) == (max >> shift));
+            }
+        }
+    }
+
     // Focused zero, short dividend, exact quotient and single-limb
     // divisor cases; keep both divided-output implementations checked.
     for (const auto& numerator: {

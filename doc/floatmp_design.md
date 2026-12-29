@@ -13257,3 +13257,63 @@ special attention to MP65/128 and regressions at MP53/64
 and 129+ bits. No downstream, Format, dependency or
 timed CI changes. Functional and performance qualification
 pending.
+
+
+### N5a.1 performance decision (29 December 2026)
+
+The maintainer's handoff reports 1.22x for local-buffer
+division, with four-run measured work estimated at 120.57 s
+(144.69 s including estimated warmups). Executable hashes
+were not attested in the logs. The underlying per-class
+logs are not available in this handoff; do not infer
+uniform speedups or additional quantitative claims.
+Accept N5a.1, but keep N5a open. At the N5a.2 start, all
+five functional workflows succeeded on 0544e4d (Ubuntu,
+macOS, Windows, Sanitizers, Coverage). Format remains
+deferred as instructed.
+
+## N5a.2 -- Remove redundant work in the shared division kernel (29 December 2026)
+
+Base 0544e4d. Retain the single BigUnsigned normalized
+long-division algorithm and the public output/scratch
+contract. If the high divisor bit is set (normalization
+shift zero), borrow the original read-only divisor,
+copy the dividend once with a zero high word, and copy
+the remainder directly. For nonzero shifts retain the
+existing carry recurrence, with the shift-zero cases
+outside the loops. This removes divisor normalization
+and remainder bit manipulation when they are unnecessary.
+
+Skip the first quotient digit if the normalized dividend's
+extra high word is zero and its next word is strictly
+below the highest normalized divisor word. The exact
+top-two-word estimate is zero; quotient storage is already
+cleared and subtracting zero cannot change the window.
+The condition is evaluated once per general division,
+not at every quotient digit. All later quotient estimates,
+fused subtractions, correction and sparse/ISA selection
+are unchanged. The one-limb, power-of-two, whole-limb
+factor, and equal-size fast paths are unchanged. Applies
+to quotient-only, remainder-only and combined output.
+No second algorithm, no FloatMP rounding changes.
+
+Retain the B145 independent normalization TSV and add
+256 constructed Euclidean identities across all 64
+normalization shifts, sparse/dense low divisor words
+and quotients B-1/B, B=2^64, using remainders b-1/1
+so the dividend straddles b*B and always occupies three
+limbs. Check public preallocated
+outputs (including dirty extra words), quot and rem,
+and the unmodified divisor. Add four direct shared-kernel
+benchmark classes per width to the existing lifecycle
+matrix, with denominator width, sparsity and leading
+quotient digit varied; measure widths 53/64/65/127/128/
+129/256/512 (single-limb, shifted, already normalized
+and wider controls) on matched OLD/NEW sources.
+Preserve existing FloatMP division/reciprocal and other
+control rows. Numerical speedup is a hypothesis; accept
+only on the maintainer's local paired measurements and
+functional CI. No local full build available in this
+runtime (GitHub DNS resolution failed). No timed CI,
+Format, dependency or downstream changes. N5a remains
+open; N5b has not started.

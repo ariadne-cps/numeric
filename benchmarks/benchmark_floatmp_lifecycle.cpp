@@ -478,6 +478,53 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         record(selection, runner, bits, "floatmp", "rec_control", dense_label.c_str(),
                [&](unsigned i) { return rec(mode, mp_alternate[i % pool_size]); });
     }
+    // Direct shared-kernel controls. The divisor has exactly 'bits'
+    // bits, the quotient is B-1 or B=2^64, and the dividend is
+    // just below or above denominator*B. At multi-limb widths this
+    // forces the leading estimate to be zero or nonzero. All setup and
+    // output allocation are outside the timed closure.
+    using Limb = BigUnsigned::Limb;
+    const auto measure_kernel_division = [&](const char* label,
+                                             const BigUnsigned& denominator,
+                                             bool leading_zero) {
+        std::vector<BigUnsigned> dividends;
+        for (unsigned i = 0u; i < pool_size; ++i) {
+            const BigUnsigned expected_quotient = leading_zero
+                ? BigUnsigned(std::numeric_limits<Limb>::max())
+                : BigUnsigned(std::array<Limb, 2>{0u, 1u});
+            const BigUnsigned offset(bits >= 5u ? i + 1u : 1u);
+            const BigUnsigned expected_remainder = leading_zero
+                ? sub(denominator, offset) : offset;
+            dividends.push_back(add(mul(expected_quotient, denominator), expected_remainder));
+            const auto actual = divrem(dividends.back(), denominator);
+            if (dividends.back().size() != denominator.size() + 1u ||
+                compare(actual.first, expected_quotient) != 0 ||
+                compare(actual.second, expected_remainder) != 0)
+                throw std::runtime_error("direct division benchmark invariant failed");
+        }
+        std::vector<Limb> quotient_words(denominator.size() + 2u);
+        std::vector<Limb> remainder_words(denominator.size());
+        std::vector<Limb> scratch_words(BigUnsigned::divrem_scratch_limbs(
+            quotient_words.size(), denominator.size()));
+        record(selection, runner, bits, "big_unsigned", "divrem_into", label,
+               [&](unsigned i) {
+            const auto& dividend_value = dividends[i % pool_size];
+            BigUnsigned::divrem_into(
+                dividend_value.limbs(), denominator.limbs(),
+                BigUnsigned::MutableLimbView(quotient_words).first(dividend_value.size()),
+                remainder_words, scratch_words);
+            return quotient_words.front() ^ remainder_words.front();
+        });
+    };
+    const BigUnsigned sparse_denominator = add(
+        shift_left(BigUnsigned(1u), bits - 1u), BigUnsigned(1u));
+    const BigUnsigned dense_denominator = sub(
+        shift_left(BigUnsigned(1u), bits), BigUnsigned(1u));
+    measure_kernel_division("sparse_top_zero", sparse_denominator, true);
+    measure_kernel_division("sparse_top_nonzero", sparse_denominator, false);
+    measure_kernel_division("dense_top_zero", dense_denominator, true);
+    measure_kernel_division("dense_top_nonzero", dense_denominator, false);
+
     const auto point_quotients = [&](const char* label, const std::vector<FloatMP>& a) {
         record(selection, runner, bits, "point_bounds", "div", label,
                [&](unsigned i) { return div(a[i % pool_size], ratio_divisors[i % pool_size]); });
