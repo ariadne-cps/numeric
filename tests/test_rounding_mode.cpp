@@ -39,6 +39,7 @@ class TestRoundingMode : public Ariadne::Testing::ContextFixture {
   public:
     using ContextFixture::ContextFixture;
     void test();
+    void test_floatmp_builtin_rounding_conversion();
 };
 
 void TestRoundingMode::test() {
@@ -137,10 +138,37 @@ void TestRoundingMode::test() {
     ARIADNE_TESTING_EXPECT_EQUAL(stream.str(), std::string("near down up zero"));
 }
 
+void TestRoundingMode::test_floatmp_builtin_rounding_conversion() {
+    struct Case {
+        BuiltinRoundingModeType builtin;
+        FloatMP::Rounding native;
+        Rational positive;
+        Rational negative;
+    };
+    const MultiplePrecision precision(2_bits);
+    const Rational midpoint(7, 4);
+    const Case cases[] = {
+        {ROUND_TO_NEAREST, FloatMP::ROUND_TO_NEAREST, Rational(2), Rational(-2)},
+        {ROUND_DOWNWARD, FloatMP::ROUND_DOWNWARD, Rational(3, 2), Rational(-2)},
+        {ROUND_UPWARD, FloatMP::ROUND_UPWARD, Rational(2), Rational(-3, 2)},
+        {ROUND_TOWARD_ZERO, FloatMP::ROUND_TOWARD_ZERO, Rational(3, 2), Rational(-3, 2)},
+    };
+    for (const auto& test_case: cases) {
+        const Rounding generic(test_case.builtin);
+        const FloatMP::Rounding mode(generic);
+        ARIADNE_TESTING_PROVE(mode == test_case.native);
+        ARIADNE_TESTING_EXPECT_EQUAL(Rational(FloatMP(midpoint, mode, precision)), test_case.positive);
+        ARIADNE_TESTING_EXPECT_EQUAL(Rational(FloatMP(-midpoint, mode, precision)), test_case.negative);
+    }
+}
+
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("rounding_mode");
     suite.add("rounding mode contracts", [](Ariadne::Testing::Context& context) {
         TestRoundingMode(context).test();
+    });
+    suite.add("FloatMP conversion from built-in rounding modes", [](Ariadne::Testing::Context& context) {
+        TestRoundingMode(context).test_floatmp_builtin_rounding_conversion();
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
