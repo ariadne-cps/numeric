@@ -243,6 +243,34 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         record(selection, runner, bits, "floatmp", "construct_widen", mode_names[m],
                [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], mode, larger); });
     }
+    // Borrowed exact integer inputs at fixed distances from the
+    // target precision. Include an exact copy, widening, a word
+    // boundary, sticky bits in a much wider source and rounding carry.
+    const BigUnsigned import_unit(1u);
+    const auto import_first = shift_left(import_unit, bits - 1u);
+    const auto import_last = sub(shift_left(import_unit, bits), import_unit);
+    const auto import_half = shift_left(import_unit, 63u);
+    const auto import_far_half = shift_left(import_unit, 256u);
+    const std::array<std::pair<const char*, BigUnsigned>, 7u> import_magnitudes{{
+        {"same_width", import_first},
+        {"widen", import_unit},
+        {"discard_exact", shift_left(import_first, 64u)},
+        {"tie_even", add(shift_left(import_first, 64u), import_half)},
+        {"tie_odd_carry", add(shift_left(import_last, 64u), import_half)},
+        {"far_sticky", add(add(shift_left(import_first, 257u), import_far_half), import_unit)},
+        {"far_below_half", add(shift_left(import_first, 257u), import_unit)}
+    }};
+    for (const auto& [label, magnitude]: import_magnitudes) {
+        const std::array<Integer, 2u> inputs{
+            Integer::from_magnitude(magnitude, false),
+            Integer::from_magnitude(magnitude, true)};
+        for (std::size_t m = 0u; m < modes.size(); ++m) {
+            const auto name = std::string(label) + "_" + mode_names[m];
+            const auto mode = modes[m];
+            record(selection, runner, bits, "floatmp", "borrowed_integer_import", name.c_str(),
+                   [&](unsigned i) { return FloatMP(inputs[i & 1u], mode, pr); });
+        }
+    }
     // Preconstructed wrapper operands isolate wrapper copying from input
     // conversion. The raw controls perform the identical numerical work.
     using R = Rounded<FloatMP>;

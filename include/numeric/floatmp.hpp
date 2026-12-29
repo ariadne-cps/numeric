@@ -309,8 +309,13 @@ class Float<MultiplePrecision> {
     //! Round using an already checked unrounded exponent in result.
     static void round_short_normalized(FloatMP& result, BigUnsigned::LimbView magnitude,
                                        Exponent shift, Rounding mode);
-    //! Same contract for an owned multilimb magnitude.
-    static void round_wide_normalized(FloatMP& result, Exponent shift, Rounding mode);
+    //! Round a borrowed canonical nonzero magnitude at any precision.
+    //! The view may alias result's significand.
+    static void round_borrowed(FloatMP& result, BigUnsigned::LimbView magnitude,
+                               Exponent scale, Rounding mode);
+    //! Same normalized contract as round_short_normalized, for p>64.
+    static void round_wide_normalized(FloatMP& result, BigUnsigned::LimbView magnitude,
+                                      Exponent shift, Rounding mode);
     //! Store a short normalized significand, applying an optional rounding carry.
     static void finish_short_rounding(FloatMP& result, std::uint64_t retained, bool increment);
     //! Increase a normalized magnitude by one ulp, including carry to infinity.

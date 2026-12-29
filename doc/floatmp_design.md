@@ -13441,3 +13441,49 @@ division timing campaign. Close N5a's performance
 decision and proceed to N5b (direct multilimb rounding).
 No downstream, dependency, Format or CI measurement
 changes.
+
+
+## N5b.1 -- Borrowed multilimb magnitude rounding (29 December 2026)
+
+Base bea15fb (N5a closed; no division experiments). The
+existing wide rounding path first owned a full exact
+magnitude, then made a shifted retained magnitude. The
+short rounder already consumed borrowed views. Extend
+the wide normalized rounder to read a canonical nonzero
+view, including an alias of its own significand. Read
+guard/parity/sticky evidence before replacing the result.
+Use the same rounding increment policy as the short
+rounder; preserve exponent validation and increment/carry
+to infinity. The zero-shift owned case remains a no-op;
+other zero-shift views copy only the final magnitude.
+Shifted views construct only the shifted result using
+the existing BigUnsigned left/right shift algorithms,
+with owning shifts delegating to the same implementations.
+No duplicate shift recurrence or new rounding policy.
+
+Adopt the borrowed path in Integer and Dyadic imports
+(including the checked exceptional exponent path), bounded
+two-limb FMA, and coupled rounding of a zero-operand sum.
+Coupled wide rounding consumes the passed exact view
+directly and reuses the already computed unrounded shift.
+Keep the existing same-precision FloatMP copy constructor,
+wide exact-product generation, division kernel and general
+alignment unchanged. This is not a storage redesign or a
+claim that every retained result avoids allocation.
+
+Add constructed independent rounding expectations for
+p=65/127/128/255/256/257/512, both signs, all four modes,
+even/odd/all-ones retained magnitudes, exact remainder,
+halfway neighbors, discarded counts 1/2/63/64/65/127/256,
+carry and exact widening. Existing independent frozen
+oracles and coupled rounding/exponent tests remain.
+Add 28 integer-import timing classes per precision
+(seven source patterns, four modes, alternating signs)
+to lifecycle; retain all earlier controls and FMA/Bounds
+classes. Compare matched Release sources locally at
+53/64/65/128/256/257/512/1024 bits. Short cases are controls;
+evaluate wider imported magnitudes and FMA separately.
+No compiled test or local timing performed in this runtime.
+At start, bea15fb functional workflows in progress and
+5ab46f1 all five succeeded. No timed CI, Format, dependency
+or downstream changes. N5b remains pending qualification.

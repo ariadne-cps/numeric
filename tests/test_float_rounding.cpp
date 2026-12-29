@@ -5824,6 +5824,64 @@ int main(int argc, char** argv) {
             }
         }
     });
+    suite.add("FloatMP / borrowed multilimb rounding exact cases", [](Ariadne::Testing::Context&) {
+        const std::array<FloatMP::RoundingModeType, 4u> modes{
+            FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+            FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
+        const BigUnsigned unit(1u);
+        for (unsigned bits: {65u, 127u, 128u, 255u, 256u, 257u, 512u}) {
+            const MultiplePrecision pr(bits);
+            const auto first = shift_left(unit, bits - 1u);
+            const auto last = sub(shift_left(unit, bits), unit);
+            for (const auto& retained: {first, add(first, unit), last}) {
+                for (unsigned drop: {1u, 2u, 63u, 64u, 65u, 127u, 256u}) {
+                    const auto half = shift_left(unit, drop - 1u);
+                    const auto base = shift_left(retained, drop);
+                    for (const auto& discarded: {BigUnsigned{}, sub(half, unit), half,
+                                                  add(half, unit)}) {
+                        // For drop=1, half+1 is an exact next bin, not a remainder.
+                        if (discarded.bit_length() > drop)
+                            continue;
+                        const auto exact = add(base, discarded);
+                        const int half_order = compare(discarded, half);
+                        for (bool negative: {false, true}) {
+                            const Integer source = Integer::from_magnitude(exact, negative);
+                            for (const auto mode: modes) {
+                                const bool away = !discarded.is_zero() &&
+                                    (mode == FloatMP::ROUND_TO_NEAREST
+                                        ? half_order > 0 || (half_order == 0 && (retained.limb(0u) & 1u) != 0u)
+                                        : mode == FloatMP::ROUND_DOWNWARD ? negative
+                                        : mode == FloatMP::ROUND_UPWARD && !negative);
+                                auto expected = away ? add(retained, unit) : retained;
+                                auto exponent = static_cast<FloatMP::Exponent>(drop);
+                                if (expected.bit_length() > bits) {
+                                    expected = first;
+                                    ++exponent;
+                                }
+                                const FloatMP actual(source, mode, pr);
+                                if (actual.precision() != pr || actual.negative() != negative ||
+                                    actual.exponent() != exponent || compare(actual.significand(), expected) != 0)
+                                    throw std::runtime_error("borrowed wide rounding exact case mismatch");
+                            }
+                        }
+                    }
+                }
+            }
+            // Exact copy and expansion, including crossing the inline boundary.
+            for (unsigned width: {1u, 64u, 65u, 128u, 256u, 257u}) {
+                if (width > bits)
+                    continue;
+                const auto exact = sub(shift_left(unit, width), unit);
+                const auto expected = shift_left(exact, bits - width);
+                const Integer source = Integer::from_magnitude(exact, true);
+                const FloatMP actual(source, FloatMP::ROUND_TO_NEAREST, pr);
+                if (!actual.negative() || actual.exponent() !=
+                        -static_cast<FloatMP::Exponent>(bits - width) ||
+                    compare(actual.significand(), expected) != 0)
+                    throw std::runtime_error("borrowed wide exact expansion mismatch");
+            }
+        }
+    });
     suite.add("FloatMP / exact mixed binary64 comparison", [](Ariadne::Testing::Context&) {
         constexpr std::uint64_t hidden = std::uint64_t{1} << 52u;
         const std::array<unsigned, 12u> fields{

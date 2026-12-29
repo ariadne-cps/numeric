@@ -876,7 +876,11 @@ BigUnsigned sub(const BigUnsigned& a, const BigUnsigned& b) {
 }
 
 BigUnsigned shift_left(const BigUnsigned& a, std::size_t bits) {
-    if (a.is_zero()) {
+    return BigUnsigned::shift_left_view(a.limbs(), bits);
+}
+
+BigUnsigned BigUnsigned::shift_left_view(LimbView source, std::size_t bits) {
+    if (source.empty()) {
         return BigUnsigned{};
     }
 
@@ -886,30 +890,34 @@ BigUnsigned shift_left(const BigUnsigned& a, std::size_t bits) {
     // a has at most SIZE_MAX/8 limbs, words<=SIZE_MAX/64; their sum
     // plus the spill limb fits size_t, even for the largest bit count.
     BigUnsigned result;
-    result.resize_for_result(a._size + words + 1u);
+    result.resize_for_result(source.size() + words + 1u);
     auto* digits = result.mutable_data();
 
     BigUnsigned::Limb carry = 0u;
-    for (std::size_t i = 0u; i < a._size; ++i) {
-        const auto value = a.limb(i);
+    for (std::size_t i = 0u; i < source.size(); ++i) {
+        const auto value = source[i];
 
         digits[words + i] = (value << offset) | carry;
         carry = offset == 0u ? 0u : (value >> (64u - offset));
     }
 
-    digits[words + a._size] = carry;
+    digits[words + source.size()] = carry;
     result.normalize();
 
     return result;
 }
 
 BigUnsigned shift_right(const BigUnsigned& a, std::size_t bits) {
+    return BigUnsigned::shift_right_view(a.limbs(), bits);
+}
+
+BigUnsigned BigUnsigned::shift_right_view(LimbView source, std::size_t bits) {
     const std::size_t words = bits / 64u;
-    if (words >= a._size)
+    if (words >= source.size())
         return BigUnsigned{};
     BigUnsigned result;
-    result.resize_for_result(a._size - words);
-    (void)BigUnsigned::shift_right_into(a.limbs(), bits,
+    result.resize_for_result(source.size() - words);
+    (void)BigUnsigned::shift_right_into(source, bits,
                                         BigUnsigned::MutableLimbView(result.mutable_data(), result._size));
     result.normalize();
     return result;

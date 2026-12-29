@@ -216,6 +216,12 @@ class BigUnsigned {
     static std::size_t shift_right_into(LimbView source, std::size_t bits,
                                         MutableLimbView output);
 
+    //! Construct the exact shifted value from a borrowed canonical view.
+    //! Only the returned magnitude owns storage; the source is unchanged.
+    static BigUnsigned shift_left_view(LimbView source, std::size_t bits);
+    //! Construct floor(source/2^bits) from a borrowed canonical view.
+    static BigUnsigned shift_right_view(LimbView source, std::size_t bits);
+
     //! Exact sum (a << shift_a) + (b << shift_b), allocating only
     //! the returned canonical magnitude. Shifts must be below 64.
     //! Source views are borrowed and never modified.

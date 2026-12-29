@@ -205,39 +205,41 @@ void FloatMP::round_scaled_integer(FloatMP& result, Exponent scale, Rounding mod
     const Exponent shift = checked_sub(bit_length(result._significand),
                                        static_cast<Exponent>(precision));
     result._exponent = checked_add(scale, shift);
-    round_wide_normalized(result, shift, mode);
+    round_wide_normalized(result, result._significand.limbs(), shift, mode);
 }
 
-void FloatMP::round_wide_normalized(FloatMP& result, Exponent shift, Rounding mode) {
-    if (shift == 0)
+void FloatMP::round_borrowed(FloatMP& result, BigUnsigned::LimbView magnitude,
+                             Exponent scale, Rounding mode) {
+    if (result._precision <= 64u) {
+        round_short(result, magnitude, scale, mode);
         return;
+    }
+    const auto width = floatmp_exponent_from_bit_length(floatmp_view_width(magnitude));
+    const auto shift = checked_sub(width, static_cast<Exponent>(result._precision));
+    result._exponent = checked_add(scale, shift);
+    round_wide_normalized(result, magnitude, shift, mode);
+}
+
+void FloatMP::round_wide_normalized(FloatMP& result, BigUnsigned::LimbView magnitude,
+                                   Exponent shift, Rounding mode) {
+    if (shift == 0) {
+        if (magnitude.data() != result._significand.limbs().data() ||
+            magnitude.size() != result._significand.size())
+            result._significand.assign(magnitude);
+        return;
+    }
     if (shift < 0) {
-        result._significand = shift_left(result._significand,
-                                         static_cast<std::size_t>(shift_amount(checked_sub(0, shift))));
+        result._significand = BigUnsigned::shift_left_view(
+            magnitude, shift_amount(checked_sub(0, shift)));
         return;
     }
-    const std::size_t dropped = static_cast<std::size_t>(shift_amount(shift));
-    const bool inexact = mode != Rounding::TowardZero &&
-                         floatmp_any_bits_below(result._significand, dropped);
-    bool increment = false;
-    if (inexact) {
-        switch (mode.value()) {
-            case Rounding::ToNearest:
-                increment = floatmp_test_bit(result._significand, dropped - 1u) &&
-                            (floatmp_test_bit(result._significand, dropped) ||
-                             floatmp_any_bits_below(result._significand, dropped - 1u));
-                break;
-            case Rounding::Downward:
-                increment = result._negative;
-                break;
-            case Rounding::Upward:
-                increment = !result._negative;
-                break;
-            default: // TowardZero: the fourth value of the closed rounding type.
-                break;
-        }
-    }
-    result._significand = shift_right(result._significand, dropped);
+    const std::size_t dropped = shift_amount(shift);
+    // Inspect the exact source before assigning the retained magnitude:
+    // the borrowed view can refer to the current significand.
+    const bool increment = floatmp_rounding_increment(
+        mode, result._negative, magnitude, dropped,
+        mode == Rounding::ToNearest && floatmp_test_bit(magnitude, dropped));
+    result._significand = BigUnsigned::shift_right_view(magnitude, dropped);
     if (increment)
         increment_normalized(result);
 }
@@ -684,8 +686,7 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
         } else if constexpr (H + L <= 3u) {
             round_short(result, magnitude, low_scale, mode);
         } else {
-            result._significand.assign(magnitude);
-            round_scaled_integer(result, low_scale, mode);
+            round_borrowed(result, magnitude, low_scale, mode);
         }
     } else {
         // Do not materialize high_scale-padding, which can underflow
@@ -715,8 +716,7 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
             if constexpr (H + L <= 3u) {
                 round_short_normalized(result, magnitude, unrounded, mode);
             } else {
-                result._significand.assign(magnitude);
-                round_wide_normalized(result, unrounded, mode);
+                round_wide_normalized(result, magnitude, unrounded, mode);
             }
         }
     }
@@ -763,8 +763,7 @@ FloatMP FloatMP::add_sub_impl(const FloatMP& a, const FloatMP& b,
             const FloatMP& value = a.is_zero() ? b : a;
             FloatMP result(p);
             result._negative = a.is_zero() ? b_negative : a._negative;
-            result._significand = value._significand;
-            round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), value._exponent);
+            round_magnitude_multiple(result, *upper, nearest, value._significand.limbs(), value._exponent);
             return result;
         } else {
             if (a.is_zero())
@@ -938,8 +937,10 @@ void FloatMP::round_magnitude_multiple(FloatMP& lower, FloatMP& upper, FloatMP* 
     }
     if (precision <= 64u)
         round_short(lower, magnitude, scale, Rounding::TowardZero);
-    else
-        round_scaled_integer(lower, scale, Rounding::TowardZero);
+    else {
+        lower._exponent = checked_add(scale, shift);
+        round_wide_normalized(lower, magnitude, shift, Rounding::TowardZero);
+    }
     complete_roundings(lower, upper, nearest, inexact, nearest_away);
 }
 
@@ -1495,24 +1496,25 @@ FloatMP::Float(const Dyadic& value, RoundingModeType mode,
     }
     if (value.is_zero())
         return;
-    _significand = value.coefficient().magnitude();
-    _negative = value.coefficient().negative();
+    const auto& signed_coefficient = value.coefficient();
+    const auto& coefficient = signed_coefficient.magnitude();
+    _negative = signed_coefficient.negative();
     const auto distance = value.denominator_exponent();
     // Normalize at the actual binary scale if representable. If the
     // denominator exponent itself exceeds INT64_MAX, normalization
     // may still recover a representable stored exponent.
     if (std::cmp_less_equal(distance, std::numeric_limits<Exponent>::max())) {
-        round_scaled_integer(*this, -static_cast<Exponent>(distance), mode);
+        round_borrowed(*this, coefficient.limbs(), -static_cast<Exponent>(distance), mode);
         return;
     }
     const Integer scale = -Integer(distance);
-    const Integer base = scale + Integer(_significand.bit_length()) - Integer(_precision);
+    const Integer base = scale + Integer(coefficient.bit_length()) - Integer(_precision);
     constexpr auto min_exponent = std::numeric_limits<Exponent>::min();
     constexpr auto max_exponent = std::numeric_limits<Exponent>::max();
     if (cmp(base, Integer(min_exponent)) == Comparison::LESS ||
         cmp(base, Integer(max_exponent)) == Comparison::GREATER)
         throw std::overflow_error("FloatMP exponent overflow");
-    round_scaled_integer(*this, 0, mode);
+    round_borrowed(*this, coefficient.limbs(), 0, mode);
     const Integer exponent = scale + Integer(_exponent);
     if (cmp(exponent, Integer(max_exponent)) == Comparison::GREATER) {
         *this = infinity(_precision, _negative);
@@ -2313,14 +2315,9 @@ FloatMP::Float(const Integer& n, RoundingModeType mode, PrecisionType pr)
     if (magnitude.is_zero())
         return;
     _negative = n.negative();
-    // The short rounder only reads a borrowed view; even a large
-    // integer need not be copied before rounding to one output limb.
-    if (_precision <= 64u) {
-        round_short(*this, magnitude.limbs(), 0, mode);
-    } else {
-        _significand = magnitude;
-        round_scaled_integer(*this, 0, mode);
-    }
+    // Round directly from the integer's canonical magnitude, without
+    // copying the exact source into a temporary owned significand.
+    round_borrowed(*this, magnitude.limbs(), 0, mode);
 }
 
 namespace {
