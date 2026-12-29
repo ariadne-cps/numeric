@@ -980,6 +980,20 @@ Void TestFloatBounds<PR>::test_native_trigonometric_interval_limits() {
         check_full(eight, sixteen);
         check_full(-FloatMP(4, pr), FloatMP(4, pr));
 
+        // [1,7] crosses four successive critical points despite being
+        // narrower than the width used by the quick full-period checks.
+        check_full(one, FloatMP(7, pr));
+
+        // [12,16] contains 4*pi, 9*pi/2 and 5*pi, but no sine minimum.
+        // Its large upper endpoint alone cannot imply a full sine range.
+        const FloatMP twelve(12, pr);
+        const FloatBoundsType tail(twelve, sixteen);
+        ARIADNE_TESTING_EXPECT_EQUAL(Detail::floatmp_trig_critical_mask(twelve, sixteen), 7u);
+        const auto tail_sine = sin(tail);
+        ARIADNE_TESTING_EXPECT_EQUAL(tail_sine.lower_raw(), min(sin(down, twelve), sin(down, sixteen)));
+        ARIADNE_TESTING_EXPECT_EQUAL(tail_sine.upper_raw(), one);
+        ARIADNE_TESTING_PROVE(tail_sine.lower_raw() > -one);
+
         // Distinct adjacent values at the minimum exponent have a
         // width below the normalized FloatMP range, but no nonzero
         // critical point. Check both the mask and all public wrappers.
