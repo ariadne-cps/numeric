@@ -13751,3 +13751,35 @@ Format remains disabled until the performance decision;
 maintainer executes apply-format, then restore and qualify
 the existing Format workflow. Do not declare the campaign
 closed before those gates.
+
+
+### N7b qualification-driver correction (29 December 2026)
+
+The maintainer's first cumulative execution successfully built all three
+detached revisions and completed the four integration_workload, import,
+integer_import and mixed_compare suites (11,888 configurations in the
+A/C report). exact_compare_A_1 completed its process but failed the
+CSV uniqueness check: the signed, unsigned and Integer generators
+reuse some input class names, and the original rational_control label
+lost the source type. This is a reporting defect, not a duplicate
+numerical computation or a FloatMP failure.
+
+Make the permanent C++ benchmark emit rational_control_<source>.
+For the already compiled pinned benchmark, reconstruct that label
+only from the three immediately preceding typed comparison rows,
+requiring matching bits, class, source and exact direction sequence.
+Keep every measurement, reject other duplicate keys, and require
+1,040 exact-comparison rows per precision. No timed operation changed.
+Add --resume to the temporary local qualification driver: verify the
+original revision, benchmark and executable identities, reuse only
+complete reported suites after rereading the raw CSVs, and restart
+incomplete suites in alternating order, archiving their partial files.
+No rebuilding or new measurements of the four completed suites is
+required. Do not modify the pinned benchmark binaries or numerical
+revisions for this interrupted campaign. The current source's explicit
+labels are for later standalone runs. All five functional workflows
+on 7127cef and 198fdf0 succeeded. The maintainer's local resume is
+pending; no new native build or timings performed here. After the final
+data are acquired and assessed, remove temporary qualification scripts
+and redundant campaign artifacts, preserving independent tests/oracles,
+useful C++ benchmarks, reproducibility information and journal results.

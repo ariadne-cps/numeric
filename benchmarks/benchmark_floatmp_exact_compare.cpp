@@ -81,8 +81,11 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         record(source, "cmp_mp_first", [&](unsigned i) { return cmp(left[i], right[i]); });
         record(source, "cmp_exact_first", [&](unsigned i) { return cmp(right[i], left[i]); });
         record(source, "lt_mp_first", [&](unsigned i) { return left[i] < right[i]; });
-        if (controls)
-            record("rational_control", "cmp_mp_first", [&](unsigned i) { return cmp(left[i], rational[i]); });
+        if (controls) {
+            // Different exact source types may share the same operand class.
+            const auto control_source = std::string("rational_control_") + source;
+            record(control_source.c_str(), "cmp_mp_first", [&](unsigned i) { return cmp(left[i], rational[i]); });
+        }
     };
     const FloatMP mp_zero(0, pr);
     const FloatMP mp_one(1, pr);
