@@ -71,14 +71,14 @@ void measure_imports(unsigned bits, const AriadneBenchmark::AbsoluteSelection& s
                 }
                 std::vector<AriadneBenchmark::AbsoluteDatum> rows;
                 AriadneBenchmark::record_absolute(rows, runner, name, bits,
-                    selection.iterations, selection.samples, [&](unsigned i) {
-                        return FloatMP(values[i % pool_size], mode, pr);
-                    });
+                                                  selection.iterations, selection.samples, [&](unsigned i) {
+                                                      return FloatMP(values[i % pool_size], mode, pr);
+                                                  });
                 if (control) {
                     AriadneBenchmark::record_absolute(rows, runner, "rational_control", bits,
-                        selection.iterations, selection.samples, [&](unsigned i) {
-                            return FloatMP(rationals[i % pool_size], mode, pr);
-                        });
+                                                      selection.iterations, selection.samples, [&](unsigned i) {
+                                                          return FloatMP(rationals[i % pool_size], mode, pr);
+                                                      });
                 }
                 for (const auto& row: rows) {
                     const auto& s = row.statistics;
@@ -100,15 +100,9 @@ void measure_imports(unsigned bits, const AriadneBenchmark::AbsoluteSelection& s
             measure("normal_sparse", [&](unsigned i) {
                 return normal(1u + 65u * i, std::uint64_t{1} << (i % 52u));
             });
-            measure("normal_low", [&](unsigned i) {
-                return normal(1u + i, 0x5555555555555ULL + 2u * i);
-            }, true);
-            measure("normal_middle", [&](unsigned i) {
-                return normal(1008u + i, 0xaaaaaaaaaaaaaULL + 2u * i);
-            }, true);
-            measure("normal_high", [&](unsigned i) {
-                return normal(2046u - i, hidden - 1u - 2u * i);
-            }, true);
+            measure("normal_low", [&](unsigned i) { return normal(1u + i, 0x5555555555555ULL + 2u * i); }, true);
+            measure("normal_middle", [&](unsigned i) { return normal(1008u + i, 0xaaaaaaaaaaaaaULL + 2u * i); }, true);
+            measure("normal_high", [&](unsigned i) { return normal(2046u - i, hidden - 1u - 2u * i); }, true);
             measure("subnormal_sparse", [](unsigned i) { return std::uint64_t{1} << i; });
             measure("subnormal_dense", [](unsigned i) { return hidden - 1u - 2u * i; }, true);
             if (bits < 53u) {

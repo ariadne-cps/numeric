@@ -105,7 +105,8 @@ inline int compare_shifted_equal_width(BigUnsigned::LimbView lhs, std::size_t sh
     if (rhs.size() == 1u) {
         // Equal resulting widths imply a single source limb and shift <64.
         const auto word = lhs[0u] << shift;
-        return word < rhs[0u] ? -1 : word > rhs[0u] ? 1 : 0;
+        return word < rhs[0u] ? -1 : word > rhs[0u] ? 1
+                                                    : 0;
     }
     const auto words = shift / 64u;
     const auto offset = static_cast<unsigned>(shift % 64u);
@@ -123,8 +124,7 @@ inline int compare_shifted_equal_width(BigUnsigned::LimbView lhs, std::size_t sh
 
 // Width of a canonical borrowed integer, including empty zero.
 std::size_t floatmp_view_width(BigUnsigned::LimbView digits) noexcept {
-    return digits.empty() ? 0u : (digits.size() - 1u) * 64u +
-        64u - static_cast<unsigned>(std::countl_zero(digits.back()));
+    return digits.empty() ? 0u : (digits.size() - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(digits.back()));
 }
 
 // Binary-ratio conversion and decimal formatting use the same exact
@@ -221,7 +221,7 @@ void FloatMP::round_borrowed(FloatMP& result, BigUnsigned::LimbView magnitude,
 }
 
 void FloatMP::round_wide_normalized(FloatMP& result, BigUnsigned::LimbView magnitude,
-                                   Exponent shift, Rounding mode) {
+                                    Exponent shift, Rounding mode) {
     if (shift == 0) {
         if (magnitude.data() != result._significand.limbs().data() ||
             magnitude.size() != result._significand.size())
@@ -295,14 +295,14 @@ FloatMP FloatMP::from_unsigned_ratio(const BigUnsigned& n, const BigUnsigned& d,
                                      Exponent scale, unsigned long precision,
                                      Rounding mode, bool negative, bool negative_zero) {
     return from_unsigned_ratio_impl<false>(n, d, scale, precision, mode, negative,
-                                          negative_zero, nullptr, nullptr);
+                                           negative_zero, nullptr, nullptr);
 }
 
 template<bool Multiple>
 FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigned& d,
-                                         Exponent scale, unsigned long precision,
-                                         Rounding mode, bool negative, bool negative_zero,
-                                         FloatMP* upper, FloatMP* nearest) {
+                                          Exponent scale, unsigned long precision,
+                                          Rounding mode, bool negative, bool negative_zero,
+                                          FloatMP* upper, FloatMP* nearest) {
     if (d.is_zero()) {
         throw std::domain_error("FloatMP zero denominator");
     }
@@ -449,8 +449,8 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
     // These aligned widths are equal by construction. Reuse the
     // borrowed comparison used by mixed exact comparisons.
     const int order = k >= 0
-        ? -compare_shifted_equal_width(d.limbs(), shift_amount(k), n.limbs())
-        : compare_shifted_equal_width(n.limbs(), shift_amount(checked_sub(0, k)), d.limbs());
+                        ? -compare_shifted_equal_width(d.limbs(), shift_amount(k), n.limbs())
+                        : compare_shifted_equal_width(n.limbs(), shift_amount(checked_sub(0, k)), d.limbs());
     if (order < 0)
         k = checked_sub(k, 1);
 
@@ -461,7 +461,7 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
         const bool inexact = !remainder.empty();
         const auto nearest_increment = [&] {
             return floatmp_half_even_increment(remainder, divisor,
-                                                (result._significand.limb(0u) & 1u) != 0u);
+                                               (result._significand.limb(0u) & 1u) != 0u);
         };
         result._exponent = checked_add(scale, checked_sub(k, static_cast<Exponent>(precision - 1u)));
         if constexpr (Multiple) {
@@ -576,11 +576,11 @@ void FloatMP::round_sum_zero(FloatMP& result, Rounding mode, FloatMP* upper, Flo
 // add/sub and the exact product plus addend of FMA.
 template<std::size_t H, std::size_t L, bool EqualScale, bool Multiple>
 FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
-                                    std::uint64_t high_bits, std::uint64_t low_bits,
-                                    Exponent high_scale, Exponent low_scale,
-                                    bool high_negative, bool low_negative,
-                                    unsigned long p, Rounding mode,
-                                    FloatMP* upper, FloatMP* nearest) {
+                                   std::uint64_t high_bits, std::uint64_t low_bits,
+                                   Exponent high_scale, Exponent low_scale,
+                                   bool high_negative, bool low_negative,
+                                   unsigned long p, Rounding mode,
+                                   FloatMP* upper, FloatMP* nearest) {
     static_assert(H >= 1u && L >= 1u && H + L <= 6u);
     static_assert(!Multiple || H + L <= 3u);
     // Equal-scale callers need neither bit widths nor a sticky decision.
@@ -679,7 +679,9 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
     }
     std::size_t used;
     if constexpr (capacity == 3u) {
-        used = words[2u] != 0u ? 3u : words[1u] != 0u ? 2u : words[0u] != 0u ? 1u : 0u;
+        used = words[2u] != 0u ? 3u : words[1u] != 0u ? 2u
+                                : words[0u] != 0u     ? 1u
+                                                      : 0u;
     } else {
         used = capacity;
         while (used != 0u && words[used - 1u] == 0u)
@@ -741,7 +743,7 @@ FloatMP FloatMP::add_sub(const FloatMP& a, const FloatMP& b,
 void floatmp_add_sub_roundings(const FloatMP& a, const FloatMP& b, bool subtract,
                                FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
     lower = FloatMP::add_sub_impl<true>(a, b, lower._precision, FloatMP::Rounding::Downward,
-                                      subtract, &upper, nearest);
+                                        subtract, &upper, nearest);
 }
 
 template<bool Multiple>
@@ -802,9 +804,9 @@ FloatMP FloatMP::add_sub_impl(const FloatMP& a, const FloatMP& b,
 
     if (p <= 64u && high_bits <= 64u && low_bits <= 64u) {
         return short_aligned_sum<1u, 1u, false, Multiple>(high._significand.limbs().data(),
-                                         low._significand.limbs().data(),
-                                         high_bits, low_bits, high._exponent, low._exponent,
-                                         high_negative, low_negative, p, mode, upper, nearest);
+                                                          low._significand.limbs().data(),
+                                                          high_bits, low_bits, high._exponent, low._exponent,
+                                                          high_negative, low_negative, p, mode, upper, nearest);
     }
 
     const bool far_apart = gap > high_bits && gap - high_bits > low_bits &&
@@ -846,8 +848,8 @@ FloatMP FloatMP::add_sub_impl(const FloatMP& a, const FloatMP& b,
                                          ? std::uint64_t{0}
                                          : exponent.magnitude().limb(0u);
                 value._exponent = exponent.negative()
-                                     ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
-                                     : static_cast<Exponent>(magnitude);
+                                    ? (magnitude == (std::uint64_t{1} << 63u) ? minimum : -static_cast<Exponent>(magnitude))
+                                    : static_cast<Exponent>(magnitude);
             }
         };
         restore_scale(result);
@@ -927,7 +929,7 @@ FloatMP FloatMP::add_sub_impl(const FloatMP& a, const FloatMP& b,
 // the borrowed exact magnitude. Both directed endpoints and the nearest
 // value come from the same retained significand.
 void FloatMP::round_magnitude_multiple(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
-                                     BigUnsigned::LimbView magnitude, Exponent scale) {
+                                       BigUnsigned::LimbView magnitude, Exponent scale) {
     const auto precision = lower._precision;
     const auto width = floatmp_exponent_from_bit_length(
         (magnitude.size() - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(magnitude.back())));
@@ -955,7 +957,7 @@ void FloatMP::round_magnitude_multiple(FloatMP& lower, FloatMP& upper, FloatMP* 
 }
 
 void FloatMP::complete_roundings(FloatMP& lower, FloatMP& upper, FloatMP* nearest,
-                                bool inexact, bool nearest_away) {
+                                 bool inexact, bool nearest_away) {
     // The truncation is the upper endpoint for negative values and the
     // lower endpoint otherwise. Only one normalized increment is needed.
     upper = lower;
@@ -1030,7 +1032,7 @@ FloatMP FloatMP::mul(const FloatMP& a, const FloatMP& b,
 }
 
 void floatmp_mul_roundings(const FloatMP& a, const FloatMP& b,
-                          FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
+                           FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
     FloatMP::multiply_into<true>(lower, a, b, FloatMP::Rounding::TowardZero, &upper, nearest);
 }
 
@@ -1054,7 +1056,7 @@ FloatMP FloatMP::divide(const FloatMP& a, const FloatMP& b,
         return special(zero(p, neg));
     // Both scalar and coupled paths use the same normalized exact ratio.
     return from_unsigned_ratio_impl<Multiple>(a._significand, b._significand,
-        checked_sub(a._exponent, b._exponent), p, mode, neg, false, upper, nearest);
+                                              checked_sub(a._exponent, b._exponent), p, mode, neg, false, upper, nearest);
 }
 
 FloatMP FloatMP::div(const FloatMP& a, const FloatMP& b,
@@ -1063,9 +1065,9 @@ FloatMP FloatMP::div(const FloatMP& a, const FloatMP& b,
 }
 
 void floatmp_div_roundings(const FloatMP& a, const FloatMP& b,
-                          FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
+                           FloatMP& lower, FloatMP& upper, FloatMP* nearest) {
     lower = FloatMP::divide<true>(a, b, lower._precision, FloatMP::Rounding::TowardZero,
-                                 &upper, nearest);
+                                  &upper, nearest);
 }
 
 FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
@@ -1095,7 +1097,7 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
         // the zero-padded exact product and rounds only the final sum.
         if (product_scale == c._exponent)
             return short_aligned_sum<2u, 1u, true>(product.data(), c._significand.limbs().data(),
-                0u, 0u, product_scale, c._exponent, neg, c._negative, p, mode);
+                                                   0u, 0u, product_scale, c._exponent, neg, c._negative, p, mode);
         const auto used = product[1u] == 0u ? 1u : 2u;
         const auto product_bits = static_cast<std::uint64_t>(
             (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(product[used - 1u])));
@@ -1103,15 +1105,15 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
         if (product_scale >= c._exponent) {
             if (used == 1u)
                 return short_aligned_sum<1u, 1u>(product.data(), c._significand.limbs().data(),
-                    product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
+                                                 product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
             return short_aligned_sum<2u, 1u>(product.data(), c._significand.limbs().data(),
-                product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
+                                             product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
         }
         if (used == 1u)
             return short_aligned_sum<1u, 1u>(c._significand.limbs().data(), product.data(),
-                c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
+                                             c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
         return short_aligned_sum<1u, 2u>(c._significand.limbs().data(), product.data(),
-            c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
+                                         c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
     }
     // Two-limb operands and destinations use the same bounded
     // alignment kernel as short FMA. The exact product stays in a
@@ -1124,7 +1126,7 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
         BigUnsigned::mul_into(a._significand.limbs(), b._significand.limbs(), product);
         if (product_scale == c._exponent)
             return short_aligned_sum<4u, 2u, true>(product.data(), c._significand.limbs().data(),
-                0u, 0u, product_scale, c._exponent, neg, c._negative, p, mode);
+                                                   0u, 0u, product_scale, c._exponent, neg, c._negative, p, mode);
         // Two normalized two-limb operands produce at least 129 bits.
         const auto used = product[3u] == 0u ? 3u : 4u;
         const auto product_bits = static_cast<std::uint64_t>(
@@ -1132,9 +1134,9 @@ FloatMP FloatMP::fma(const FloatMP& a, const FloatMP& b,
         const auto c_bits = static_cast<std::uint64_t>(c._precision);
         if (product_scale >= c._exponent)
             return short_aligned_sum<4u, 2u>(product.data(), c._significand.limbs().data(),
-                product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
+                                             product_bits, c_bits, product_scale, c._exponent, neg, c._negative, p, mode);
         return short_aligned_sum<2u, 4u>(c._significand.limbs().data(), product.data(),
-            c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
+                                         c_bits, product_bits, c._exponent, product_scale, c._negative, neg, p, mode);
     }
     // Zero addends, other input widths and destinations retain the
     // general single-round fused path and its special-value contract.
@@ -1380,8 +1382,9 @@ Comparison FloatMP::compare_integer_magnitude(const FloatMP& a, const BigUnsigne
     if (a.is_inf())
         return a.negative() ? Comparison::LESS : Comparison::GREATER;
     if (magnitude.is_zero())
-        return a.is_zero() ? Comparison::EQUAL
-             : a.negative() ? Comparison::LESS : Comparison::GREATER;
+        return a.is_zero()  ? Comparison::EQUAL
+             : a.negative() ? Comparison::LESS
+                            : Comparison::GREATER;
     if (a.is_zero())
         return negative ? Comparison::GREATER : Comparison::LESS;
     if (a.negative() != negative)
@@ -1389,7 +1392,8 @@ Comparison FloatMP::compare_integer_magnitude(const FloatMP& a, const BigUnsigne
     int order = compare_scaled_magnitude_to_integer(a.significand(), a.exponent(), magnitude);
     if (negative)
         order = -order;
-    return order < 0 ? Comparison::LESS : order > 0 ? Comparison::GREATER : Comparison::EQUAL;
+    return order < 0 ? Comparison::LESS : order > 0 ? Comparison::GREATER
+                                                    : Comparison::EQUAL;
 }
 
 Comparison FloatMP::compare_exact_operand(const FloatMP& a, const Integer& b) {
@@ -3682,7 +3686,8 @@ Interval square_interval(const Interval& value) {
     if (value.upper.sign() <= 0)
         return {value.upper * value.upper, value.lower * value.lower};
     const Fraction& extreme = compare(absolute(value.lower), value.upper) > 0
-                                  ? value.lower : value.upper;
+                                ? value.lower
+                                : value.upper;
     return {Fraction{}, extreme * extreme};
 }
 

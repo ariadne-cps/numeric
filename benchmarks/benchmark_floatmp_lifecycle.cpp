@@ -37,10 +37,10 @@
 
 #include "benchmark_absolute_workload.hpp"
 #include "numeric/big_unsigned.hpp"
+#include "numeric/float_ball.hpp"
+#include "numeric/float_bounds.hpp"
 #include "numeric/floatmp.hpp"
 #include "numeric/rounded_float.hpp"
-#include "numeric/float_bounds.hpp"
-#include "numeric/float_ball.hpp"
 
 using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
@@ -55,7 +55,7 @@ void record(const AriadneBenchmark::AbsoluteSelection& selection,
             const char* operation, const char* input_class, Operation evaluate) {
     std::vector<AriadneBenchmark::AbsoluteDatum> rows;
     AriadneBenchmark::record_absolute(rows, runner, operation, bits,
-        selection.iterations, selection.samples, evaluate);
+                                      selection.iterations, selection.samples, evaluate);
     const auto& stats = rows.front().statistics;
     std::cout << bits << ',' << type << ',' << operation << ',' << input_class << ','
               << selection.iterations << ',' << stats.count << ',' << runner.warmups()
@@ -204,8 +204,8 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     const FloatMP positive_inf = FloatMP::inf(pr);
     const FloatMP nan_value = FloatMP::nan(pr);
     for (const auto& special: {negative_zero, positive_inf, nan_value}) {
-        const char* label = special.is_nan() ? "alternate_nan" :
-                            special.is_inf() ? "alternate_infinity" : "alternate_negative_zero";
+        const char* label = special.is_nan() ? "alternate_nan" : special.is_inf() ? "alternate_infinity"
+                                                                                  : "alternate_negative_zero";
         record(selection, runner, bits, "floatmp", "copy_assign", label, [&](unsigned i) {
             destination = (i & 1u) != 0u ? mp_values[(i / 2u) % pool_size] : special;
             Bench::keep_alive(destination);
@@ -217,9 +217,8 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     record(selection, runner, bits, "floatmp", "construct_same_precision", "dense",
            [&](unsigned i) { return FloatMP(mp_alternate[i % pool_size], pr); });
     for (const auto& special: {mp_zero, negative_zero, positive_inf, -positive_inf, nan_value}) {
-        const char* label = special.is_nan() ? "not_a_number" :
-                            special.is_inf() ? (special.negative() ? "negative_infinity" : "positive_infinity") :
-                            (special.negative() ? "negative_zero" : "positive_zero");
+        const char* label = special.is_nan() ? "not_a_number" : special.is_inf() ? (special.negative() ? "negative_infinity" : "positive_infinity")
+                                                                                 : (special.negative() ? "negative_zero" : "positive_zero");
         record(selection, runner, bits, "floatmp", "construct_same_precision", label,
                [&](unsigned) { return FloatMP(special, pr); });
     }
@@ -251,15 +250,15 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     const auto import_last = sub(shift_left(import_unit, bits), import_unit);
     const auto import_half = shift_left(import_unit, 63u);
     const auto import_far_half = shift_left(import_unit, 256u);
-    const std::array<std::pair<const char*, BigUnsigned>, 7u> import_magnitudes{{
-        {"same_width", import_first},
-        {"widen", import_unit},
-        {"discard_exact", shift_left(import_first, 64u)},
-        {"tie_even", add(shift_left(import_first, 64u), import_half)},
-        {"tie_odd_carry", add(shift_left(import_last, 64u), import_half)},
-        {"far_sticky", add(add(shift_left(import_first, 257u), import_far_half), import_unit)},
-        {"far_below_half", add(shift_left(import_first, 257u), import_unit)}
-    }};
+    const std::array<std::pair<const char*, BigUnsigned>, 7u> import_magnitudes{
+        {{"same_width", import_first},
+         {"widen", import_unit},
+         {"discard_exact", shift_left(import_first, 64u)},
+         {"tie_even", add(shift_left(import_first, 64u), import_half)},
+         {"tie_odd_carry", add(shift_left(import_last, 64u), import_half)},
+         {"far_sticky", add(add(shift_left(import_first, 257u), import_far_half), import_unit)},
+         {"far_below_half", add(shift_left(import_first, 257u), import_unit)}}
+    };
     for (const auto& [label, magnitude]: import_magnitudes) {
         const std::array<Integer, 2u> inputs{
             Integer::from_magnitude(magnitude, false),
@@ -314,9 +313,9 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     measure_rounded_pair("sparse", mp_values, mp_values, rounded_sparse, rounded_sparse);
     measure_rounded_pair("dense", mp_alternate, mp_alternate, rounded_dense, rounded_dense);
     const std::vector<FloatMP> special_values{mp_zero, negative_zero, positive_inf, -positive_inf,
-                                             nan_value, mp_values[0], mp_values[1], mp_values[2],
-                                             mp_zero, negative_zero, positive_inf, -positive_inf,
-                                             nan_value, mp_values[3], mp_values[4], mp_values[5]};
+                                              nan_value, mp_values[0], mp_values[1], mp_values[2],
+                                              mp_zero, negative_zero, positive_inf, -positive_inf,
+                                              nan_value, mp_values[3], mp_values[4], mp_values[5]};
     std::vector<R> rounded_special;
     for (const auto& value: special_values)
         rounded_special.emplace_back(value);
@@ -511,7 +510,9 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     // Verify the actual normalized predicate outside the timed closure.
     // The single-limb rows are controls, not long-division cases.
     using Limb = BigUnsigned::Limb;
-    enum class LeadingDigit { EstimateZero, CorrectedZero, Nonzero };
+    enum class LeadingDigit { EstimateZero,
+                              CorrectedZero,
+                              Nonzero };
     const auto measure_kernel_division = [&](const char* label,
                                              const BigUnsigned& denominator,
                                              LeadingDigit leading_digit) {
@@ -520,13 +521,14 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
             const BigUnsigned expected_quotient =
                 leading_digit == LeadingDigit::EstimateZero
                     ? BigUnsigned(Limb{0xc000000000000000ULL})
-                    : leading_digit == LeadingDigit::CorrectedZero
-                        ? BigUnsigned(std::numeric_limits<Limb>::max())
-                        : BigUnsigned(std::array<Limb, 2>{0u, 1u});
+                : leading_digit == LeadingDigit::CorrectedZero
+                    ? BigUnsigned(std::numeric_limits<Limb>::max())
+                    : BigUnsigned(std::array<Limb, 2>{0u, 1u});
             const BigUnsigned offset(bits >= 5u ? i + 1u : 1u);
             const BigUnsigned expected_remainder =
                 leading_digit == LeadingDigit::CorrectedZero
-                    ? sub(denominator, offset) : offset;
+                    ? sub(denominator, offset)
+                    : offset;
             dividends.push_back(add(mul(expected_quotient, denominator), expected_remainder));
             const auto actual = divrem(dividends.back(), denominator);
             if (dividends.back().size() != denominator.size() + 1u ||
@@ -550,13 +552,13 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
             quotient_words.size(), denominator.size()));
         record(selection, runner, bits, "big_unsigned", "divrem_into", label,
                [&](unsigned i) {
-            const auto& dividend_value = dividends[i % pool_size];
-            BigUnsigned::divrem_into(
-                dividend_value.limbs(), denominator.limbs(),
-                BigUnsigned::MutableLimbView(quotient_words).first(dividend_value.size()),
-                remainder_words, scratch_words);
-            return quotient_words.front() ^ remainder_words.front();
-        });
+                   const auto& dividend_value = dividends[i % pool_size];
+                   BigUnsigned::divrem_into(
+                       dividend_value.limbs(), denominator.limbs(),
+                       BigUnsigned::MutableLimbView(quotient_words).first(dividend_value.size()),
+                       remainder_words, scratch_words);
+                   return quotient_words.front() ^ remainder_words.front();
+               });
     };
     const BigUnsigned sparse_denominator = add(
         shift_left(BigUnsigned(1u), bits - 1u), BigUnsigned(1u));
@@ -653,10 +655,10 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     }
     record(selection, runner, bits, "bounds", "fma", "point_cancellation",
            [&](unsigned i) { return fma(cancellation_a[i % pool_size], cancellation_b[i % pool_size],
-                                       cancellation_c[i % pool_size]); });
+                                        cancellation_c[i % pool_size]); });
     record(selection, runner, bits, "bounds", "fma", "crossing_cancellation",
            [&](unsigned i) { return fma(crossing_dense[i % pool_size], positive_dense[i % pool_size],
-                                       cancellation_c[i % pool_size]); });
+                                        cancellation_c[i % pool_size]); });
     const B zero_touch(mp_zero, positive_dense.front().upper_raw());
     record(selection, runner, bits, "bounds", "fma", "zero_touch",
            [&](unsigned i) { return fma(zero_touch, negative_dense[i % pool_size], positive_sparse[i % pool_size]); });
@@ -679,10 +681,10 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
 
     record(selection, runner, bits, "floatmp", "add_control", "finite",
            [&](unsigned i) { return add(FloatMP::ROUND_TO_NEAREST,
-                                       mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
+                                        mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
     record(selection, runner, bits, "floatmp", "mul_control", "finite",
            [&](unsigned i) { return mul(FloatMP::ROUND_TO_NEAREST,
-                                       mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
+                                        mp_values[i % pool_size], mp_values[(i + 1u) % pool_size]); });
 }
 
 } // namespace

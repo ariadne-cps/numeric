@@ -29,9 +29,9 @@
 #ifndef ARIADNE_FLOAT_BOUNDS_HPP
 #define ARIADNE_FLOAT_BOUNDS_HPP
 
-#include <memory>  // For std::addressof
+#include <memory>      // For std::addressof
 #include <type_traits> // For std::is_same_v
-#include <utility> // For std::move
+#include <utility>     // For std::move
 
 #include "float.decl.hpp"
 #include "float_factory.hpp"
@@ -289,22 +289,22 @@ class Bounds
     friend Bounds<F> sqr(const Bounds<F>& x) {
         if (x._l > 0) {
             return _from_computed([&] { return mul(down, x._l, x._l); },
-                              [&] { return mul(up, x._u, x._u); });
+                                  [&] { return mul(up, x._u, x._u); });
         } //!< <p/>
         else if (x._u < 0) {
             return _from_computed([&] { return mul(down, x._u, x._u); },
-                              [&] { return mul(up, x._l, x._l); });
+                                  [&] { return mul(up, x._l, x._l); });
         } //!< <p/>
         else {
             return _from_computed([&] { return nul(x._l); },
-                              [&] { return max(mul(up, x._l, x._l), mul(up, x._u, x._u)); });
+                                  [&] { return max(mul(up, x._l, x._l), mul(up, x._u, x._u)); });
         }
     } //!< <p/>
     /** @brief Return the multiplicative inverse. */
     friend Bounds<F> rec(const Bounds<F>& x) {
         if (x._l > 0 || x._u < 0) {
             return _from_computed([&] { return rec(down, x._u); },
-                              [&] { return rec(up, x._l); });
+                                  [&] { return rec(up, x._l); });
         } //!< <p/>
         if (x._l == 0 && x._u == 0) {
             return Bounds<F>(1, -1, x.precision());
@@ -859,7 +859,8 @@ class Bounds
     static RawType _copy_or_take_lower(RawType& l, const RawType& u) {
         ARIADNE_PRECONDITION(l.precision() == u.precision());
         return _has_transferable_storage(l) && std::addressof(l) != std::addressof(u)
-                   ? RawType(std::move(l)) : RawType(l);
+                 ? RawType(std::move(l))
+                 : RawType(l);
     }
 
     // Internally computed endpoints are independent prvalues. Initialize
@@ -1164,9 +1165,7 @@ inline auto Operations<Bounds<F>>::_product_extrema(const Bounds<F>& x1, const B
 
 template<class F>
 inline auto Operations<Bounds<F>>::_mul(const Bounds<F>& x1, const Bounds<F>& x2) -> Bounds<F> {
-    return _product_extrema(x1, x2, min(x1.precision(), x2.precision()),
-                            [](const F& a, const F& b) { return mul(down, a, b); },
-                            [](const F& a, const F& b) { return mul(up, a, b); });
+    return _product_extrema(x1, x2, min(x1.precision(), x2.precision()), [](const F& a, const F& b) { return mul(down, a, b); }, [](const F& a, const F& b) { return mul(up, a, b); });
 }
 
 template<class F>
@@ -1224,9 +1223,7 @@ inline auto Operations<Bounds<F>>::_fma(const Bounds<F>& x1, const Bounds<F>& x2
             x3._l.is_finite() && x3._u.is_finite() &&
             x1._l <= x1._u && x2._l <= x2._u && x3._l <= x3._u) {
             const PR pr(min(min(x1.precision(), x2.precision()), x3.precision()));
-            return _product_extrema(x1, x2, pr,
-                                    [&](const F& a, const F& b) { return fma(down, a, b, x3._l); },
-                                    [&](const F& a, const F& b) { return fma(up, a, b, x3._u); });
+            return _product_extrema(x1, x2, pr, [&](const F& a, const F& b) { return fma(down, a, b, x3._l); }, [&](const F& a, const F& b) { return fma(up, a, b, x3._u); });
         }
     }
     return add(mul(x1, x2), x3);

@@ -85,9 +85,9 @@ void measure_arithmetic(unsigned bits, const AriadneBenchmark::AbsoluteSelection
                                     const char* direction, auto evaluate) {
                 std::vector<AriadneBenchmark::AbsoluteDatum> rows;
                 AriadneBenchmark::record_absolute(rows, runner, input_class.c_str(), bits,
-                    selection.iterations, selection.samples, [&](unsigned i) {
-                        return evaluate(i % pool_size);
-                    });
+                                                  selection.iterations, selection.samples, [&](unsigned i) {
+                                                      return evaluate(i % pool_size);
+                                                  });
                 const auto& stats = rows.front().statistics;
                 std::cout << bits << ',' << names[m] << ',' << input_class << ','
                           << source << ',' << operation << ',' << direction << ','
@@ -117,9 +117,7 @@ void measure_arithmetic(unsigned bits, const AriadneBenchmark::AbsoluteSelection
         const FloatMP zero_mp(0, pr);
         const ExactDouble exact_one(1.0);
         const ExactDouble exact_zero(0.0);
-        measure("unit", [&](unsigned i) {
-            return std::pair{FloatMP(i + 1u, pr), exact_one};
-        }, true);
+        measure("unit", [&](unsigned i) { return std::pair{FloatMP(i + 1u, pr), exact_one}; }, true);
         measure("cancellation", [&](unsigned) { return std::pair{one_mp, exact_one}; }, true);
         measure("opposite_sign", [&](unsigned) { return std::pair{-one_mp, exact_one}; }, true);
         measure("binary_zero", [&](unsigned) { return std::pair{one_mp, exact_zero}; });
@@ -153,12 +151,10 @@ void measure_arithmetic(unsigned bits, const AriadneBenchmark::AbsoluteSelection
         for (unsigned field: {0u, 1u, 1023u, 2046u}) {
             for (bool dense: {false, true}) {
                 for (bool negative: {false, true}) {
-                    const std::string name = "field_" + std::to_string(field)
-                        + (dense ? "_dense" : "_sparse")
-                        + (negative ? "_negative" : "_positive");
+                    const std::string name = "field_" + std::to_string(field) + (dense ? "_dense" : "_sparse") + (negative ? "_negative" : "_positive");
                     measure(name + "_aligned", [&](unsigned i) {
                         const auto fraction = dense ? hidden_bit - 1u - 2u * i
-                            : std::uint64_t{1} << ((i * 13u) % 52u);
+                                                    : std::uint64_t{1} << ((i * 13u) % 52u);
                         const auto y = exact_binary(field, fraction, negative);
                         return std::pair{FloatMP(y, FloatMP::ROUND_DOWNWARD, pr), y};
                     });
@@ -171,20 +167,12 @@ void measure_arithmetic(unsigned bits, const AriadneBenchmark::AbsoluteSelection
         measure("binary_much_larger", [&](unsigned i) {
             return std::pair{one_mp, exact_binary(2046u, hidden_bit - 1u - i, true)};
         });
-        measure("mp_neighbor_above", [&](unsigned) {
-            return std::pair{next(up, one_mp), exact_one};
-        }, true);
-        measure("mp_neighbor_below", [&](unsigned) {
-            return std::pair{next(down, one_mp), exact_one};
-        }, true);
+        measure("mp_neighbor_above", [&](unsigned) { return std::pair{next(up, one_mp), exact_one}; }, true);
+        measure("mp_neighbor_below", [&](unsigned) { return std::pair{next(down, one_mp), exact_one}; }, true);
         // Only exact multiplicative identities at the native exponent
         // limits. Other operations can legitimately overflow there.
-        measure("native_exponent_min", [&](unsigned) {
-            return std::pair{FloatMP::min(pr), exact_one};
-        }, false, true, false);
-        measure("native_exponent_max", [&](unsigned) {
-            return std::pair{FloatMP::max(pr), exact_one};
-        }, false, true, false);
+        measure("native_exponent_min", [&](unsigned) { return std::pair{FloatMP::min(pr), exact_one}; }, false, true, false);
+        measure("native_exponent_max", [&](unsigned) { return std::pair{FloatMP::max(pr), exact_one}; }, false, true, false);
         // Probe both sides of the sufficient native-scale guard.
         // The distances leave room for every product/quotient of 1.5
         // in either order; additive paths are not part of this probe.
@@ -195,10 +183,8 @@ void measure_arithmetic(unsigned bits, const AriadneBenchmark::AbsoluteSelection
                 const auto value = upper_limit ? shft(FloatMP::max(pr), -distance)
                                                : shft(FloatMP::min(pr), distance);
                 const std::string label = std::string(upper_limit ? "upper" : "lower") +
-                    (inside_guard ? "_scale_guard_inside" : "_scale_guard_outside");
-                measure(label, [&](unsigned i) {
-                    return std::pair{(i & 1u) != 0u ? -value : value, ExactDouble(1.5)};
-                }, false, true);
+                                          (inside_guard ? "_scale_guard_inside" : "_scale_guard_outside");
+                measure(label, [&](unsigned i) { return std::pair{(i & 1u) != 0u ? -value : value, ExactDouble(1.5)}; }, false, true);
             }
         }
     }

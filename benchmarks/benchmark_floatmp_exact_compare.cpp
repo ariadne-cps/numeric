@@ -69,9 +69,9 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         const auto record = [&](const char* type, const char* direction, auto operation) {
             std::vector<AriadneBenchmark::AbsoluteDatum> rows;
             AriadneBenchmark::record_absolute(rows, runner, label.c_str(), bits,
-                selection.iterations, selection.samples, [&](unsigned i) {
-                    return operation(i % pool_size);
-                });
+                                              selection.iterations, selection.samples, [&](unsigned i) {
+                                                  return operation(i % pool_size);
+                                              });
             const auto& stats = rows.front().statistics;
             std::cout << bits << ',' << label << ',' << type << ',' << direction << ','
                       << selection.iterations << ',' << stats.count << ',' << runner.warmups()
@@ -92,8 +92,7 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     const auto measure_integer_classes = [&](const char* source, auto generator, const std::string& name) {
         measure(name + "_aligned", source, [&](unsigned i) {
             const auto value = generator(i);
-            return std::pair{FloatMP(value, FloatMP::ROUND_DOWNWARD, pr), value};
-        }, true);
+            return std::pair{FloatMP(value, FloatMP::ROUND_DOWNWARD, pr), value}; }, true);
         measure(name + "_opposite_sign", source, [&](unsigned i) {
             const auto value = generator(i);
             return std::pair{-FloatMP(value, FloatMP::ROUND_DOWNWARD, pr), value};
@@ -133,8 +132,7 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
                 for (bool negative: {false, true}) {
                     measure_integer_classes("signed", [&](unsigned i) {
                         const auto value = static_cast<std::int64_t>(word(i));
-                        return negative ? -value : value;
-                    }, name + (negative ? "_negative" : "_positive"));
+                        return negative ? -value : value; }, name + (negative ? "_negative" : "_positive"));
                 }
             }
         }
@@ -146,12 +144,11 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
             for (bool negative: {false, true}) {
                 const auto generator = [&](unsigned i) {
                     const auto magnitude = dense
-                        ? sub(top, BigUnsigned(i))
-                        : add(leading, shift_left(BigUnsigned(1u), (i * 13u) % (width - 1u)));
+                                             ? sub(top, BigUnsigned(i))
+                                             : add(leading, shift_left(BigUnsigned(1u), (i * 13u) % (width - 1u)));
                     return Integer::from_magnitude(magnitude, negative);
                 };
-                const std::string name = std::to_string(width) + (dense ? "_dense" : "_sparse")
-                                      + (negative ? "_negative" : "_positive");
+                const std::string name = std::to_string(width) + (dense ? "_dense" : "_sparse") + (negative ? "_negative" : "_positive");
                 measure_integer_classes("integer", generator, name);
             }
         }
@@ -159,8 +156,7 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     constexpr std::uint64_t hidden = std::uint64_t{1} << 52u;
     for (bool negative: {false, true}) {
         const auto binary = [&](unsigned field, std::uint64_t fraction) {
-            const auto raw = (static_cast<std::uint64_t>(negative) << 63u)
-                           | (static_cast<std::uint64_t>(field) << 52u) | fraction;
+            const auto raw = (static_cast<std::uint64_t>(negative) << 63u) | (static_cast<std::uint64_t>(field) << 52u) | fraction;
             return ExactDouble(std::bit_cast<double>(raw));
         };
         const std::string suffix = negative ? "_negative" : "_positive";
@@ -169,8 +165,7 @@ void measure_exact(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
                 const auto generator = [&](unsigned i) {
                     return binary(field, dense ? hidden - 1u - i : std::uint64_t{1} << (i % 52u));
                 };
-                const std::string name = "binary_field_" + std::to_string(field)
-                                      + (dense ? "_dense" : "_sparse") + suffix;
+                const std::string name = "binary_field_" + std::to_string(field) + (dense ? "_dense" : "_sparse") + suffix;
                 measure_integer_classes("exact_double", generator, name);
             }
         }

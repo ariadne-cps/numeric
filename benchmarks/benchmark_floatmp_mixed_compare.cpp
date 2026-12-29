@@ -56,7 +56,8 @@ void measure_comparisons(unsigned bits, const AriadneBenchmark::AbsoluteSelectio
     const MultiplePrecision binary_precision(53u);
     const auto binary = [](unsigned field, std::uint64_t fraction) {
         return FloatDP(ExactDouble(std::bit_cast<double>(
-            (static_cast<std::uint64_t>(field) << 52u) | fraction)), dp);
+                           (static_cast<std::uint64_t>(field) << 52u) | fraction)),
+                       dp);
     };
     for (bool negative: {false, true}) {
         // The class generator creates positive operands; apply signs once
@@ -78,9 +79,9 @@ void measure_comparisons(unsigned bits, const AriadneBenchmark::AbsoluteSelectio
             const auto record = [&](const char* source, const char* direction, auto operation) {
                 std::vector<AriadneBenchmark::AbsoluteDatum> rows;
                 AriadneBenchmark::record_absolute(rows, runner, name, bits,
-                    selection.iterations, selection.samples, [&](unsigned i) {
-                        return operation(i % pool_size);
-                    });
+                                                  selection.iterations, selection.samples, [&](unsigned i) {
+                                                      return operation(i % pool_size);
+                                                  });
                 const auto& s = rows.front().statistics;
                 std::cout << bits << ',' << (negative ? "negative" : "positive")
                           << ',' << name << ',' << source << ',' << direction << ','
@@ -112,21 +113,19 @@ void measure_comparisons(unsigned bits, const AriadneBenchmark::AbsoluteSelectio
         measure("dp_nan", [&](unsigned) { return std::pair{mp_one, dp_nan_value}; });
         measure("opposite_sign", [&](unsigned i) {
             const auto v = binary(1023u, i);
-            return std::pair{FloatMP(v, pr), v};
-        }, false, true);
+            return std::pair{FloatMP(v, pr), v}; }, false, true);
         measure("equal_power_two", [&](unsigned i) {
             const auto v = binary(1u + 65u * i, 0u);
-            return std::pair{FloatMP(v, pr), v};
-        }, true);
+            return std::pair{FloatMP(v, pr), v}; }, true);
         const auto dense = [&](unsigned field, unsigned i) {
             return binary(field, hidden - 1u - 2u * i);
         };
         for (unsigned field: {1u, 1023u, 2046u}) {
-            const char* label = field == 1u ? "dense_low" : field == 1023u ? "dense_middle" : "dense_high";
+            const char* label = field == 1u ? "dense_low" : field == 1023u ? "dense_middle"
+                                                                           : "dense_high";
             measure(label, [&](unsigned i) {
                 const auto v = dense(field, i);
-                return std::pair{FloatMP(v, FloatMP::ROUND_DOWNWARD, pr), v};
-            }, true);
+                return std::pair{FloatMP(v, FloatMP::ROUND_DOWNWARD, pr), v}; }, true);
         }
         measure("sparse_normal", [&](unsigned i) {
             const auto v = binary(1u + 65u * i, std::uint64_t{1} << i);
@@ -134,20 +133,16 @@ void measure_comparisons(unsigned bits, const AriadneBenchmark::AbsoluteSelectio
         });
         measure("sparse_subnormal", [&](unsigned i) {
             const auto v = binary(0u, std::uint64_t{1} << ((i * 13u) % 52u));
-            return std::pair{FloatMP(v, pr), v};
-        }, true);
+            return std::pair{FloatMP(v, pr), v}; }, true);
         measure("dense_subnormal", [&](unsigned i) {
             const auto v = dense(0u, i);
-            return std::pair{FloatMP(v, FloatMP::ROUND_DOWNWARD, pr), v};
-        }, true);
+            return std::pair{FloatMP(v, FloatMP::ROUND_DOWNWARD, pr), v}; }, true);
         measure("mp_neighbor_below", [&](unsigned i) {
             const auto v = binary(1008u + i, 0u);
-            return std::pair{next(down, FloatMP(v, pr)), v};
-        }, true);
+            return std::pair{next(down, FloatMP(v, pr)), v}; }, true);
         measure("mp_neighbor_above", [&](unsigned i) {
             const auto v = binary(1008u + i, 0u);
-            return std::pair{next(up, FloatMP(v, pr)), v};
-        }, true);
+            return std::pair{next(up, FloatMP(v, pr)), v}; }, true);
         measure("dp_neighbor_below", [&](unsigned i) {
             const auto v = binary(1008u + i, 0u);
             return std::pair{FloatMP(v, pr), binary(1007u + i, hidden - 1u)};

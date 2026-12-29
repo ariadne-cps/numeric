@@ -3581,11 +3581,11 @@ void TestBigUnsigned::test_division() {
                 std::array<std::uint64_t, 2>{lower_word, max >> shift});
             for (bool leading_zero: {false, true}) {
                 const BigUnsigned expected_quotient = leading_zero
-                    ? BigUnsigned(max)
-                    : BigUnsigned(std::array<std::uint64_t, 2>{0u, 1u});
+                                                        ? BigUnsigned(max)
+                                                        : BigUnsigned(std::array<std::uint64_t, 2>{0u, 1u});
                 const BigUnsigned expected_remainder = leading_zero
-                    ? sub(divisor_value, BigUnsigned(1u))
-                    : BigUnsigned(1u);
+                                                         ? sub(divisor_value, BigUnsigned(1u))
+                                                         : BigUnsigned(1u);
                 const auto dividend_value = add(
                     mul(expected_quotient, divisor_value), expected_remainder);
                 ARIADNE_TESTING_PROVE(dividend_value.size() == 3u);
@@ -3599,13 +3599,13 @@ void TestBigUnsigned::test_division() {
                     dividend_value.limbs(), divisor_value.limbs(),
                     quotient_words, remainder_words, scratch_words);
                 ARIADNE_TESTING_PROVE(compare(
-                    BigUnsigned(quotient_words), expected_quotient) == 0);
+                                          BigUnsigned(quotient_words), expected_quotient) == 0);
                 ARIADNE_TESTING_PROVE(compare(
-                    BigUnsigned(remainder_words), expected_remainder) == 0);
+                                          BigUnsigned(remainder_words), expected_remainder) == 0);
                 ARIADNE_TESTING_PROVE(compare(
-                    quot(dividend_value, divisor_value), expected_quotient) == 0);
+                                          quot(dividend_value, divisor_value), expected_quotient) == 0);
                 ARIADNE_TESTING_PROVE(compare(
-                    rem(dividend_value, divisor_value), expected_remainder) == 0);
+                                          rem(dividend_value, divisor_value), expected_remainder) == 0);
                 ARIADNE_TESTING_PROVE(divisor_value.limb(0u) == lower_word);
                 ARIADNE_TESTING_PROVE(divisor_value.limb(1u) == (max >> shift));
             }
@@ -3639,13 +3639,13 @@ void TestBigUnsigned::test_division() {
                 dividend_value.limbs(), divisor_value.limbs(),
                 quotient_words, remainder_words, scratch_words);
             ARIADNE_TESTING_PROVE(compare(
-                BigUnsigned(quotient_words), expected_quotient) == 0);
+                                      BigUnsigned(quotient_words), expected_quotient) == 0);
             ARIADNE_TESTING_PROVE(compare(
-                BigUnsigned(remainder_words), expected_remainder) == 0);
+                                      BigUnsigned(remainder_words), expected_remainder) == 0);
             ARIADNE_TESTING_PROVE(compare(
-                quot(dividend_value, divisor_value), expected_quotient) == 0);
+                                      quot(dividend_value, divisor_value), expected_quotient) == 0);
             ARIADNE_TESTING_PROVE(compare(
-                rem(dividend_value, divisor_value), expected_remainder) == 0);
+                                      rem(dividend_value, divisor_value), expected_remainder) == 0);
             ARIADNE_TESTING_PROVE(divisor_value.limb(0u) == lower_word);
             ARIADNE_TESTING_PROVE(divisor_value.limb(1u) == (max >> shift));
         }

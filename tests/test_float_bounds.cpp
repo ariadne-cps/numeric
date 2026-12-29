@@ -127,12 +127,19 @@ class TestBoundsEndpointOwnership : public Ariadne::Testing::ContextFixture {
             const FloatMP infinity_value = FloatMP::inf(precision);
             const FloatMP nan_value = FloatMP::nan(precision);
             const std::vector<std::pair<FloatMP, FloatMP>> endpoints{
-                {sparse, dense}, {-dense, -sparse}, {-dense, sparse},
-                {zero_value, -zero_value}, {-zero_value, zero_value},
-                {zero_value, dense}, {-dense, zero_value},
-                {-infinity_value, dense}, {-dense, infinity_value},
-                {-infinity_value, infinity_value}, {nan_value, nan_value},
-                {FloatMP::min(precision), FloatMP::max(precision)}, {sparse, zero_value}
+                {                 sparse,                   dense},
+                {                 -dense,                 -sparse},
+                {                 -dense,                  sparse},
+                {             zero_value,             -zero_value},
+                {            -zero_value,              zero_value},
+                {             zero_value,                   dense},
+                {                 -dense,              zero_value},
+                {        -infinity_value,                   dense},
+                {                 -dense,          infinity_value},
+                {        -infinity_value,          infinity_value},
+                {              nan_value,               nan_value},
+                {FloatMP::min(precision), FloatMP::max(precision)},
+                {                 sparse,              zero_value}
             };
             for (const auto& pair: endpoints) {
                 const auto& lo = pair.first;

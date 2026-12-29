@@ -64,9 +64,9 @@ void measure_imports(unsigned bits, const AriadneBenchmark::AbsoluteSelection& s
         const auto measure = [&](const std::string& input_class, const char* source, auto&& values) {
             std::vector<AriadneBenchmark::AbsoluteDatum> rows;
             AriadneBenchmark::record_absolute(rows, runner, input_class.c_str(), bits,
-                selection.iterations, selection.samples, [&](unsigned i) {
-                    return FloatMP(values[i % values.size()], mode, pr);
-                });
+                                              selection.iterations, selection.samples, [&](unsigned i) {
+                                                  return FloatMP(values[i % values.size()], mode, pr);
+                                              });
             const auto emit = [&](const char* operation, const Bench::Statistics& stats) {
                 std::cout << bits << ',' << mode_names[m] << ',' << input_class << ',' << source
                           << ',' << operation << ',' << selection.iterations << ',' << stats.count << ','
@@ -81,11 +81,11 @@ void measure_imports(unsigned bits, const AriadneBenchmark::AbsoluteSelection& s
                 FloatMP destination(pr);
                 rows.clear();
                 AriadneBenchmark::record_absolute(rows, runner, input_class.c_str(), bits,
-                    selection.iterations, selection.samples, [&](unsigned i) {
-                        destination = values[i % values.size()];
-                        Bench::keep_alive(destination);
-                        return &destination;
-                    });
+                                                  selection.iterations, selection.samples, [&](unsigned i) {
+                                                      destination = values[i % values.size()];
+                                                      Bench::keep_alive(destination);
+                                                      return &destination;
+                                                  });
                 emit("assign", rows.front().statistics);
             }
         };
@@ -105,8 +105,8 @@ void measure_imports(unsigned bits, const AriadneBenchmark::AbsoluteSelection& s
                 std::vector<Integer> integer_positive, integer_negative;
                 for (unsigned i = 0u; i < pool_size; ++i) {
                     const auto word = dense
-                        ? leading | (mask - static_cast<std::uint64_t>(i))
-                        : leading | (std::uint64_t{1} << (i % (width - 1u)));
+                                        ? leading | (mask - static_cast<std::uint64_t>(i))
+                                        : leading | (std::uint64_t{1} << (i % (width - 1u)));
                     words.push_back(word);
                     integer_positive.emplace_back(word);
                     integer_negative.push_back(-Integer(word));
@@ -132,8 +132,8 @@ void measure_imports(unsigned bits, const AriadneBenchmark::AbsoluteSelection& s
                 std::vector<Integer> positive, negative;
                 for (unsigned i = 0u; i < pool_size; ++i) {
                     const auto magnitude = dense
-                        ? sub(top, BigUnsigned(i))
-                        : add(leading, shift_left(BigUnsigned(1u), (i * 13u) % (width - 1u)));
+                                             ? sub(top, BigUnsigned(i))
+                                             : add(leading, shift_left(BigUnsigned(1u), (i * 13u) % (width - 1u)));
                     positive.push_back(Integer::from_magnitude(magnitude, false));
                     negative.push_back(Integer::from_magnitude(magnitude, true));
                 }

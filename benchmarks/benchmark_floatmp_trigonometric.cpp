@@ -51,15 +51,15 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
         const char* label;
         FloatMP value;
     };
-    const std::array<Input, 7u> inputs{{
-        {"half_center", near_half},
-        {"small_general", ordinary_small},
-        {"one_halving", FloatMP(2, pr)},
-        {"medium_355", FloatMP(355, pr)},
-        {"large_1024", shft(one, Int(10))},
-        {"large_2p20", shft(one, Int(20))},
-        {"large_2p128", shft(one, Int(128))}
-    }};
+    const std::array<Input, 7u> inputs{
+        {{"half_center", near_half},
+         {"small_general", ordinary_small},
+         {"one_halving", FloatMP(2, pr)},
+         {"medium_355", FloatMP(355, pr)},
+         {"large_1024", shft(one, Int(10))},
+         {"large_2p20", shft(one, Int(20))},
+         {"large_2p128", shft(one, Int(128))}}
+    };
     const std::array<FloatMP::RoundingModeType, 4u> modes{
         FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
         FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO};
@@ -67,7 +67,7 @@ void measure_width(unsigned bits, const AriadneBenchmark::AbsoluteSelection& sel
     const auto record = [&](const char* op, const char* label, std::size_t m, auto evaluate) {
         std::vector<AriadneBenchmark::AbsoluteDatum> rows;
         AriadneBenchmark::record_absolute(rows, runner, op, bits,
-            selection.iterations, selection.samples, evaluate);
+                                          selection.iterations, selection.samples, evaluate);
         const auto& stats = rows.front().statistics;
         std::cout << bits << ',' << op << ',' << label << ',' << mode_names[m] << ','
                   << selection.iterations << ',' << stats.count << ',' << runner.warmups()

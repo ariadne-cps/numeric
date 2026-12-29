@@ -3004,10 +3004,9 @@ Void TestFloatRounding<PR>::test_short_add_sub_window() {
     // stored operands, then independently rounded by the ratio constructor.
     // Include mixed-width inputs and in-place operations, which retain the
     // destination precision instead of selecting the smaller precision.
-    const std::array<std::pair<unsigned, unsigned>, 10u> widths{{
-        {2u, 2u}, {7u, 7u}, {24u, 24u}, {53u, 53u}, {64u, 64u},
-        {2u, 64u}, {64u, 2u}, {53u, 64u}, {64u, 53u}, {64u, 65u}
-    }};
+    const std::array<std::pair<unsigned, unsigned>, 10u> widths{
+        {{2u, 2u}, {7u, 7u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {2u, 64u}, {64u, 2u}, {53u, 64u}, {64u, 53u}, {64u, 65u}}
+    };
     for (const auto& pair: widths) {
         const MultiplePrecision ph(pair.first), pl(pair.second);
         const MultiplePrecision pr(std::min(pair.first, pair.second));
@@ -3078,14 +3077,9 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
     // All reference results use exact Rational arithmetic before a single
     // independent destination conversion. Test both product/addend scale
     // orderings, the one/two-limb product boundary and mixed precisions.
-    const std::array<std::array<unsigned, 3u>, 16u> widths{{
-        {2u, 2u, 2u}, {24u, 24u, 24u}, {53u, 53u, 53u},
-        {64u, 64u, 64u}, {32u, 33u, 64u}, {2u, 64u, 53u},
-        {64u, 53u, 2u}, {53u, 64u, 64u}, {64u, 65u, 53u},
-        {65u, 65u, 65u}, {127u, 127u, 127u}, {128u, 128u, 128u},
-        {65u, 128u, 127u}, {128u, 65u, 128u}, {128u, 128u, 65u},
-        {128u, 129u, 128u}
-    }};
+    const std::array<std::array<unsigned, 3u>, 16u> widths{
+        {{2u, 2u, 2u}, {24u, 24u, 24u}, {53u, 53u, 53u}, {64u, 64u, 64u}, {32u, 33u, 64u}, {2u, 64u, 53u}, {64u, 53u, 2u}, {53u, 64u, 64u}, {64u, 65u, 53u}, {65u, 65u, 65u}, {127u, 127u, 127u}, {128u, 128u, 128u}, {65u, 128u, 127u}, {128u, 65u, 128u}, {128u, 128u, 65u}, {128u, 129u, 128u}}
+    };
     for (const auto& w: widths) {
         const MultiplePrecision pa(w[0]), pb(w[1]), pc(w[2]);
         const MultiplePrecision pr(std::min({w[0], w[1], w[2]}));
@@ -3138,11 +3132,11 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
     const Integer radix = pow(Integer(2), Nat(32u));
     const FloatMP max_word(radix * radix - Integer(1), p64);
     const FloatMP leading_word(pow(Integer(2), Nat(63u)), p64);
-    const std::array<std::pair<FloatMP, FloatMP>, 3u> factors{{
-        {FloatMP(radix - Integer(1), p32), FloatMP(radix + Integer(1), p33)},
-        {FloatMP(2, MultiplePrecision(2u)), FloatMP(2, MultiplePrecision(2u))},
-        {max_word, max_word}
-    }};
+    const std::array<std::pair<FloatMP, FloatMP>, 3u> factors{
+        {{FloatMP(radix - Integer(1), p32), FloatMP(radix + Integer(1), p33)},
+         {FloatMP(2, MultiplePrecision(2u)), FloatMP(2, MultiplePrecision(2u))},
+         {max_word, max_word}}
+    };
     for (const auto& pair: factors) {
         const auto& a = pair.first;
         const auto& b = pair.second;
@@ -3151,7 +3145,8 @@ Void TestFloatRounding<PR>::test_short_fma_window() {
             for (const FloatMP& c: {max_word, -max_word, leading_word, -leading_word}) {
                 ARIADNE_TESTING_PROVE(signed_a.exponent() + b.exponent() == c.exponent());
                 const Rational exact = static_cast<Rational>(signed_a) *
-                                       static_cast<Rational>(b) + static_cast<Rational>(c);
+                                           static_cast<Rational>(b) +
+                                       static_cast<Rational>(c);
                 for (auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
                                  FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
                     const FloatMP actual = fma(mode, signed_a, b, c);
@@ -3216,10 +3211,9 @@ Void TestFloatRounding<PR>::test_coupled_product_rounding() {
             check_same(product.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, error_precision));
         }
     };
-    const std::array<std::pair<unsigned, unsigned>, 9u> widths{{
-        {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
-        {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u}
-    }};
+    const std::array<std::pair<unsigned, unsigned>, 9u> widths{
+        {{2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u}, {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u}}
+    };
     for (const auto& pair: widths) {
         const MultiplePrecision pa(pair.first), pb(pair.second);
         const FloatMP a(Rational(7, 11), FloatMP::ROUND_TO_NEAREST, pa);
@@ -3293,13 +3287,9 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
             check_same(v.error_raw(), FloatMP(hlf(sub(up, hi, lo)), up, pr));
         }
     };
-    const std::array<std::pair<unsigned, unsigned>, 20u> widths{{
-        {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
-        {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u},
-        {3u, 64u}, {64u, 3u}, {64u, 65u}, {65u, 64u},
-        {128u, 53u}, {128u, 3u}, {3u, 128u}, {127u, 128u},
-        {128u, 129u}, {129u, 128u}, {256u, 256u}
-    }};
+    const std::array<std::pair<unsigned, unsigned>, 20u> widths{
+        {{2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u}, {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u}, {3u, 64u}, {64u, 3u}, {64u, 65u}, {65u, 64u}, {128u, 53u}, {128u, 3u}, {3u, 128u}, {127u, 128u}, {128u, 129u}, {129u, 128u}, {256u, 256u}}
+    };
     for (const auto& pair: widths) {
         const MultiplePrecision pa(pair.first), pb(pair.second);
         const FloatMP a(Rational(7, 11), FloatMP::ROUND_TO_NEAREST, pa);
@@ -3311,7 +3301,7 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
         const FloatMP near_leading_b(pow(Integer(2), Nat(pair.second - 1u)) + Integer(1), pb);
         for (const FloatMP& x: {a, -a, one_a, -one_a, dense_a, -dense_a}) {
             for (const FloatMP& y: {b, -b, one_b, -one_b, dense_b, -dense_b,
-                                   near_dense_b, -near_dense_b, near_leading_b, -near_leading_b})
+                                    near_dense_b, -near_dense_b, near_leading_b, -near_leading_b})
                 check(x, y, true);
             const auto reciprocal = rec(x);
             check_same(reciprocal.lower_raw(), rec(down, x));
@@ -3461,17 +3451,15 @@ Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
             }
         }
     };
-    const std::array<std::pair<unsigned, unsigned>, 12u> widths{{
-        {2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u},
-        {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u},
-        {3u, 64u}, {64u, 3u}, {128u, 53u}
-    }};
+    const std::array<std::pair<unsigned, unsigned>, 12u> widths{
+        {{2u, 2u}, {24u, 24u}, {53u, 53u}, {64u, 64u}, {65u, 65u}, {128u, 128u}, {257u, 257u}, {53u, 128u}, {257u, 64u}, {3u, 64u}, {64u, 3u}, {128u, 53u}}
+    };
     for (const auto& pair: widths) {
         const MultiplePrecision pa(pair.first), pb(pair.second);
         const FloatMP a(pow(Integer(2), Nat(pair.first)) - Integer(1), pa);
         const FloatMP b(pow(Integer(2), Nat(pair.second - 1u)), pb);
         for (Int gap: {Int(-1024), Int(-129), Int(-64), Int(-1), Int(0), Int(1),
-                      Int(63), Int(64), Int(65), Int(128), Int(129), Int(1024)}) {
+                       Int(63), Int(64), Int(65), Int(128), Int(129), Int(1024)}) {
             const FloatMP shifted = shft(b, gap);
             for (const FloatMP& x: {a, -a})
                 for (const FloatMP& y: {shifted, -shifted})
@@ -5773,8 +5761,8 @@ int main(int argc, char** argv) {
                 const auto check = [&](std::uint64_t raw) {
                     const ExactDouble source(std::bit_cast<double>(raw));
                     const FloatMP via_rational = (raw & (UINT64_MAX >> 1u)) == 0u
-                        ? FloatMP::zero(static_cast<unsigned long>(bits), (raw >> 63u) != 0u)
-                        : FloatMP(Rational(source), mode, pr);
+                                                   ? FloatMP::zero(static_cast<unsigned long>(bits), (raw >> 63u) != 0u)
+                                                   : FloatMP(Rational(source), mode, pr);
                     const FloatMP direct(source, mode, pr);
                     const FloatMP via_dp(FloatDP(source, dp), mode, pr);
                     const auto same = [&](const FloatMP& value) {
@@ -5919,7 +5907,7 @@ int main(int argc, char** argv) {
                     const auto half = shift_left(unit, drop - 1u);
                     const auto base = shift_left(retained, drop);
                     for (const auto& discarded: {BigUnsigned{}, sub(half, unit), half,
-                                                  add(half, unit)}) {
+                                                 add(half, unit)}) {
                         // For drop=1, half+1 is an exact next bin, not a remainder.
                         if (discarded.bit_length() > drop)
                             continue;
@@ -5929,10 +5917,10 @@ int main(int argc, char** argv) {
                             const Integer source = Integer::from_magnitude(exact, negative);
                             for (const auto mode: modes) {
                                 const bool away = !discarded.is_zero() &&
-                                    (mode == FloatMP::ROUND_TO_NEAREST
-                                        ? half_order > 0 || (half_order == 0 && (retained.limb(0u) & 1u) != 0u)
-                                        : mode == FloatMP::ROUND_DOWNWARD ? negative
-                                        : mode == FloatMP::ROUND_UPWARD && !negative);
+                                                  (mode == FloatMP::ROUND_TO_NEAREST
+                                                       ? half_order > 0 || (half_order == 0 && (retained.limb(0u) & 1u) != 0u)
+                                                   : mode == FloatMP::ROUND_DOWNWARD ? negative
+                                                                                     : mode == FloatMP::ROUND_UPWARD && !negative);
                                 auto expected = away ? add(retained, unit) : retained;
                                 auto exponent = static_cast<FloatMP::Exponent>(drop);
                                 if (expected.bit_length() > bits) {
@@ -5956,8 +5944,7 @@ int main(int argc, char** argv) {
                 const auto expected = shift_left(exact, bits - width);
                 const Integer source = Integer::from_magnitude(exact, true);
                 const FloatMP actual(source, FloatMP::ROUND_TO_NEAREST, pr);
-                if (!actual.negative() || actual.exponent() !=
-                        -static_cast<FloatMP::Exponent>(bits - width) ||
+                if (!actual.negative() || actual.exponent() != -static_cast<FloatMP::Exponent>(bits - width) ||
                     compare(actual.significand(), expected) != 0)
                     throw std::runtime_error("borrowed wide exact expansion mismatch");
             }
@@ -5970,8 +5957,9 @@ int main(int argc, char** argv) {
         const std::array<std::uint64_t, 7u> fractions{
             0u, 1u, 3u, hidden >> 1u, 0x5555555555555ULL, hidden - 2u, hidden - 1u};
         const auto require = [](const FloatMP& a, const FloatDP& b, Comparison expected) {
-            const auto reversed = expected == Comparison::LESS ? Comparison::GREATER
-                                : expected == Comparison::GREATER ? Comparison::LESS : expected;
+            const auto reversed = expected == Comparison::LESS    ? Comparison::GREATER
+                                : expected == Comparison::GREATER ? Comparison::LESS
+                                                                  : expected;
             const bool equal = expected == Comparison::EQUAL;
             const bool less = expected == Comparison::LESS;
             const bool greater = expected == Comparison::GREATER;
@@ -6051,8 +6039,9 @@ int main(int argc, char** argv) {
     });
     suite.add("FloatMP / exact mixed integer and binary64 comparison", [](Ariadne::Testing::Context&) {
         const auto require = [](const FloatMP& a, const auto& b, Comparison expected) {
-            const auto reversed = expected == Comparison::LESS ? Comparison::GREATER
-                                : expected == Comparison::GREATER ? Comparison::LESS : expected;
+            const auto reversed = expected == Comparison::LESS    ? Comparison::GREATER
+                                : expected == Comparison::GREATER ? Comparison::LESS
+                                                                  : expected;
             const bool equal = expected == Comparison::EQUAL;
             const bool less = expected == Comparison::LESS;
             const bool greater = expected == Comparison::GREATER;
@@ -6206,7 +6195,7 @@ int main(int argc, char** argv) {
         std::vector<ExactDouble> binary_values;
         for (unsigned field: {0u, 1u, 511u, 1022u, 1023u, 1024u, 1535u, 2046u, 2047u}) {
             for (std::uint64_t fraction: {std::uint64_t{0}, std::uint64_t{1},
-                                         hidden >> 1u, hidden - 1u}) {
+                                          hidden >> 1u, hidden - 1u}) {
                 if (field == 2047u && fraction == 1u)
                     continue; // Quiet NaNs only.
                 const auto raw = (static_cast<std::uint64_t>(field) << 52u) | fraction;
@@ -6323,8 +6312,8 @@ int main(int argc, char** argv) {
                 for (bool at_upper_limit: {false, true}) {
                     for (const auto distance: distances) {
                         const auto positive_mp = at_upper_limit
-                            ? shft(FloatMP::max(pr), -distance)
-                            : shft(FloatMP::min(pr), distance);
+                                                   ? shft(FloatMP::max(pr), -distance)
+                                                   : shft(FloatMP::min(pr), distance);
                         for (bool negative_mp: {false, true}) {
                             const auto x = negative_mp ? -positive_mp : positive_mp;
                             // Replace only the stored exponent by zero
@@ -6336,12 +6325,13 @@ int main(int argc, char** argv) {
                             for (const auto& positive_y: positive_binary) {
                                 for (bool negative_y: {false, true}) {
                                     const ExactDouble y(negative_y ? -positive_y.get_d()
-                                                                  : positive_y.get_d());
+                                                                   : positive_y.get_d());
                                     const Rational q(y);
                                     const auto check = [&](const Rational& ratio,
                                                            bool reciprocal_scale, auto evaluate) {
                                         const Integer scale = reciprocal_scale
-                                            ? -Integer(x.exponent()) : Integer(x.exponent());
+                                                                ? -Integer(x.exponent())
+                                                                : Integer(x.exponent());
                                         // Toward-zero gives the unrounded
                                         // normalized exponent even when
                                         // another mode rounds across a binade.
@@ -6363,10 +6353,7 @@ int main(int argc, char** argv) {
                                         }
                                         if (expect_error || actual.precision() != pr ||
                                             actual.negative() != rounded_value.negative() ||
-                                            (expect_inf ? !actual.is_inf() :
-                                             (!actual.is_finite() || actual.is_zero() ||
-                                              cmp(Integer(actual.exponent()), rounded_exp) != Comparison::EQUAL ||
-                                              compare(actual.significand(), rounded_value.significand()) != 0)))
+                                            (expect_inf ? !actual.is_inf() : (!actual.is_finite() || actual.is_zero() || cmp(Integer(actual.exponent()), rounded_exp) != Comparison::EQUAL || compare(actual.significand(), rounded_value.significand()) != 0)))
                                             throw std::runtime_error("mixed scaled arithmetic range/rounding mismatch at bits=" +
                                                                      std::to_string(bits));
                                     };
@@ -6449,7 +6436,7 @@ int main(int argc, char** argv) {
             const FloatMP third(Rational(1, 3), FloatMP::ROUND_TO_NEAREST, source_pr);
             const FloatMP dense(Integer::from_magnitude(FloatMP::max(source_pr).significand(), false), source_pr);
             const std::array<FloatMP, 11u> bounded{unit, -unit, third, -third, dense, -dense,
-                zero_value, -zero_value, FloatMP::inf(source_pr), -FloatMP::inf(source_pr), FloatMP::nan(source_pr)};
+                                                   zero_value, -zero_value, FloatMP::inf(source_pr), -FloatMP::inf(source_pr), FloatMP::nan(source_pr)};
             for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
                                    FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO}) {
                 FloatMP::set_rounding_mode(mode);
@@ -6471,7 +6458,7 @@ int main(int argc, char** argv) {
                 }
                 // Do not export native exponent-limit values to Rational.
                 for (const auto& source: {FloatMP::min(source_pr), -FloatMP::min(source_pr),
-                                         FloatMP::max(source_pr), -FloatMP::max(source_pr)}) {
+                                          FloatMP::max(source_pr), -FloatMP::max(source_pr)}) {
                     require_same(FloatMP(source, source_pr), source);
                     require_same(FloatMP(source, mode, source_pr), source);
                 }

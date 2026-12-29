@@ -76,8 +76,8 @@ void run_workloads(const char* backend, unsigned bits,
     for (unsigned j = 0u; j < pool_size; ++j) {
         const int signed_index = static_cast<int>(j);
         const double magnitude = std::ldexp(0x1.123456789abcdp0 +
-                                               std::ldexp(static_cast<double>(j), -48),
-                                           signed_index % 17 - 8);
+                                                std::ldexp(static_cast<double>(j), -48),
+                                            signed_index % 17 - 8);
         const double source = j % 2u == 0u ? magnitude : -magnitude;
         sources.emplace_back(source);
         a.emplace_back(sources.back(), nearest_mode, pr);
@@ -135,8 +135,8 @@ void run_workloads(const char* backend, unsigned bits,
         const B interval_product = mul(boxes[j], other[j]);
         const B interval_fused = fma(boxes[j], other[j], point_boxes[j]);
         const B interval_quotient = div(boxes[j], positive[j]);
-        for (const F* u : {&boxes[j].lower_raw(), &boxes[j].upper_raw()}) {
-            for (const F* v : {&other[j].lower_raw(), &other[j].upper_raw()}) {
+        for (const F* u: {&boxes[j].lower_raw(), &boxes[j].upper_raw()}) {
+            for (const F* v: {&other[j].lower_raw(), &other[j].upper_raw()}) {
                 const Rational product = Rational(*u) * Rational(*v);
                 check_contains(interval_product, product);
                 check_contains(interval_fused, product + Rational(point_boxes[j].lower_raw()));
@@ -147,7 +147,7 @@ void run_workloads(const char* backend, unsigned bits,
         }
         const B result = interval_horner(j);
         const F* center_point = &points[j];
-        for (const F* point : {&point_boxes[j].lower_raw(), center_point,
+        for (const F* point: {&point_boxes[j].lower_raw(), center_point,
                               &point_boxes[j].upper_raw()}) {
             Rational reference(b[j]);
             for (unsigned k = 1u; k <= horner_steps; ++k)
@@ -196,13 +196,13 @@ void run_workloads(const char* backend, unsigned bits,
         throw std::invalid_argument("unknown operation filter");
     if (selection.summary_only) {
         double total = 0.0;
-        for (const auto& row : rows)
+        for (const auto& row: rows)
             total += row.statistics.median;
         std::cout << backend << ',' << bits << ",sum_of_medians," << sizeof(F) << ','
                   << sizeof(B) << ',' << selection.iterations << ',' << selection.samples
                   << ',' << runner.warmups() << ',' << total << ",,,\n";
     } else {
-        for (const auto& row : rows) {
+        for (const auto& row: rows) {
             const auto& stats = row.statistics;
             std::cout << backend << ',' << bits << ',' << row.operation << ',' << sizeof(F) << ','
                       << sizeof(B) << ',' << selection.iterations << ',' << stats.count
@@ -240,19 +240,19 @@ int main(int argc, const char* argv[]) {
                                         parsers));
         if (!cli.acquire(argc, argv))
             return 0;
-        for (unsigned bits : selection.bits) {
+        for (unsigned bits: selection.bits) {
             if (bits < 53u)
                 throw std::invalid_argument("this workload requires at least 53 bits");
         }
         const Bench::Runner runner(cli, (backend == "mp" ? 0u : 1u) +
-                                           (backend == "dp" ? 0u : selection.bits.size()));
+                                            (backend == "dp" ? 0u : selection.bits.size()));
         std::cout << std::setprecision(std::numeric_limits<double>::max_digits10)
                   << "backend,bits,operation,sizeof_float,sizeof_bounds,iterations,samples,warmups,"
                      "median_ns,mad_ns,min_ns,max_ns\n";
         if (backend != "mp")
             run_workloads<FloatDP>("dp", 53u, selection, runner, filter);
         if (backend != "dp") {
-            for (unsigned bits : selection.bits)
+            for (unsigned bits: selection.bits)
                 run_workloads<FloatMP>("mp", bits, selection, runner, filter);
         }
         return 0;

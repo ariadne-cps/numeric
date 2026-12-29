@@ -334,11 +334,11 @@ class Float<MultiplePrecision> {
     //! EqualScale specializes the same kernel for coincident input exponents.
     template<std::size_t H, std::size_t L, bool EqualScale = false, bool Multiple = false>
     static FloatMP short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsigned::Limb* low,
-                                    std::uint64_t high_bits, std::uint64_t low_bits,
-                                    Exponent high_scale, Exponent low_scale,
-                                    bool high_negative, bool low_negative,
-                                    unsigned long p, Rounding mode,
-                                    FloatMP* upper = nullptr, FloatMP* nearest = nullptr);
+                                     std::uint64_t high_bits, std::uint64_t low_bits,
+                                     Exponent high_scale, Exponent low_scale,
+                                     bool high_negative, bool low_negative,
+                                     unsigned long p, Rounding mode,
+                                     FloatMP* upper = nullptr, FloatMP* nearest = nullptr);
     //! Exact cancellation is negative zero only in downward rounding.
     template<bool Multiple>
     static void round_sum_zero(FloatMP& result, Rounding mode, FloatMP* upper, FloatMP* nearest);
@@ -703,85 +703,100 @@ class Float<MultiplePrecision> {
     /** @brief Test whether the first operand is less than the second. */
     friend bool lt(const FloatMP& a, const FloatMP& b) { return a < b; }
     /** @brief Compare with an exact integer or binary64 operand. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend Comparison cmp(const FloatMP& a, const T& b) {
         return compare_exact_operand(a, b);
     }
     /** @brief Compare an exact integer or binary64 operand with FloatMP. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend Comparison cmp(const T& a, const FloatMP& b) {
         const auto result = compare_exact_operand(b, a);
-        return result == Comparison::LESS ? Comparison::GREATER
-             : result == Comparison::GREATER ? Comparison::LESS : result;
+        return result == Comparison::LESS    ? Comparison::GREATER
+             : result == Comparison::GREATER ? Comparison::LESS
+                                             : result;
     }
     /** @brief Test equality for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator==(const FloatMP& a, const T& b) {
         const auto c = cmp(a, b);
         return c == Comparison::EQUAL;
     }
     /** @brief Test equality for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator==(const T& a, const FloatMP& b) {
         const auto c = cmp(a, b);
         return c == Comparison::EQUAL;
     }
     /** @brief Test inequality for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator!=(const FloatMP& a, const T& b) {
         const auto c = cmp(a, b);
         return c != Comparison::EQUAL;
     }
     /** @brief Test inequality for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator!=(const T& a, const FloatMP& b) {
         const auto c = cmp(a, b);
         return c != Comparison::EQUAL;
     }
     /** @brief Test strict less-than for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator<(const FloatMP& a, const T& b) {
         const auto c = cmp(a, b);
         return c == Comparison::LESS;
     }
     /** @brief Test strict less-than for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator<(const T& a, const FloatMP& b) {
         const auto c = cmp(a, b);
         return c == Comparison::LESS;
     }
     /** @brief Test strict greater-than for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator>(const FloatMP& a, const T& b) {
         const auto c = cmp(a, b);
         return c == Comparison::GREATER;
     }
     /** @brief Test strict greater-than for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator>(const T& a, const FloatMP& b) {
         const auto c = cmp(a, b);
         return c == Comparison::GREATER;
     }
     /** @brief Test less-than or equal for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator<=(const FloatMP& a, const T& b) {
         const auto c = cmp(a, b);
         return c == Comparison::LESS || c == Comparison::EQUAL;
     }
     /** @brief Test less-than or equal for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator<=(const T& a, const FloatMP& b) {
         const auto c = cmp(a, b);
         return c == Comparison::LESS || c == Comparison::EQUAL;
     }
     /** @brief Test greater-than or equal for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator>=(const FloatMP& a, const T& b) {
         const auto c = cmp(a, b);
         return c == Comparison::GREATER || c == Comparison::EQUAL;
     }
     /** @brief Test greater-than or equal for exact mixed operands. */
-    template<class T> requires (direct_compare_operand<T>)
+    template<class T>
+        requires(direct_compare_operand<T>)
     friend bool operator>=(const T& a, const FloatMP& b) {
         const auto c = cmp(a, b);
         return c == Comparison::GREATER || c == Comparison::EQUAL;
@@ -1187,13 +1202,13 @@ class Float<MultiplePrecision> {
     //! Outputs are distinct from each other and the inputs, constructed at
     //! min(a.precision(), b.precision()); nearest may be null.
     friend void floatmp_mul_roundings(const FloatMP& a, const FloatMP& b,
-                                     FloatMP& lower, FloatMP& upper, FloatMP* nearest);
+                                      FloatMP& lower, FloatMP& upper, FloatMP* nearest);
     //! Internal coupled quotient rounding with the same output contract as multiplication.
     friend void floatmp_div_roundings(const FloatMP& a, const FloatMP& b,
-                                     FloatMP& lower, FloatMP& upper, FloatMP* nearest);
+                                      FloatMP& lower, FloatMP& upper, FloatMP* nearest);
     //! Internal coupled addition/subtraction, with distinct outputs as for product.
     friend void floatmp_add_sub_roundings(const FloatMP& a, const FloatMP& b, bool subtract,
-                                         FloatMP& lower, FloatMP& upper, FloatMP* nearest);
+                                          FloatMP& lower, FloatMP& upper, FloatMP* nearest);
     /** @brief Return the quotient of the operands. */
     friend FloatMP div(RoundingModeType mode, const FloatMP& a, const FloatMP& b) {
         return div(a, b, a._precision < b._precision ? a._precision : b._precision, mode);
