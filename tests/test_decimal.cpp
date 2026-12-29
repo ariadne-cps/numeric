@@ -170,7 +170,14 @@ void TestDecimal::test_decimal() {
     ARIADNE_TESTING_EXPECT_EQUAL(point_bounds.upper(), Decimal("1.25"));
     std::ostringstream bounds_stream;
     bounds_stream << point_bounds;
-    ARIADNE_TESTING_PROVE(not bounds_stream.str().empty());
+    ARIADNE_TESTING_EXPECT_EQUAL(bounds_stream.str(), String("[1.25:1.25]"));
+
+    const DecimalBounds interval_bounds(Decimal("-0.125"), Decimal("2.75"));
+    ARIADNE_TESTING_EXPECT_EQUAL(Rational(interval_bounds.lower_raw()), Rational(-1, 8));
+    ARIADNE_TESTING_EXPECT_EQUAL(Rational(interval_bounds.upper_raw()), Rational(11, 4));
+    const Bounds<Rational> rational_bounds(interval_bounds);
+    ARIADNE_TESTING_EXPECT_EQUAL(rational_bounds.lower_raw(), Rational(-1, 8));
+    ARIADNE_TESTING_EXPECT_EQUAL(rational_bounds.upper_raw(), Rational(11, 4));
 
     ARIADNE_TESTING_EXPECT_EQUAL(Decimal("3.014").literal(), String("3.014"));
     ARIADNE_TESTING_EXPECT_EQUAL(Decimal(3).literal(), String("3."));
