@@ -1223,12 +1223,17 @@ Void TestFloatStandalone::test_floatmp_exact_dyadic_export() {
     ARIADNE_TESTING_PROVE(is_inf(static_cast<Dyadic>(
         FloatMP::inf(Sign::POSITIVE, precision))));
     ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Dyadic>(FloatMP(0, precision)), Dyadic(0));
+    const FloatMP imported_zero(Dyadic(0), precision);
+    ARIADNE_TESTING_PROVE(imported_zero.is_zero() && !imported_zero.negative());
+    ARIADNE_TESTING_EXPECT_EQUAL(imported_zero.precision(), precision);
     ARIADNE_TESTING_PROVE(is_nan(FloatMP::nan(precision).operator Dyadic()));
     for (bool negative: {false, true}) {
         const auto infinite = FloatMP::infinity(256u, negative).operator Dyadic();
         ARIADNE_TESTING_PROVE(is_inf(infinite));
         ARIADNE_TESTING_EXPECT_EQUAL(std::signbit(infinite.get_d()), negative);
-        ARIADNE_TESTING_EXPECT_EQUAL(FloatMP::zero(256u, negative).operator Dyadic(), Dyadic(0));
+        const FloatMP zero = FloatMP::zero(256u, negative);
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.operator Dyadic(), Dyadic(0));
+        ARIADNE_TESTING_EXPECT_EQUAL(cast_integer(zero), Integer(0));
     }
     const FloatMP positive_scale(TwoExp(512), precision);
     ARIADNE_TESTING_EXPECT_EQUAL(positive_scale.operator Dyadic(), Dyadic(TwoExp(512)));
