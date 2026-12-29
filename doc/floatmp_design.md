@@ -13487,3 +13487,69 @@ No compiled test or local timing performed in this runtime.
 At start, bea15fb functional workflows in progress and
 5ab46f1 all five succeeded. No timed CI, Format, dependency
 or downstream changes. N5b remains pending qualification.
+
+
+### N5b.1 local performance decision (29 December 2026)
+
+Recomputed the four supplied ABBA CSVs: 3,544 matched
+unique rows per run, 14,176 medians, 53/64/65/128/256/
+257/512/1024 bits, 10,000 iterations, 15 samples, zero
+warmups. Estimated measured work 183.8083 s, not wall
+time. Executable identity log not supplied. Compare
+means of the two per-run medians; strict wins/losses
+require disjoint pairs.
+
+All 144 shifted multilimb Integer-import configurations
+strictly improved, median time -30.2744% (1.4342x).
+All 152 two-limb FMA window configurations (65/128 bits)
+strictly improved, median -15.0939% (1.1778x). Retain
+borrowed wide rounding. The 24 same-width multilimb
+imports show median +1.3464%, 11 strict losses; short
+imports MP53/64 medians +2.4582/+5.3996%, with 2/19
+strict losses. The two MP64 import losses above 10%
+are widen_nearest (+12.985%) and tie_odd_carry_nearest
+(+12.655%). The 3,320 pre-existing controls have median
+-1.1777%, 1,332 strict wins, 468 strict losses, 20
+strict losses above 10%. MP256 binary scaling regressed
+38.45--50.75% across the four scalar modes; MP64 FMA
+opposite_scale_-64 nearest/up +41.87/+40.98%.
+These data do not establish that the edited code caused
+all control regressions. Accept the measured benefits
+provisionally, then recover the concrete overheads in
+one focused follow-up; no renewed division exploration.
+
+## N5b.2 -- Recover exact-width and short rounding paths
+
+Base d8aa23e. Restore the owned-wide zero-shift early
+return after checked exponent computation, before
+view dispatch. This addresses exact-width arithmetic
+such as binary scaling without changing division or
+rounding semantics. Restore the direct round_short
+call in Integer import. For wide integer import,
+compute the shift once; at zero shift use the existing
+BigUnsigned copy assignment directly; otherwise pass
+the borrowed magnitude and checked shift to the same
+wide rounder. No additional rounding kernel, no ISA
+or precision-specific experimental threshold. Integer
+scale is zero, so its unrounded stored exponent is
+exactly the checked shift. Dyadic, coupled rounding
+and bounded FMA retain N5b.1's borrowed paths. Do not
+change short FMA to chase a timing effect without an
+identified source-level cause.
+
+Add 144 exact binary ratio cases across 64/65/128/
+256/257/512 bits, three binary scales, sparse/dense
+magnitudes, both numerator and denominator signs.
+Check the independently shifted exact result in all
+four scalar modes and the three coupled outputs,
+including exponent and significand. Preserve the
+existing independent rounding oracles and N5b.1 tests.
+Reuse the full N5b.1 lifecycle benchmark unmodified.
+Measure the cumulative change against bea15fb with
+identical sources, rather than only against N5b.1;
+this checks retained gains and recovery relative to
+the pre-N5b baseline. No timed CI, Format, dependency
+or downstream changes. No local compiled qualification
+performed. At start, functional CI of d8aa23e: Sanitizers in_progress, Coverage in_progress, macOS success, Ubuntu success, Windows success.
+Do not declare N5b closed before functional and local
+performance qualification.

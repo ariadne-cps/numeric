@@ -3326,6 +3326,36 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
             check_same(reciprocal.upper_raw(), rec(up, x));
         }
     }
+    // An exact binary ratio with the destination width unchanged must
+    // preserve the entire significand and adjust only sign and scale.
+    // Cover both inline and heap storage, with no rational conversion.
+    for (unsigned bits: {64u, 65u, 128u, 256u, 257u, 512u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP sparse(1, pr);
+        const FloatMP dense(Integer::from_magnitude(FloatMP::max(pr).significand(), false), pr);
+        for (const Int binary_shift: {Int(-129), Int(0), Int(129)}) {
+            const auto binary = shft(FloatMP(1, pr), binary_shift);
+            for (const auto& source: {sparse, -sparse, dense, -dense}) {
+                for (bool negative_denominator: {false, true}) {
+                    const auto divisor_value = negative_denominator ? -binary : binary;
+                    const auto expected = shft(negative_denominator ? -source : source, -binary_shift);
+                    const auto require_exact = [&](const FloatMP& actual) {
+                        check_same(actual, expected);
+                        ARIADNE_TESTING_EXPECT_EQUAL(actual.exponent(), expected.exponent());
+                        ARIADNE_TESTING_PROVE(compare(actual.significand(), expected.significand()) == 0);
+                    };
+                    for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                           FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO})
+                        require_exact(div(mode, source, divisor_value));
+                    FloatMP actual_lo(pr), actual_hi(pr), actual_mid(pr);
+                    floatmp_div_roundings(source, divisor_value, actual_lo, actual_hi, &actual_mid);
+                    require_exact(actual_lo);
+                    require_exact(actual_hi);
+                    require_exact(actual_mid);
+                }
+            }
+        }
+    }
     // Binary denominator and halfway quotient at the maximal exponent.
     const FloatMP edge = shft(FloatMP::max(MultiplePrecision(3u)), Int(-1));
     const FloatMP one(1, MultiplePrecision(2u));

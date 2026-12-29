@@ -202,7 +202,10 @@ void FloatMP::round_scaled_integer(FloatMP& result, Exponent scale, Rounding mod
     const Exponent shift = checked_sub(bit_length(result._significand),
                                        static_cast<Exponent>(precision));
     result._exponent = checked_add(scale, shift);
-    round_wide_normalized(result, result._significand.limbs(), shift, mode);
+    // The exact normalized significand is already owned. In particular,
+    // a same-precision binary ratio needs no view dispatch or alias test.
+    if (shift != 0)
+        round_wide_normalized(result, result._significand.limbs(), shift, mode);
 }
 
 void FloatMP::round_borrowed(FloatMP& result, BigUnsigned::LimbView magnitude,
@@ -2312,9 +2315,19 @@ FloatMP::Float(const Integer& n, RoundingModeType mode, PrecisionType pr)
     if (magnitude.is_zero())
         return;
     _negative = n.negative();
-    // Round directly from the integer's canonical magnitude, without
-    // copying the exact source into a temporary owned significand.
-    round_borrowed(*this, magnitude.limbs(), 0, mode);
+    // Keep the original short dispatch, and copy an already normalized
+    // wide integer directly. For a genuine shift, borrow the exact source
+    // and allocate only the final significand through the common rounder.
+    if (_precision <= 64u) {
+        round_short(*this, magnitude.limbs(), 0, mode);
+        return;
+    }
+    const Exponent shift = checked_sub(bit_length(magnitude), static_cast<Exponent>(_precision));
+    _exponent = shift; // The integer's binary scale is exactly zero.
+    if (shift == 0)
+        _significand = magnitude;
+    else
+        round_wide_normalized(*this, magnitude.limbs(), shift, mode);
 }
 
 namespace {
