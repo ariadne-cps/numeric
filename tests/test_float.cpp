@@ -2814,7 +2814,7 @@ void TestFloatStandalone::test_floatmp_large_trigonometric_oracle() {
         ARIADNE_TESTING_EXPECT_EQUAL(static_cast<Rational>(result), expected);
         ++rows;
     }
-    if (rows != 288u)
+    if (rows != 480u)
         throw std::runtime_error("Unexpected FloatMP large trigonometric oracle row count");
 }
 

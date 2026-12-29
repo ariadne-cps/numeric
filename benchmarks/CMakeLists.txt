@@ -6,6 +6,7 @@ set(BENCHMARKS
     benchmark_floatmp_exact_compare
     benchmark_floatmp_mixed_arithmetic
     benchmark_floatmp_lifecycle
+    benchmark_floatmp_trigonometric
     benchmark_floatmp_integration_workload
     benchmark_compare_double_precision_backends
     benchmark_dyadic

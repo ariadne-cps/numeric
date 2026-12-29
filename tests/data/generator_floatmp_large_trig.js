@@ -72,9 +72,9 @@ function generateLargeTrigOracle() {
         "# alternating sine/cosine Taylor tails, interval division for tan;",
         "# both endpoints must round to the same exact dyadic in all four modes.",
         "# Regenerate: node generator_floatmp_large_trig.js > floatmp_large_trig.tsv"];
-    for(const power of [10n,20n,128n]){
+    for(const magnitude of [1n<<10n,1n<<20n,1n<<128n,2n,355n]){
         for(const sign of [-1n,1n]){
-            const x=sign*(1n<<power),v=enclose(x);
+            const x=sign*magnitude,v=enclose(x);
             for(const p of [53,128,256,1024]){
                 for(const op of ["S","C","T"]){
                     for(const mode of ["N","D","U","Z"]){
@@ -86,7 +86,7 @@ function generateLargeTrigOracle() {
             }
         }
     }
-    if(rows.length!==294)throw Error("oracle row count");
+    if(rows.length!==486)throw Error("oracle row count");
     return rows.join("\n")+"\n";
 }
 process.stdout.write(generateLargeTrigOracle());

@@ -3672,6 +3672,20 @@ Interval multiply(const Interval& a, const Interval& b) {
     return {std::move(lower), std::move(upper)};
 }
 
+// Exact range of t*t for one interval. Unlike a generic product,
+// both factors denote the same real value. Monotonicity on either
+// side of zero determines the endpoints; a crossing interval has
+// exact lower bound zero. Only two exact products are necessary.
+Interval square_interval(const Interval& value) {
+    if (value.lower.sign() >= 0)
+        return {value.lower * value.lower, value.upper * value.upper};
+    if (value.upper.sign() <= 0)
+        return {value.upper * value.upper, value.lower * value.lower};
+    const Fraction& extreme = compare(absolute(value.lower), value.upper) > 0
+                                  ? value.lower : value.upper;
+    return {Fraction{}, extreme * extreme};
+}
+
 // A finite dyadic argument cannot equal a trigonometric pole. A certified
 // denominator containing zero requests more precision, rather than a domain error.
 struct TrigonometricRefinementRequired {};
@@ -4310,10 +4324,10 @@ std::pair<Interval, Interval> sine_cosine_intervals(Fraction x,
     };
     results = {bounded_dyadic(results.first), bounded_dyadic(results.second)};
     for (unsigned n = 0; n < halvings; ++n) {
-        const Interval sine = multiply(point(Fraction(2L)),
-                                       multiply(results.first, results.second));
-        const Interval cosine = subtract(multiply(results.second, results.second),
-                                         multiply(results.first, results.first));
+        const Interval sine = multiply_by_fraction(
+            multiply(results.first, results.second), Fraction(2L));
+        const Interval cosine = subtract(square_interval(results.second),
+                                         square_interval(results.first));
         results = {bounded_dyadic(sine), bounded_dyadic(cosine)};
     }
     return results;

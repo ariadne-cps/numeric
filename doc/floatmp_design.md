@@ -13622,3 +13622,72 @@ functionally qualified N5b configuration, document
 residual observed regressions rather than claiming
 universal nonregression, and proceed to N7a. No timed
 CI, Format, dependency or downstream changes.
+
+
+### N5b.3 cumulative decision and closure (29 December 2026)
+
+Recomputed the supplied ABBA CSVs against bea15fb:
+3,544 identically ordered unique rows per run, 14,176
+medians, 10,000 iterations, 15 samples, zero warmups.
+Estimated measured work 186.19928919 s, not wall time.
+Executable identity log not supplied. Shifted multilimb
+Integer imports (144 rows) median -29.2636%, 141 strict
+wins, zero strict losses; equal-width multilimb (24)
+-9.8857%, 20 strict wins, zero strict losses; short
+imports (56) -1.3921%, 15/5 strict wins/losses.
+Two-limb FMA window (152) median -14.61%, 149 strict
+wins, no strict losses. Scalar binary scaling (32)
+-21.9141%, 31 strict wins, no strict losses. MP256
+binary scaling recovers from +42.49% in N5b.2 to
+-19.32% (four strict wins). The 3,320 pre-existing
+controls have median +0.0335%, 751 strict wins and
+690 strict losses, 23 above 10%. Retain N5b.3; no
+N5b.4. Reassess residual controls in N7b rather than
+assuming compiler causality or universal nonregression.
+At N7a start: macOS success, Windows success, Coverage success, Sanitizers success, Ubuntu success.
+No changes to the division or rounding kernels in N7a.
+
+## N7a.1 -- Monotone interval squares in trigonometric reconstruction
+
+Base b2d64a4. Review the existing general certified
+kernels before changing them. The exponential, logarithm,
+and small-angle Taylor kernels already reuse fixed-point
+limb buffers. Do not start a new approximation algorithm.
+The double-angle reconstruction still computes generic
+interval products for self-products and multiplication
+by the exact positive scalar two. Replace these with
+the exact range of squaring (monotone endpoints on either
+side of zero, zero lower bound for crossing intervals)
+and the existing signed-scalar interval multiplication.
+For sine and cosine enclosures S,C, use 2*S*C and
+square(C)-square(S). For each input box these enclosures
+contain the true double-angle values and are subsets of
+the old generic-product enclosures. At most ten exact
+fraction products per step instead of sixteen, and no
+four-candidate extrema scans for the two squares or
+scalar product. The reduction, dyadic outward grid,
+range clipping, adaptive final certifier, pole refinement,
+centered and short kernels are unchanged. No promise of
+faster execution until locally measured.
+
+Extend the independent integer-grid oracle (Machin pi,
+certified quadrant reduction, not double-angle
+reconstruction) with +/-2 and +/-355, four precisions
+and four modes for sin/cos/tan, adding 192 rows. The
+existing 288 rows were independently regenerated in this
+iteration and compared exactly, then preserved; the
+new rows were generated using the same 2048-bit integer
+grid and endpoint agreement check. No compiled tests
+performed locally. Add benchmark_floatmp_trigonometric
+with 96 rows per width: seven signed argument classes
+for sin/cos/tan, plus general exp/log/atan controls, all
+four modes. Distinguish no-reconstruction inputs,
+one halving, medium and large reconstructed inputs.
+Measure local ABBA against b2d64a4 using identical new
+benchmark source and registration. Default 53/65/128/
+256/1024 bits, 10 iterations and 7 samples; report
+individual classes, no aggregate-only selection.
+No timing in CI, no downstream or dependency changes,
+Format remains disabled. Further N7a changes only if a
+material opportunity is supported by evidence; otherwise
+advance to N7b.
