@@ -2073,6 +2073,19 @@ void TestFloatStandalone::test_floatmp_mixed_binary_arithmetic() {
 }
 
 void TestFloatStandalone::test_floatmp_native_exact_conversions() {
+    // Only a size_t with at least 64 value bits can express a Dyadic
+    // denominator exponent outside FloatMP's signed exponent range.
+    if constexpr (std::numeric_limits<std::size_t>::digits >= 64) {
+        const auto distance = static_cast<std::size_t>(std::uint64_t{1} << 63u);
+        const MultiplePrecision precision(2_bits);
+        // The coefficient 1 needs one more bit of normalization at this
+        // precision, so the resulting stored exponent would be INT64_MIN-1.
+        const Dyadic below_range(Integer(1), distance);
+        ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::overflow_error,
+                                              (void)FloatMP(below_range, FloatMP::ROUND_DOWNWARD, precision),
+                                              "FloatMP exponent overflow");
+    }
+
     for (unsigned bits: {2u, 53u, 65u, 128u}) {
         const MultiplePrecision p(std::size_t{bits});
         const auto smallest = FloatMP::min(p);
