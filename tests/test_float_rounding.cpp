@@ -3234,6 +3234,14 @@ Void TestFloatRounding<PR>::test_coupled_product_rounding() {
                 check(x, y, false);
         }
     }
+    // At 64-bit output, the successor of one at 129 bits still affects
+    // the upward product even though rounding the product to nearest gives exactly three.
+    // Exercise the wide operand in both positions.
+    const FloatMP three(3, MultiplePrecision(64_bits));
+    const FloatMP above_one = next(up, FloatMP(1, MultiplePrecision(129_bits)));
+    check(three, above_one, true);
+    check(above_one, three, true);
+
     // A halfway product whose away-from-zero endpoint crosses the
     // maximal exponent. The truncating endpoint is still finite.
     const FloatMP edge = shft(FloatMP::max(MultiplePrecision(3u)), Int(-1));
