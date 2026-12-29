@@ -13839,3 +13839,16 @@ still requires functional qualification. Format remains disabled until
 the maintainer runs apply-format; then restore Format and qualify
 final main. Performance qualification is closed, overall campaign
 closure remains gated by final formatting and CI.
+
+### Coverage audit of borrowed magnitude rounding (29 December 2026)
+
+The shared limb-width calculation takes a canonical nonzero magnitude.
+The short aligned sum handles cancellation before forming its view, and
+Dyadic import handles zero before borrowing the coefficient. Binary-ratio
+completion and decimal rendering both test for a nonzero remainder before
+asking for a nearest-even increment. Their divisors are positive.
+
+Reuse that width calculation in the short and wide rounding paths and
+remove the empty-view branches whose conditions are excluded by these
+callers. Zero, exact quotients, tie-breaking and exponent restoration
+retain their existing behavior.

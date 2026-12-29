@@ -122,17 +122,16 @@ inline int compare_shifted_equal_width(BigUnsigned::LimbView lhs, std::size_t sh
     return floatmp_any_bits_below(rhs, shift) ? -1 : 0;
 }
 
-// Width of a canonical borrowed integer, including empty zero.
+// Width of a canonical, nonzero borrowed magnitude.
 std::size_t floatmp_view_width(BigUnsigned::LimbView digits) noexcept {
-    return digits.empty() ? 0u : (digits.size() - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(digits.back()));
+    return (digits.size() - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(digits.back()));
 }
 
 // Binary-ratio conversion and decimal formatting use the same exact
 // nearest/even decision. Compare twice the remainder without an owner.
+// Both callers invoke this only for an inexact quotient.
 bool floatmp_half_even_increment(BigUnsigned::LimbView remainder,
                                  BigUnsigned::LimbView divisor, bool odd) {
-    if (remainder.empty())
-        return false;
     const auto width = floatmp_view_width(remainder) + 1u;
     const auto divisor_width = floatmp_view_width(divisor);
     if (width != divisor_width)
@@ -147,8 +146,7 @@ BigUnsigned add_big_unsigned(const BigUnsigned&, const BigUnsigned&);
 void FloatMP::round_short(FloatMP& result, BigUnsigned::LimbView magnitude,
                           Exponent scale, Rounding mode) {
     const auto precision = result._precision;
-    const auto width = floatmp_exponent_from_bit_length(
-        (magnitude.size() - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(magnitude.back())));
+    const auto width = floatmp_exponent_from_bit_length(floatmp_view_width(magnitude));
     const auto shift = checked_sub(width, static_cast<Exponent>(precision));
     result._exponent = checked_add(scale, shift);
     round_short_normalized(result, magnitude, shift, mode);
@@ -703,8 +701,7 @@ FloatMP FloatMP::short_aligned_sum(const BigUnsigned::Limb* high, const BigUnsig
     } else {
         // Do not materialize high_scale-padding, which can underflow
         // although the normalized exponent is representable.
-        const auto width = static_cast<Exponent>(
-            (used - 1u) * 64u + 64u - static_cast<unsigned>(std::countl_zero(words[used - 1u])));
+        const auto width = static_cast<Exponent>(floatmp_view_width(magnitude));
         const auto unrounded = width - static_cast<Exponent>(p);
         const auto base = checked_add(high_scale, unrounded - static_cast<Exponent>(shift));
         if constexpr (Multiple) {
