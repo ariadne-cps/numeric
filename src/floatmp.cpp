@@ -68,9 +68,6 @@ bool floatmp_test_bit(BigUnsigned::LimbView n, std::size_t bit) noexcept {
     // reaches this helper for discarded<=width, including the smallest tie.
     return ((n[bit / 64u] >> (bit % 64u)) & 1u) != 0u;
 }
-bool floatmp_test_bit(const BigUnsigned& n, std::size_t bit) noexcept {
-    return floatmp_test_bit(n.limbs(), bit);
-}
 bool floatmp_any_bits_below(BigUnsigned::LimbView digits, std::size_t limit) noexcept {
     return BigUnsigned::any_bits_below(digits, limit);
 }
