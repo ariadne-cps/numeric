@@ -3503,6 +3503,17 @@ Void TestFloatRounding<PR>::test_coupled_sum_rounding() {
         check(one65, -tiny, true);
     }
 
+    // At 64 output bits the unrounded exponent exceeds the native maximum
+    // even though the wide input and its tiny addend are both finite.
+    const FloatMP wide_maximum = FloatMP::max(MultiplePrecision(65_bits));
+    const FloatMP narrow_minimum = FloatMP::min(MultiplePrecision(64_bits));
+    ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::overflow_error,
+                                          (void)add(near, wide_maximum, narrow_minimum),
+                                          "FloatMP exponent overflow");
+    ARIADNE_TESTING_EXPECT_THROWS_MESSAGE(std::overflow_error,
+                                          (void)add(wide_maximum, narrow_minimum),
+                                          "FloatMP exponent overflow");
+
     // Both signs of exact cancellation, and scale restoration at both
     // native exponent limits. Avoid materializing enormous rationals.
     for (unsigned bits: {2u, 53u, 64u, 65u, 128u}) {
