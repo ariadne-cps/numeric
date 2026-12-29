@@ -13852,3 +13852,13 @@ Reuse that width calculation in the short and wide rounding paths and
 remove the empty-view branches whose conditions are excluded by these
 callers. Zero, exact quotients, tie-breaking and exponent restoration
 retain their existing behavior.
+
+### Coverage audit of trigonometric critical-point scans (29 December 2026)
+
+The public mask calculation handles equal endpoints before sign
+dispatch. A reflected negative interval stays strictly ordered, and
+the positive part of a crossing interval is visited only when its
+upper endpoint is positive. The nonnegative scan therefore always
+receives distinct endpoints. Keep singleton handling at the entry
+point and retain the existing masks for both signed zeros and other
+singleton values.

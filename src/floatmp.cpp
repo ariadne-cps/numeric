@@ -4152,9 +4152,8 @@ static BigUnsigned floatmp_quadrant_index(const FloatMP& x) {
     }
 }
 
+// Scan a strictly ordered nonnegative interval; its caller handles singletons.
 static unsigned floatmp_positive_critical_mask(const FloatMP& a, const FloatMP& b) {
-    if (a == b)
-        return a.is_zero() ? 1u : 0u;
     // No nonzero critical point occurs in [0,1).
     if (b < FloatMP(1, b.precision()))
         return a.is_zero() ? 1u : 0u;
