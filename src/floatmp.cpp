@@ -334,6 +334,16 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
             floatmp_exponent_from_bit_length(d.bit_length() - 1u);
         result._significand = n;
         const auto binary_scale = checked_sub(scale, denominator_shift);
+        // An already normalized numerator needs no rounding at all.
+        // Its checked binary scale is the final stored exponent, for
+        // every mode and both output policies. Unequal widths retain
+        // the general rounding path, including guard/sticky and carry.
+        if (n.bit_length() == precision) {
+            result._exponent = binary_scale;
+            if constexpr (Multiple)
+                complete_roundings(result, *upper, nearest, false, false);
+            return result;
+        }
         if constexpr (Multiple)
             round_magnitude_multiple(result, *upper, nearest, result._significand.limbs(), binary_scale);
         else

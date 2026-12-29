@@ -13553,3 +13553,72 @@ or downstream changes. No local compiled qualification
 performed. At start, functional CI of d8aa23e: Sanitizers in_progress, Coverage in_progress, macOS success, Ubuntu success, Windows success.
 Do not declare N5b closed before functional and local
 performance qualification.
+
+
+### N5b.2 cumulative local performance decision (29 December 2026)
+
+Recomputed the four ABBA CSVs against bea15fb, with
+3,544 identically ordered unique configurations per run,
+14,176 medians, 10,000 iterations, 15 samples, zero
+warmups. Estimated measured work 182.981394045 s, not
+process wall time. Executable identity log not supplied.
+Compare the mean of the two per-run medians; strict
+wins/losses require disjoint pairs.
+
+The 144 shifted multilimb Integer imports show median
+time -30.2990%, 143 strict wins and zero strict losses.
+The 24 same-width multilimb imports show -10.6452%,
+22 strict wins and zero strict losses. Short imports
+(56 rows) median -0.2469%, 6 strict wins and 9 strict
+losses, none above 10%. Two-limb FMA window (152 rows)
+median -13.6633%, 151 strict wins and no strict losses;
+none of the 904 FMA rows has a strict loss above 10%.
+The 3,320 pre-existing controls have median -0.2419%,
+1,153 strict wins, 705 strict losses, 22 strict losses
+above 10%. The prior short FMA outliers are recovered.
+The four MP256 scalar binary-scaling rows remain
+strictly slower (+40.6716 to +44.3820%, median +42.4927%).
+This establishes a reproducible timing issue on the
+measured host, not its causal explanation. All five
+functional workflows on 40c77f4 succeeded. Preserve
+N5b.2's measured gains and attempt one final targeted
+exact-binary improvement, without reopening N5a.
+
+## N5b.3 -- Bypass rounding for normalized binary ratios
+
+Base 40c77f4. In the existing power-of-two denominator
+branch of from_unsigned_ratio_impl, test the actual
+numerator magnitude width against the validated
+destination precision. When equal, the quotient's
+significand is already exactly normalized and the
+checked binary scale is its final exponent. Return the
+existing copied significand and complete coupled
+outputs with exact evidence. Preserve the existing
+checked intermediate and binary exponent subtractions,
+sign, zero/special-value handling and the unequal-width
+rounding fallback. No precision threshold or additional
+division algorithm. The previously added owned-wide
+zero-shift early return remains intact. The mismatch
+case incurs one additional width check; qualify it
+with the existing mixed-width and other control rows.
+
+Retain the N5b.2 ordinary exact-binary tests and add
+48 signed source/denominator combinations at native
+exponent edges (six precisions, four signed sources,
+two denominator signs), each checked in four scalar
+modes and both coupled output forms. Add 60 checked
+underflow invocations (six precisions, two signs, four
+scalar modes plus coupled). Upper-edge inputs are
+selected so the existing intermediate checked scale
+subtraction is representable; no change to exponent
+range semantics. No local compiled qualification.
+Use the unchanged N5b.1 lifecycle benchmark against
+bea15fb in local ABBA order; also compare the new
+results descriptively with the previous cumulative
+campaign. Preserve gains across the target and control
+classes. This is the last exploratory N5b increment:
+if no clear recovery, choose the best measured
+functionally qualified N5b configuration, document
+residual observed regressions rather than claiming
+universal nonregression, and proceed to N7a. No timed
+CI, Format, dependency or downstream changes.

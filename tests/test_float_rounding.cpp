@@ -3356,6 +3356,57 @@ Void TestFloatRounding<PR>::test_coupled_ratio_rounding() {
             }
         }
     }
+    // The exact-width binary shortcut must retain the existing checked
+    // scale contract. Choose the upper-edge source so that even the
+    // intermediate exponent subtraction by a normalized one fits.
+    // At the lower edge, division by two must still reject an exponent
+    // outside the native range, in scalar and coupled rounding alike.
+    for (unsigned bits: {64u, 65u, 128u, 256u, 257u, 512u}) {
+        const MultiplePrecision pr(bits);
+        const FloatMP unit(1, pr), two(2, pr);
+        const auto lower_edge = FloatMP::min(pr);
+        const auto upper_edge = shft(FloatMP::max(pr), -static_cast<Int>(bits - 1u));
+        for (const auto& source: {lower_edge, -lower_edge, upper_edge, -upper_edge}) {
+            for (const auto& denominator: {unit, -unit}) {
+                const auto expected = denominator.negative() ? -source : source;
+                const auto require_exact = [&](const FloatMP& actual) {
+                    ARIADNE_TESTING_PROVE(actual.is_finite() && !actual.is_zero());
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.precision(), pr);
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.negative(), expected.negative());
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual.exponent(), expected.exponent());
+                    ARIADNE_TESTING_PROVE(compare(actual.significand(), expected.significand()) == 0);
+                };
+                for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                       FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO})
+                    require_exact(div(mode, source, denominator));
+                FloatMP actual_lo(pr), actual_hi(pr), actual_mid(pr);
+                floatmp_div_roundings(source, denominator, actual_lo, actual_hi, &actual_mid);
+                require_exact(actual_lo);
+                require_exact(actual_hi);
+                require_exact(actual_mid);
+                floatmp_div_roundings(source, denominator, actual_lo, actual_hi, nullptr);
+                require_exact(actual_lo);
+                require_exact(actual_hi);
+            }
+        }
+        const auto expect_overflow = [](auto evaluate) {
+            try {
+                evaluate();
+            } catch (const std::overflow_error&) {
+                return;
+            }
+            throw std::runtime_error("exact binary ratio lost checked exponent overflow");
+        };
+        for (const auto& source: {lower_edge, -lower_edge}) {
+            for (const auto mode: {FloatMP::ROUND_TO_NEAREST, FloatMP::ROUND_DOWNWARD,
+                                   FloatMP::ROUND_UPWARD, FloatMP::ROUND_TOWARD_ZERO})
+                expect_overflow([&] { (void)div(mode, source, two); });
+            FloatMP actual_lo(pr), actual_hi(pr), actual_mid(pr);
+            expect_overflow([&] {
+                floatmp_div_roundings(source, two, actual_lo, actual_hi, &actual_mid);
+            });
+        }
+    }
     // Binary denominator and halfway quotient at the maximal exponent.
     const FloatMP edge = shft(FloatMP::max(MultiplePrecision(3u)), Int(-1));
     const FloatMP one(1, MultiplePrecision(2u));
