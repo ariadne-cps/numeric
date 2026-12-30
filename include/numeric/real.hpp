@@ -85,9 +85,14 @@ class RealInterface;
 //! The expression graph and effort policy are specific to Ariadne.
 //!
 //! \b Example
-//! The follow code creates a real number, computes it to an accuracy of 128 binary digits, a
-//! and outputs the result as floating-point bounds with 96 bits of precision:
-//! \snippet tutorials/numeric_usage.cpp Real_usage
+//! The following example, adapted from the standalone Numeric tutorial,
+//! computes a real to a requested accuracy and then obtains floating-point bounds.
+//! \code{.cpp}
+//! Real pi_value = 4 * atan(Real(1));
+//! Accuracy requested_accuracy(128_bits);
+//! ValidatedReal accurate_pi = pi_value.compute(requested_accuracy);
+//! FloatMPBounds accurate_pi_mp = accurate_pi.get(MultiplePrecision(128));
+//! \endcode
 //!
 //! \sa LowerReal, UpperReal, NaiveReal, ValidatedReal,
 //! Rational, Decimal, Dyadic, Integer

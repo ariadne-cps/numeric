@@ -9,3 +9,18 @@
  *  \ingroup NumericModule
  *  \brief Higher-level real-number types exposed to Ariadne applications.
  */
+
+/** \defgroup NumericAlgebraSubModule Numeric algebra
+ *  \ingroup NumericModule
+ *  \brief Generic algebraic operations and arithmetic interfaces.
+ */
+
+/** \defgroup FloatDPSubModule Double-precision floating-point arithmetic
+ *  \ingroup NumericModule
+ *  \brief Binary64 arithmetic and its supporting interfaces.
+ */
+
+/** \defgroup ExtendedLiteralsSubModule Numeric literals
+ *  \ingroup NumericModule
+ *  \brief Literal notation for numeric values and precision parameters.
+ */
