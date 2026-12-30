@@ -172,7 +172,15 @@ class Float<MultiplePrecision> {
   public:
     // A value type rather than an enum: Ariadne's rounding tags convert
     // directly to it without coupling the native arithmetic kernel to tag definitions.
-    /** @brief Rounding mode for multiprecision floating-point arithmetic. */
+    /** @brief Rounding mode for multiprecision floating-point arithmetic.
+     *  @details Selects nearest with ties to even, downward, upward or toward
+     *  zero. Conversion from \c RoundApproximately selects nearest-even for
+     *  FloatMP; it does not retain the weaker, implementation-dependent
+     *  approximation contract of the generic tag. Conversion from
+     *  \c CurrentRoundingMode snapshots the active FloatMP mode at construction.
+     *  Conversion from \c Ariadne::Rounding maps its four built-in directions
+     *  to the corresponding FloatMP mode.
+     */
     class Rounding {
       public:
         // Without a fixed underlying type, the value range is exactly 0..3.
@@ -196,9 +204,9 @@ class Float<MultiplePrecision> {
         Rounding(const RoundUpward&) noexcept;
         /** @brief Construct a \c Rounding with the specified characteristics. */
         Rounding(const RoundTowardZero&) noexcept;
-        /** @brief Construct a \c Rounding with the specified characteristics. */
+        /** @brief Map approximate rounding to nearest-even for FloatMP. */
         Rounding(const RoundApproximately&) noexcept;
-        /** @brief Construct a \c Rounding with the specified characteristics. */
+        /** @brief Capture the active FloatMP rounding mode at construction. */
         Rounding(const CurrentRoundingMode&) noexcept;
         /** @brief Construct a \c Rounding with the specified characteristics. */
         Rounding(const Ariadne::Rounding&) noexcept;

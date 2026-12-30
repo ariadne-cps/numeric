@@ -122,7 +122,10 @@ typedef Float<DP> FloatDP;
 //! %Ariadne floating-point numbers can be constructed by conversion from built-in C++ types.
 //! Note that the value of a built-in floating-point value may differ from the mathematical value of the literal.
 //! For example, while <c>%FloatDP(3.25)</c> is represented exactly, <c>%FloatDP(3.3)</c> has a value of \f$3.2999999999999998224\ldots\f$.
-//! \note In the future, the construction of a \c %FloatDP from a string literal may be supported.
+//! An explicit string constructor is available: the string must denote an exact
+//! dyadic value that is exactly representable in binary64. General decimal or
+//! rational inputs that are not exactly representable should use a constructor
+//! with an explicit rounding mode.
 //! \sa Float<MP>, Real, FloatBall, FloatBounds, FloatUpperBound, FloatLowerBound, FloatApproximation, FloatError
 template<>
 class Float<DP>
@@ -213,7 +216,8 @@ class Float<DP>
     FloatDP& operator=(N n) {
         return this->operator=(ExactDouble(n));
     }
-    //! \brief Construct from an exact string literal.
+    //! \brief Construct from a string denoting an exactly representable dyadic value.
+    //! The parsed value must be exactly representable in binary64; no rounding is performed.
     explicit Float(const String& str, DoublePrecision);
     /** @brief Assign the supplied value and return this object. */
     FloatDP& operator=(const ExactDouble& x);
@@ -244,9 +248,9 @@ class Float<DP>
     explicit Float(const FloatMP& d, RoundingModeType rnd, PrecisionType pr);
     //! \brief Construct from a rational number with given rounding
     explicit Float(const Rational& q, RoundingModeType rnd, PrecisionType pr);
-    //! \brief Convert to a dyadic number.
+    //! \brief Convert exactly to a dyadic number, preserving the stored binary64 value.
     explicit operator Dyadic() const;
-    //! \brief Convert to a rational number.
+    //! \brief Convert exactly to a rational number, preserving the stored binary64 value.
     explicit operator Rational() const;
 
     //! \brief Convert to a generic number.
@@ -260,12 +264,12 @@ class Float<DP>
     const FloatDP& raw() const { return *this; }
     /** @brief Return the underlying numeric representation. */
     FloatDP& raw() { return *this; }
-    //! \brief An approximation by a built-in double-precision floating-point number.
+    //! \brief Return the stored binary64 value.
     double get_d() const { return this->dbl; }
-    //! \brief The exact value as a decimal string.
+    //! \brief Format the value with 53 significant decimal digits, rounded to nearest.
     String literal() const;
-    //! \brief An approximate value as a decimal string, rounded by \a rnd.
-    //! The exact value is guaranteed to be the nearest value to the value's precision.
+    //! \brief Format the value with 18 significant decimal digits using \a rnd.
+    //! Supported modes are nearest, downward and upward decimal rounding.
     String literal(RoundingModeType rnd) const;
 
   public:
