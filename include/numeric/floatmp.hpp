@@ -83,7 +83,7 @@ struct CurrentRoundingMode;
 
 // A size_t bit count is not necessarily representable by the signed
 // exponent. Keep the narrowing check testable without allocating an
-// infeasibly large GMP integer.
+// infeasibly large multiprecision integer.
 /** @brief Compute the multiprecision exponent from the significant bit count. */
 inline std::int64_t floatmp_exponent_from_bit_length(std::size_t bit_count) {
     if constexpr (std::numeric_limits<std::size_t>::digits >
@@ -95,7 +95,7 @@ inline std::int64_t floatmp_exponent_from_bit_length(std::size_t bit_count) {
     return static_cast<std::int64_t>(bit_count);
 }
 
-// The precision tag is deliberately independent of independent exact arithmetic types.
+// The precision tag is independent of the exact integer and rational representations.
 //! \ingroup NumericModule
 //! \brief Runtime-selected binary precision for multiprecision arithmetic.
 class MultiplePrecision {
@@ -150,14 +150,14 @@ class MultiplePrecision {
     }
 };
 
-// The public native multiple-precision type. The API is growing; elementary
-// arithmetic is implemented, while transcendental functions are pending.
+// The public native multiple-precision type; elementary and certified
+// transcendental operations are implemented by Numeric's native arithmetic.
 using FloatMP = Float<MultiplePrecision>;
 
-// independent exact arithmetic-independent floating-point representation and arithmetic.
-// A finite nonzero value is (-1)^negative * significand * 2^exponent,
-// with precisely precision significant bits and a native BigUnsigned
-// significand. GMP remains only at external legacy/interval boundaries.
+// A finite nonzero value is represented by its sign, a native BigUnsigned
+// significand and a signed binary exponent. Precision determines the number
+// of retained significant bits; exact integer and rational conversions use
+// Numeric's native BigUnsigned, Integer and Rational representations.
 /** @ingroup NumericModule
  *  @brief Floating-point number parameterized by its precision representation.
  */
@@ -165,8 +165,8 @@ template<>
 class Float<MultiplePrecision> {
   public:
     // A value type rather than an enum: Ariadne's rounding tags convert
-    // directly to it, without making the GMP kernel depend on independent exact arithmetic.
-    /** @brief Floating-point number parameterized by its precision representation. */
+    // directly to it without coupling the native arithmetic kernel to tag definitions.
+    /** @brief Rounding mode for multiprecision floating-point arithmetic. */
     class Rounding {
       public:
         // Without a fixed underlying type, the value range is exactly 0..3.

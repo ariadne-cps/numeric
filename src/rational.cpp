@@ -25,9 +25,10 @@
 /** @file rational.cpp
  *  @brief Exact rational arithmetic and conversions.
  *  @details Finite rationals use canonical reduced numerator/denominator
- *  representation. The long-double literal conversion uses a bounded
- *  continued-fraction expansion \cite Khinchin1964; its coefficient limit
- *  and final approximation check are local conversion policy.
+ *  representation, with exact GCD reduction and cross-cancellation to limit
+ *  intermediate growth \cite Knuth1997. The long-double literal conversion
+ *  uses a bounded continued-fraction expansion \cite Khinchin1964; its
+ *  coefficient limit and final approximation check are local conversion policy.
  */
 
 #include "rational.hpp"

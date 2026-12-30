@@ -52,7 +52,9 @@ enum class Comparison : ComparableEnumerationType;
 //! \ingroup NumericModule
 //! \brief %Rational numbers.
 //! Finite values are reduced n/d with d>0 and canonical zero 0/1.
-//! NaN and signed infinities have an explicit kind, independent of GMP.
+//! Arithmetic uses exact GCD reduction and cross-cancellation to limit
+//! intermediate growth; see the classical algorithms in \cite Knuth1997.
+//! NaN and signed infinities have an explicit kind.
 //! \sa Integer, Dyadic, Decimal, Real
 class Rational {
   private:
