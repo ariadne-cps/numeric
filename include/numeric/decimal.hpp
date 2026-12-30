@@ -42,16 +42,22 @@ namespace Ariadne {
 //! \brief An exact decimal number.
 //! \details A finite value is represented exactly as an integer coefficient
 //! \f$p\f$ divided by \f$10^q\f$. The explicit \c Decimal(p,q) constructor
-//! preserves the supplied scale; canonical form is not guaranteed after every
-//! operation. String and built-in-double conversions, and selected arithmetic
-//! operations, remove trailing factors of ten from the coefficient.
+//! preserves the supplied scale. Addition and subtraction canonicalize their
+//! results; multiplication and squaring preserve the resulting scale.
 //!
-//! The string constructor parses fixed-point decimal notation with an optional
-//! sign and at most one decimal point; exponent notation and other characters
-//! are rejected. The conversion from \c double is approximate: it constructs
-//! a nine-significant-digit decimal approximation and rejects inputs whose
-//! relative approximation error is at least \f$10^{-15}\f$. The resulting
-//! \c Decimal value itself is exact.
+//! The string constructor accepts an optional sign, decimal digits and at most
+//! one decimal point; exponent notation and other characters are rejected.
+//! Trailing fractional zeroes are omitted while parsing. The current parser
+//! does not require a digit, so empty, sign-only and point-only strings are
+//! accepted as zero; callers should use a digit-bearing literal.
+//!
+//! Conversion from a finite nonzero \c double is approximate: the magnitude is
+//! normalized to \f$0.1 \le y < 1\f$, its mantissa is rounded to nine
+//! significant decimal digits, and construction throws unless the absolute
+//! error in that normalized mantissa is strictly below \f$10^{-15}\f$.
+//! Zero converts exactly. This is not a general conversion from arbitrary
+//! binary64 values; the resulting stored \c Decimal coefficient/scale pair
+//! nevertheless represents an exact decimal number.
 //!
 //! \sa Integer, Dyadic, Rational, Real
 class Decimal {
@@ -71,11 +77,13 @@ class Decimal {
     //! \brief Construct from a builtin integral type.
     template<BuiltinIntegral N>
     Decimal(N n);
-    //! \brief Construct a nine-significant-digit decimal approximation of a double.
-    //! The relative approximation error must be below 1e-15 or construction throws.
+    //! \brief Approximate a finite nonzero double by nine significant decimal digits.
+    //! Throws unless the absolute error in the normalized mantissa is below 1e-15;
+    //! zero is converted exactly.
     explicit Decimal(double d);
     //! \brief Parse an exact fixed-point decimal string.
-    //! An optional sign and one decimal point are accepted; exponent notation is not.
+    //! Optional sign and one decimal point are accepted; exponent notation is not.
+    //! Empty, sign-only and point-only strings currently parse as zero.
     explicit Decimal(const String&);
     //! \brief Convert from a dyadic.
     Decimal(const Dyadic&);
@@ -84,6 +92,8 @@ class Decimal {
     //! \brief Convert to an generic number.
     operator ExactNumber() const;
     //! \brief Return the exact fixed-point decimal representation.
+    //! Trailing zeroes may reflect the stored scale because not every operation
+    //! canonicalizes its result.
     String literal() const;
 
     //! \name Arithmetic operators

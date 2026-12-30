@@ -128,7 +128,9 @@ typedef Float<DP> FloatDP;
 //! exactly representable in binary64; no rounding is performed. For example,
 //! \c "0.5" is accepted but \c "0.1" is not. General decimal and rational
 //! values that are not exactly representable should use a constructor with an
-//! explicit rounding mode.
+//! explicit rounding mode. The underlying \c Decimal parser currently also
+//! maps empty, sign-only and point-only strings to zero; these are permissive
+//! parser edge cases, not recommended literal forms.
 //! \sa Float<MP>, Real, FloatBall, FloatBounds, FloatUpperBound, FloatLowerBound, FloatApproximation, FloatError
 template<>
 class Float<DP>
@@ -221,7 +223,8 @@ class Float<DP>
     }
     //! \brief Parse a fixed-point decimal string as an exact dyadic value.
     //! The value must be exactly representable in binary64; exponent notation
-    //! is not accepted and no rounding is performed.
+    //! is not accepted and no rounding is performed. Empty, sign-only and
+    //! point-only strings currently inherit Decimal's permissive zero parsing.
     explicit Float(const String& str, DoublePrecision);
     /** @brief Assign the supplied value and return this object. */
     FloatDP& operator=(const ExactDouble& x);
@@ -273,6 +276,7 @@ class Float<DP>
     //! \brief Return the stored binary64 value.
     double get_d() const { return this->dbl; }
     //! \brief Format the value with 53 significant decimal digits, rounded to nearest.
+    //! This is a decimal rendering, not the exact rational expansion of binary64.
     String literal() const;
     //! \brief Format the value with 18 significant decimal digits using \a rnd.
     //! \pre \a rnd must be nearest, downward or upward; toward-zero is not
@@ -664,10 +668,12 @@ class Float<DP>
     //! \name Input/output operations
     //! Output uses 17 significant decimal digits rounded to nearest, sufficient
     //! to identify a finite binary64 value on round-trip through a conforming parser.
-    //! Input accepts finite decimal/scientific tokens in the classic locale,
-    //! rounds to binary64 under nearest mode, and leaves the target unchanged
-    //! while setting \c failbit for malformed or out-of-range input. Special
-    //! values such as NaN and infinity are not accepted by the input parser.
+    //! Input accepts a finite decimal/scientific token with at least one digit,
+    //! optional sign, decimal point and decimal exponent, in the classic locale.
+    //! Conversion uses nearest rounding regardless of the active FloatDP mode.
+    //! Malformed or unconvertible input sets \c failbit and leaves the target
+    //! unchanged. NaN, infinity and hexadecimal floating-point tokens are not
+    //! accepted by this parser.
     friend OutputStream& operator<<(OutputStream& os, const FloatDP& x);
     friend InputStream& operator>>(InputStream& os, FloatDP& x);
     //!@}
