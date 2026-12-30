@@ -290,10 +290,9 @@ BigUnsigned sub_big_unsigned(const BigUnsigned& a, const BigUnsigned& b) {
 }
 } // namespace
 
-// D64: exact division and remainder now use the shared native
-// BigUnsigned kernels, including for the old <=64-bit fast path.
-// GMP is temporarily confined to the boundary wrapper and FloatMP
-// significand storage until the remaining storage migration.
+// Exact division and remainder use the shared native BigUnsigned kernels,
+// including the short-limb fast path. FloatMP storage and exact conversions
+// also use native BigUnsigned, Integer and Rational representations.
 FloatMP FloatMP::from_native_ratio(const Integer& numerator,
                                    const Integer& denominator,
                                    Exponent scale, unsigned long precision,
@@ -329,8 +328,8 @@ FloatMP FloatMP::from_unsigned_ratio_impl(const BigUnsigned& n, const BigUnsigne
     result._negative = negative;
 
     // Power-of-two denominators are exact binary scalings. Preserve
-    // the fast path used by the old mpq_t constructor without creating a
-    // GMP rational or executing a general multi-limb division.
+    // the fast path used by the former exact-rational constructor without
+    // constructing a Rational or executing a general multi-limb division.
     bool denominator_is_power_of_two = true;
     bool saw_nonzero_limb = false;
     for (auto limb: d.limbs()) {
@@ -1579,9 +1578,9 @@ std::string decimal_fixed(const FloatMP& x, unsigned int places,
         return "nan";
     if (x.is_inf())
         return x.negative() ? "-inf" : "inf";
-    // Preserve the exact dyadic value rather than constructing a
-    // canonical Rational and a temporary GMP rational. Decimal digits
-    // are obtained by one native unsigned division and a single exact
+    // Preserve the exact dyadic value directly rather than exporting it
+    // through the general Rational representation. Decimal digits are
+    // obtained by one native unsigned division and a single exact
     // directed rounding decision.
     BigUnsigned numerator = x.significand();
     BigUnsigned denominator(1u);
@@ -2377,7 +2376,7 @@ FloatMP::Float(const Rational& q, RoundingModeType mode, PrecisionType pr)
         *this = infinity(_precision, q.numerator().negative());
     } else {
         // Rational already owns canonical Integer/BigUnsigned values.
-        // Avoid exporting them to GMP merely to import them back.
+        // Pass those native components directly to the ratio kernel.
         *this = from_native_ratio(q.numerator(), q.denominator(), 0, _precision, mode);
     }
 }
@@ -2539,7 +2538,8 @@ Comparison cmp(const FloatMP& a, const FloatMP& b) {
     // Nonzero normalized operands of equal precision have the same
     // significand bit-length. Their exponents alone decide magnitude
     // whenever they differ, regardless of the significand values.
-    // This avoids GMP size/shift work on the common equal-precision case.
+    // This avoids temporary multiprecision size/shift work on the common
+    // equal-precision case.
     if (a._precision == b._precision && a._exponent != b._exponent) {
         const bool greater = (a._exponent > b._exponent) != a._negative;
         return greater ? Comparison::GREATER : Comparison::LESS;
@@ -2547,7 +2547,7 @@ Comparison cmp(const FloatMP& a, const FloatMP& b) {
 
     // Compare significand * 2^exponent directly. A different most
     // significant binary position decides the order without allocating
-    // any GMP temporaries or constructing Rational values.
+    // temporary multiprecision values or constructing Rational objects.
     int magnitude = 0;
     if (a._exponent == b._exponent) {
         magnitude = compare(a._significand, b._significand);
@@ -2665,8 +2665,8 @@ FloatMP sqrt(FloatMP::RoundingModeType mode, const FloatMP& value) {
 #endif
 
     // Compute the exact integer square root and remainder with native
-    // unsigned limbs. GMP is not part of the root/rounding calculation.
-    // Only the final owned significand export remains transitional.
+    // unsigned limbs. The rounded result is assembled directly from the
+    // native root and remainder, without a Rational conversion.
     const BigUnsigned& magnitude = value._significand;
     const BigUnsigned scaled = shift_left(magnitude, static_cast<std::size_t>(
                                                          FloatMP::shift_amount(static_cast<FloatMP::Exponent>(shift))));
@@ -3131,9 +3131,9 @@ Interval exp_series(const Fraction& x, unsigned long work) {
         native_denominator);
 
     // The five buffers retain their capacities across all Taylor terms.
-    // In contrast to chained owning arithmetic, no temporary BigUnsigned
-    // or GMP integer is constructed for multiplication, shifting, division,
-    // or accumulation in the recurrence.
+    // The recurrence uses reusable limb buffers for multiplication,
+    // shifting, division and accumulation, avoiding chained owning
+    // temporaries for its fixed-point intermediates.
     Words term(whole + 1u, 0u);
     term[whole] = Limb{1} << partial;
     Words sum_lower = term;
@@ -3302,7 +3302,7 @@ static std::pair<ScaledPositiveEndpoint, ScaledPositiveEndpoint>
 
 // For |z| <= 1/3, log((1+z)/(1-z)) = 2 sum z^(2n+1)/(2n+1).
 // Instead of growing exact rational denominators at every term, evaluate
-// the series in fixed-point arithmetic with outward-rounded GMP integers.
+// the series in fixed-point arithmetic with outward-rounded native integers.
 // The first N terms are enclosed term by term. Since |z| <= 1/3,
 // the remaining tail is at most (9/4)*3^(-2N-1), strictly below
 // 2^(-work) for N = floor(work/3)+4.
@@ -3332,8 +3332,7 @@ Interval log_series(const Fraction& z, unsigned long work) {
     const BigUnsigned z_lower = quot(shift_left(num.magnitude(), shift), den);
     const BigUnsigned z_upper = add(z_lower, BigUnsigned(1u));
 
-    // Match GMP's exact floor/ceil endpoints. Only the initial fraction
-    // import and final Fraction construction use the legacy GMP carrier.
+    // Match exact floor/ceil endpoints using integer quotient/remainder.
     // Every fixed-point product, power, integer division and sum below
     // operates on reusable native caller-owned limb buffers.
     Words power_lo(z_lower.limbs().begin(), z_lower.limbs().end());
@@ -3468,7 +3467,8 @@ Interval log_interval(const FloatMP& binary, unsigned long work) {
 // The common case is decided from base-2 bit lengths without creating
 // even a native multiprecision temporary. When their bit lengths match,
 // compare the actual native limbs; this is the only ambiguous case.
-// GMP is touched only to read the not-yet-migrated Fraction carrier.
+// The exact Rational endpoints are already native; compare their integer
+// components without constructing a shifted Rational temporary.
 bool within_dyadic_window(const Fraction& value, unsigned long binary_shift) {
     if (value.sign() == 0)
         return true;
@@ -3503,10 +3503,9 @@ bool exp_inside_half_window(const Fraction& delta, unsigned long work) {
 // Convert a signed certified rational endpoint to an exact outward
 // dyadic quotient. Positive floor/ceil use quotient/remainder directly;
 // for negative endpoints the direction of magnitude rounding reverses.
-// This is a temporary boundary import until Fraction itself is native.
-// Import one GMP-backed exact endpoint, but keep the integer quotient
-// and its sign native. This avoids importing the result back out of a
-// Fraction when a cached centered correction needs integer bounds.
+// Convert one exact Rational endpoint to an outward dyadic integer while
+// keeping the quotient and sign native. This avoids constructing a second
+// Rational when a cached centered correction needs integer bounds.
 Integer outward_dyadic_integer(const Fraction& exact,
                                unsigned long bits,
                                bool round_toward_positive) {
@@ -3612,7 +3611,7 @@ Interval log_half_centered_interval(const Fraction& delta,
         const Interval negative_center{
             Fraction{} - certified_log_two.upper,
             Fraction{} - certified_log_two.lower};
-        // The helper rounds interval endpoints outward by exact GMP
+        // The helper rounds interval endpoints outward by exact integer
         // floor/ceiling, including for negative values.
         cache.negative_log_two = exp_outward_dyadic(
             negative_center, work + 24ul);
@@ -3776,7 +3775,8 @@ std::pair<Interval, Interval> small_sine_cosine(const Fraction& x,
     scaled_product(argument_words, argument_words, square);
 
     // When both functions are requested, derive cosine from the sine
-    // enclosure; retain its native endpoints to avoid GMP round-trips.
+    // enclosure; retain its native integer endpoints without converting
+    // them through the general Rational representation.
     BigUnsigned sine_lower_nonnegative, sine_upper_nonnegative;
     const auto series = [&](bool sine) -> Interval {
         const auto start = sine ? argument.limbs() : scale.limbs();
@@ -3956,7 +3956,7 @@ std::pair<Interval, Interval> centered_trigonometric_dyadic(
 
     // floor or ceil of coefficient*n / 2^k. There are only two
     // products per requested function. Both share the same scratch;
-    // no GMP product/division or canonical Rational is constructed.
+    // no general Rational product or division is constructed.
     const auto multiply_outward = [&](const Integer& coefficient,
                                       bool round_toward_positive) -> Integer {
         const bool negative = coefficient.negative() != delta_numerator.negative();
@@ -4022,10 +4022,10 @@ bool sufficiently_near_half(const Fraction& delta, unsigned long work) {
 
 // Evaluate atan(x) for |x| <= 1/2 as an alternating Taylor series
 // within the arbitrary-precision series framework described in \cite BrentZimmermann2010.
-// All intermediates are GMP fixed-point integers: rounding each positive
-// power and each term outward yields an enclosure of the partial sum.
+// All intermediates are native fixed-point limb integers: rounding each
+// positive power and each term outward yields an enclosure of the partial sum.
 // The alternating remainder has the sign of the first omitted term and
-// magnitude bounded by that term. No GMP rational is allocated per term.
+// magnitude bounded by that term. No general Rational object is allocated per term.
 Interval small_atan(const Fraction& x, unsigned long work) {
     if (x.sign() == 0) {
         return point(Fraction{});
