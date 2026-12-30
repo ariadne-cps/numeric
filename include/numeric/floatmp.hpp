@@ -506,16 +506,28 @@ class Float<MultiplePrecision> {
         }
         return get_d_general();
     }
-    /** @brief Return the literal representation. */
+    /** @brief Return a decimal representation using the active rounding mode.
+     *  @details The number of significant decimal digits is derived from the
+     *  binary precision as \c precision()/3 + 4.
+     */
     std::string literal() const;
-    /** @brief Return the literal representation. */
+    /** @brief Return a decimal representation using an explicit rounding mode.
+     *  @details Uses the same precision-derived number of significant decimal
+     *  digits as \c literal().
+     */
     std::string literal(RoundingModeType mode) const;
     static Nat output_places;
     /** @brief Set the output places. */
     static void set_output_places(Nat places);
-    /** @brief Print the value. */
+    /** @brief Print the value with a fixed number of digits after the decimal point.
+     *  @details Rounds according to \a mode; this is a decimal formatting
+     *  operation and does not change the stored FloatMP value.
+     */
     friend std::string print(const FloatMP& x, DecimalPlaces places, RoundingModeType mode);
-    /** @brief Print the value. */
+    /** @brief Print the value with a requested number of significant decimal digits.
+     *  @details Rounds according to \a mode; non-finite values and zero use
+     *  their dedicated textual representations.
+     */
     friend std::string print(const FloatMP& x, DecimalPrecision figures, RoundingModeType mode);
     /** @brief Write the value to the output stream. */
     friend OutputStream& write(OutputStream& out, const FloatMP& x, DecimalPlaces places, RoundingModeType mode);
@@ -923,9 +935,16 @@ class Float<MultiplePrecision> {
         const Comparison c = cmp(a, b);
         return c == Comparison::GREATER || c == Comparison::EQUAL;
     }
-    /** @brief Write the value to the output stream. */
+    /** @brief Write the exact value to the output stream.
+     *  @details Uses the exact Rational representation (integer or numerator
+     *  over denominator), not the rounded decimal \c literal() representation.
+     */
     friend OutputStream& operator<<(OutputStream& os, const FloatMP& x);
-    /** @brief Read the value from the input stream. */
+    /** @brief Read a decimal or scientific-notation value from the input stream.
+     *  @details Parses the decimal input exactly, then rounds once to the
+     *  destination precision using nearest-even, independently of the active
+     *  FloatMP rounding mode. Invalid tokens set the stream's \c failbit.
+     */
     friend InputStream& operator>>(InputStream& is, FloatMP& x);
     /** @brief Test whether the operands have the same representation. */
     friend bool same(const FloatMP& a, const FloatMP& b) { return a == b; }
