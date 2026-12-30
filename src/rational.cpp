@@ -355,6 +355,12 @@ Integer exact_quotient(const Integer& n, const BigUnsigned& d) {
 // borrowing each original operand whenever its divisor is one.
 // quot(x,1) would materialize a full BigUnsigned copy unnecessarily;
 // make the decision independently for each factor.
+/** @brief Multiply two exact magnitudes after cross-cancellation.
+ *  @details Pairwise GCD cancellation before multiplication limits
+ *  intermediate growth in exact rational products and quotients
+ *  \cite Knuth1997. The bounded-limb stack kernel and dispatch thresholds
+ *  are Ariadne-specific implementation choices.
+ */
 BigUnsigned multiply_cancelled(const BigUnsigned& lhs, const BigUnsigned& lhs_divisor,
                                const BigUnsigned& rhs, const BigUnsigned& rhs_divisor) {
     const bool left_unit = unsigned_is_one(lhs_divisor);
@@ -435,6 +441,14 @@ class FiniteOperations<Rational> {
         r._kind = Rational::Kind::FINITE;
     }
 
+    /** @brief Add or subtract canonical rational values.
+     *  @details The algorithm first removes the common factor of the input
+     *  denominators, forms the cross-sum numerator, and then removes any
+     *  remaining common factor between that numerator and the denominator
+     *  gcd. These exact GCD reductions are classical rational arithmetic
+     *  \cite Knuth1997. Sparse-radix GCD, alias-safe storage and the
+     *  ownership-transfer paths are Ariadne-specific optimizations.
+     */
     static Void add_sub(Rational& r, const Rational& a, const Rational& b, bool subtract) {
         if (a._numerator.magnitude().is_zero()) {
             r = subtract ? reduced(integer_neg(b._numerator), b._denominator) : b;

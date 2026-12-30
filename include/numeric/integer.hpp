@@ -62,6 +62,9 @@ struct IsNumber<Int> : True {};
 
 //! \ingroup NumericModule
 //! \brief Arbitrarily-sized integers.
+//! \details Integers use a canonical signed-magnitude representation: the
+//! sign is stored separately from a nonnegative BigUnsigned magnitude, and
+//! zero is never negative. Magnitude arithmetic is delegated to BigUnsigned.
 //! \sa Natural, Dyadic, Decimal, Rational, Real
 class Integer {
   private:

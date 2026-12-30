@@ -24,7 +24,11 @@
 
 /** @file numeric/rounding.hpp
  *  @brief Functions to set and retrieve the processor rounding mode.
- *  May be platform-dependent.
+ *  @details The nearest, toward-zero, downward and upward rounding directions
+ *  follow the IEEE 754 floating-point standard \cite IEEE7542019. Ariadne's
+ *  approximate-rounding tag is an additional policy, not an IEEE rounding
+ *  direction. The implementation selects a platform-specific floating-point
+ *  environment interface.
  */
 
 #ifndef ARIADNE_ROUNDING_HPP
@@ -206,9 +210,9 @@ namespace Ariadne {
 typedef rounding_mode_t BuiltinRoundingModeType;
 //! \brief The floating-point environment value for rounding arithmetic to the nearest exactly-representable value.
 extern const BuiltinRoundingModeType ROUND_TO_NEAREST;
-//! \brief The floating-point environment value for upwards-rounded arithmetic.
+//! \brief The floating-point environment value for downward-rounded arithmetic.
 extern const BuiltinRoundingModeType ROUND_DOWNWARD;
-//! \brief The floating-point environment value for downwards-rounded arithmetic.
+//! \brief The floating-point environment value for upward-rounded arithmetic.
 extern const BuiltinRoundingModeType ROUND_UPWARD;
 //! \brief The floating-point environment value for rounding arithmetic to zero.
 extern const BuiltinRoundingModeType ROUND_TOWARD_ZERO;

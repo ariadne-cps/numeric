@@ -58,10 +58,12 @@ class InfinityException : public std::runtime_error {
   public:
     using std::runtime_error::runtime_error;
 };
-// Exact finite value: coefficient / 2^denominator_exponent.
-// Canonical form has no factor of two in the coefficient if exponent>0.
-// GMP is deliberately absent from representation and arithmetic.
-/** @brief Exact rational number whose denominator is a power of two. */
+//! \ingroup NumericModule
+//! \brief Exact rational number whose denominator is a power of two.
+//! \details A finite value is stored as an integer coefficient divided by
+//! \(2^e\). The representation is canonical: when \(e>0\), the coefficient
+//! is odd. Non-finite values have explicit tagged representations. The
+//! arithmetic uses Numeric's native Integer and BigUnsigned types.
 class Dyadic {
     static Writer<Dyadic> _default_writer;
 

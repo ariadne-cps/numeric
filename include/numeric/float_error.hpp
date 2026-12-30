@@ -46,7 +46,10 @@
 namespace Ariadne {
 
 //! \ingroup NumericModule
-//! \brief Floating-point upper bounds for positive real numbers, suitable for use as an upper bound for an error in a metric space.
+//! \brief Floating-point upper bounds for positive real numbers, suitable for bounding an error in a metric space.
+//! \details An Error is a nonnegative upper bound on the absolute error of a
+//! floating-point approximation. Its arithmetic uses directed upper-bound
+//! operations so that the represented quantity remains a valid error bound.
 //! \sa FloatDP, Float, UpperBound.
 template<class F>
 class Error

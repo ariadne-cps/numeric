@@ -39,7 +39,10 @@
 namespace Ariadne {
 
 //! \ingroup NumericModule
-//! \brief A decimal number.
+//! \brief An exact decimal number.
+//! \details A finite value is represented as an integer coefficient divided
+//! by a power of ten. Canonicalization removes trailing factors of ten from
+//! the coefficient while reducing the decimal exponent.
 //! \sa Integer, Dyadic, Rational, Real
 class Decimal {
   public:

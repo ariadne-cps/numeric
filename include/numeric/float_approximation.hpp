@@ -40,7 +40,7 @@
 namespace Ariadne {
 
 //! \ingroup NumericModule
-//! \brief Floating point number approximations to real numbers supporting approxiamate arithmetic.
+//! \brief Floating-point approximations to real numbers supporting approximate arithmetic.
 //! \details
 //! The \c Approximation<F> class represents approximate floating-point numbers.
 //! Operations are performed approximately, with no guarantees on the output.
