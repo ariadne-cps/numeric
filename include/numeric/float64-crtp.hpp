@@ -23,9 +23,11 @@
  */
 
 /** @file numeric/float64-crtp.hpp
- *  @brief Declarations and utilities for float64 crtp in Ariadne Numeric.
+ *  @brief Historical CRTP floating-point prototype; the supported FloatDP API is documented in floatdp.hpp.
  */
 
+// Keep historical declarations out of the current API model used by Doxygen.
+#ifndef DOXYGEN
 #ifndef ARIADNE_FLOAT64_HPP
 #define ARIADNE_FLOAT64_HPP
 
@@ -686,3 +688,4 @@ FloatDP cast_raw(const FloatDPApproximation&);
 } // namespace Ariadne
 
 #endif
+#endif // DOXYGEN

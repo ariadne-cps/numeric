@@ -121,7 +121,7 @@ class FloatBallFactory : public FloatFactory<PR> {
     /** @brief Construct a compatible object from the supplied value and characteristics. */
     FloatBall<PR, PRE> create(const Integer& y);
     /** @brief Construct a compatible object from the supplied value and characteristics. */
-    PositiveFloatBall<PR, PRE> create(const PositiveNumber<ValidatedTag>& y);
+    PositiveFloatBall<PR, PRE> create(const PositiveValidatedNumber& y);
 };
 
 template<class Y, class PR>

@@ -23,9 +23,11 @@
  */
 
 /** @file numeric/flt64.hpp
- *  @brief Declarations and utilities for flt64 in Ariadne Numeric.
+ *  @brief Historical Flt64 prototype; the supported FloatDP API is documented in floatdp.hpp.
  */
 
+// Keep historical declarations out of the current API model used by Doxygen.
+#ifndef DOXYGEN
 #ifndef ARIADNE_FLT64_HPP
 #define ARIADNE_FLT64_HPP
 
@@ -390,3 +392,4 @@ Flt64 div_opp(Flt64 x, Flt64 y);
 } // namespace Ariadne
 
 #endif
+#endif // DOXYGEN
