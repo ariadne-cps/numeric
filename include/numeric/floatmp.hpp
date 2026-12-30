@@ -265,7 +265,7 @@ class Float<MultiplePrecision> {
     Exponent _exponent = 0;
     Kind _kind = Kind::Finite;
     bool _negative = false;
-    /** @brief Return the d general. */
+    /** @brief Convert to binary64 using the active FloatMP rounding mode. */
     double get_d_general() const;
 
     /** @brief Validate the stored precision before constructing a value. */
@@ -444,8 +444,11 @@ class Float<MultiplePrecision> {
     /** @brief Construct a \c Float from n, mode, precision. */
     Float(const Rational& n, RoundingModeType mode, PrecisionType precision);
     //! Round an exact signed native numerator/denominator once.
-    //! No canonical Rational intermediate (which would incur GCD).
-    //! A zero denominator throws std::domain_error.
+    /** @brief Round an exact signed integer ratio to the selected precision.
+     *  @details Performs one rounding directly from the native numerator and
+     *  denominator, without first constructing and canonicalizing a Rational.
+     *  A zero denominator throws \c std::domain_error.
+     */
     static FloatMP from_ratio(const Integer& numerator,
                               const Integer& denominator,
                               RoundingModeType mode, PrecisionType precision);
@@ -453,11 +456,27 @@ class Float<MultiplePrecision> {
     explicit Float(const Rational& n, PrecisionType precision)
         : Float(n, ROUND_TO_NEAREST, precision) {
     }
-    /** @brief Convert to rational. */
+    /** @brief Convert to an exact rational.
+     *  @details Finite values are converted without rounding, and the
+     *  infinity and NaN categories are preserved. Extreme exponents may
+     *  require large materialized numerator or denominator integers; checked
+     *  shift and allocation failures are propagated rather than approximating.
+     */
     explicit operator Rational() const;
-    /** @brief Convert to dyadic. */
+    /** @brief Convert to an exact dyadic value.
+     *  @details The binary exponent is retained as denominator metadata for
+     *  negative exponents, without materializing the power-of-two denominator.
+     *  Positive exponents shift the numerator magnitude. Special values are
+     *  preserved; an exponent that cannot fit the dyadic metadata type fails
+     *  through the checked conversion.
+     */
     explicit operator Dyadic() const;
-    /** @brief Convert to a built-in double. */
+    /** @brief Convert to a built-in binary64 \c double.
+     *  @details Uses the current FloatMP rounding mode. Finite values may be
+     *  rounded, overflow to infinity, or underflow to a subnormal or signed
+     *  zero. Exactly representable values are returned exactly; NaN and
+     *  infinity are preserved.
+     */
     double get_d() const {
         if constexpr (sizeof(double) == sizeof(std::uint64_t) &&
                       std::numeric_limits<double>::is_iec559 &&
