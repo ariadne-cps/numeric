@@ -160,6 +160,12 @@ using FloatMP = Float<MultiplePrecision>;
 // Numeric's native BigUnsigned, Integer and Rational representations.
 /** @ingroup NumericModule
  *  @brief Floating-point number parameterized by its precision representation.
+ *  @details A finite value stores a sign, a native \c BigUnsigned significand
+ *  and a signed 64-bit binary exponent. The number of retained significant
+ *  bits is selected at runtime. Arithmetic supports rounding to nearest with
+ *  ties to even, downward, upward and toward zero, following the corresponding
+ *  IEEE 754 rounding conventions \cite IEEE7542019. The precision and exponent
+ *  representation are native to Ariadne; this is not an IEEE interchange format.
  */
 template<>
 class Float<MultiplePrecision> {

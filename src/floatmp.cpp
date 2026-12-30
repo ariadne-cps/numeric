@@ -29,9 +29,12 @@
  *  the Ziv refinement style \cite Ziv1991. The underlying arbitrary-precision
  *  arithmetic and series techniques are discussed by Brent and Zimmermann
  *  \cite BrentZimmermann2010. The Machin identity used for pi is attributed
- *  to John Machin in Jones's 1706 publication \cite Jones1706. Local argument
- *  reductions, cached linearizations and specialized short-precision paths
- *  are Ariadne-specific.
+ *  to John Machin in Jones's 1706 publication \cite Jones1706. The four
+ *  rounding directions and nearest/ties-to-even rule follow the corresponding
+ *  IEEE 754 conventions \cite IEEE7542019; FloatMP's runtime precision and
+ *  exponent representation do not claim IEEE interchange-format conformance.
+ *  Local argument reductions, cached linearizations and specialized
+ *  short-precision paths are Ariadne-specific.
  */
 
 #include "numeric/floatmp.hpp"
