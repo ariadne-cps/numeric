@@ -22,6 +22,15 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file double.cpp
+ *  @brief Certified elementary functions over the built-in binary64 type.
+ *  @details The correctly rounded square-root primitive follows the IEEE 754
+ *  arithmetic contract \cite IEEE7542019. The tanh path uses Ziv-style
+ *  refinement, accepting a result only when both rigorous fixed-point
+ *  endpoints round identically \cite Ziv1991. The Machin identity used for
+ *  pi is documented in Jones's 1706 publication \cite Jones1706.
+ */
+
 #include "numeric/double.hpp"
 
 #include <bit>
@@ -153,7 +162,7 @@ double sqrt_rnd(double x) {
     }
     ARIADNE_PRECONDITION(x >= 0.0);
 
-    // F4: binary64 sqrt is a correctly rounded IEEE-754 primitive.
+    // F4: binary64 sqrt is a correctly rounded IEEE-754 primitive \cite IEEE7542019.
     // FloatDP's explicit-mode wrapper already installs the requested
     // hardware rounding mode (with -frounding-math or /fp:strict);
     // Newton iteration here was both slower and harder to certify.
@@ -478,7 +487,7 @@ double tanh_positive_rnd(double x, rounding_mode_t mode) {
     }
 
     // Ziv refinement: the exact value is accepted only when both rigorous
-    // fixed-point endpoints round to the same binary64 result.
+    // fixed-point endpoints round to the same binary64 result \cite Ziv1991.
     for (std::size_t work = 96u;;) {
         const auto enclosure = tanh_fixed_interval(x, work);
         const double lower = tanh_round_fixed_positive(enclosure.lower, work, mode);
@@ -692,7 +701,7 @@ TanhFixedInterval trig_atan_reciprocal(unsigned base, const BigUnsigned& one) {
     return {std::move(lower), std::move(upper)};
 }
 
-// Machin's identity: pi/2 = 8 atan(1/5) - 2 atan(1/239).
+// Machin's identity: pi/2 = 8 atan(1/5) - 2 atan(1/239) \cite Jones1706.
 TanhFixedInterval trig_half_pi(const BigUnsigned& one) {
     const auto first = trig_atan_reciprocal(5u, one);
     const auto second = trig_atan_reciprocal(239u, one);

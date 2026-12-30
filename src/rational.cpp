@@ -22,6 +22,14 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file rational.cpp
+ *  @brief Exact rational arithmetic and conversions.
+ *  @details Finite rationals use canonical reduced numerator/denominator
+ *  representation. The long-double literal conversion uses a bounded
+ *  continued-fraction expansion \cite Khinchin1964; its coefficient limit
+ *  and final approximation check are local conversion policy.
+ */
+
 #include "rational.hpp"
 
 #include <algorithm>
@@ -1204,6 +1212,7 @@ Rational operator""_q(long double x) {
         return Rational(ExactDouble(sx));
     }
     // Compute the continued fraction expansion of x, storing coefficients in cf
+    // \cite Khinchin1964.
     // Stop if a coefficient is larger than max_cf_coef, since then the result
     //   is accurate to within 2^{-32}
     long double t = x;

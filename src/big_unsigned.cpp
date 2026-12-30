@@ -22,6 +22,16 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file big_unsigned.cpp
+ *  @brief Native unsigned multiprecision arithmetic.
+ *  @details Normalized multi-limb division is a variant of Knuth's Algorithm D
+ *  \cite Knuth1997. Balanced large products use Karatsuba multiplication
+ *  \cite KaratsubaOfman1962. The exact divide-and-conquer square-root
+ *  construction follows the SqrtRem method described by Brent and Zimmermann
+ *  \cite BrentZimmermann2010. Limb kernels, density gates, dispatch thresholds
+ *  and workspace management are Ariadne-specific implementation choices.
+ */
+
 #include "numeric/big_unsigned.hpp"
 
 #include <algorithm>
@@ -1475,7 +1485,7 @@ bool subtract_digit_product_x86_64(
 // subtraction was negative, the working window holds its two's
 // complement modulo B^(m+1). After adding the divisor back, a
 // nonzero high limb means the estimate is still too large.
-// Knuth's normalized estimate needs at most two such add-backs.
+// Knuth's normalized estimate needs at most two such add-backs \cite Knuth1997.
 void add_back_divisor(BigUnsigned::MutableLimbView window,
                       BigUnsigned::LimbView divisor) noexcept {
     using Limb = BigUnsigned::Limb;
@@ -1842,7 +1852,8 @@ void BigUnsigned::divexact_limb_into(LimbView a, Limb divisor, MutableLimbView q
     }
     const Limb odd = divisor >> shift;
     // The seed is an inverse modulo 32 for every odd residue. Each
-    // Newton step squares its error, giving 10,20,40,80 correct bits.
+    // Newton step squares its error, giving 10,20,40,80 correct bits
+    // \cite BrentZimmermann2010.
     Limb inverse = (3u * odd) ^ Limb { 2 };
     for (unsigned i = 0u; i < 4u; ++i) {
         inverse *= Limb{2} - odd * inverse;
@@ -3316,7 +3327,8 @@ BigUnsigned BigUnsigned::concat_sqrt_limbs(
 #endif
 
 // Divide-and-conquer square root (radix 2^k), with an optional final
-// remainder. Split n = high*B^2 + mid*B + low and recursively form
+// remainder. This is an exact SqrtRem-style construction described by
+// Brent and Zimmermann \cite BrentZimmermann2010. Split n = high*B^2 + mid*B + low and recursively form
 // sqrtrem(high)=(s,r). The trial digit q=floor((r*B+mid)/(2*s))
 // is at most B+1, and the true digit is < B. Clamp q to B-1,
 // then correct downward at most once using the exact residual.
@@ -3883,7 +3895,9 @@ BigUnsigned square_short_symmetric_diagnostic(const BigUnsigned& input) {
     return square(input);
 }
 
-// Portable, allocation-free Karatsuba implementation (formerly separate TU).
+// Portable, allocation-free Karatsuba implementation (formerly separate TU),
+// following Karatsuba and Ofman \cite KaratsubaOfman1962 and the
+// multiprecision implementation treatment in \cite BrentZimmermann2010.
 // Kept in the common arithmetic source alongside selected limb kernels.
 namespace {
 

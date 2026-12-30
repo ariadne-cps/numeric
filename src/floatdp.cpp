@@ -22,6 +22,16 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file floatdp.cpp
+ *  @brief Directed and correctly rounded binary64 arithmetic.
+ *  @details The addition residual uses the Moller--Knuth TwoSum
+ *  error-free transformation \cite Moller1965 \cite Knuth1997.
+ *  Fused multiply-add residuals use the IEEE 754 fused operation
+ *  \cite IEEE7542019; the exact subtraction fast path uses Sterbenz's
+ *  lemma \cite Sterbenz1974. The certified fast-path predicates and
+ *  fallback selection are specific to Ariadne.
+ */
+
 #include "numeric/floatdp.hpp"
 
 #include <algorithm>
@@ -87,6 +97,7 @@ double adjusted(double n, double residual, FloatDP::RoundingModeType mode) {
     }
     return n;
 }
+// Knuth's TwoSum error-free transformation; see also Moller \cite Moller1965 \cite Knuth1997.
 double two_sum_error(double a, double b, double s) {
     const double t = s - a;
     return (a - (s - t)) + (b - t);
@@ -127,8 +138,9 @@ bool exact_fma(FloatDP::RoundingModeType mode, double a, double b,
     if (!std::isnormal(r) || std::fabs(a) < certified_floor || std::fabs(b) < certified_floor || std::fabs(c) < certified_floor || std::fabs(r) < certified_floor)
         return false;
     // D8: Sterbenz guarantees c-r is exact if c and r have the same
-    // sign and are within a factor of two.  One further correctly
-    // rounded FMA then gives the sign of the exact a*b+c-r residual.
+    // sign and are within a factor of two \cite Sterbenz1974. One further
+    // correctly rounded FMA gives the exact residual sign; FMA is specified
+    // by IEEE 754 \cite IEEE7542019.
     // The existing 2^-400 gate keeps every nonzero residual normal
     // or representable subnormal, so zero cannot hide underflow.
     if ((r > 0.0 && c > 0.0) || (r < 0.0 && c < 0.0)) {

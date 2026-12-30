@@ -96,7 +96,8 @@ inline std::int64_t floatmp_exponent_from_bit_length(std::size_t bit_count) {
 }
 
 // The precision tag is deliberately independent of independent exact arithmetic types.
-/** @brief Runtime-selected binary precision for multiprecision arithmetic. */
+//! \ingroup NumericModule
+//! \brief Runtime-selected binary precision for multiprecision arithmetic.
 class MultiplePrecision {
     std::size_t _bits;
 
@@ -157,7 +158,9 @@ using FloatMP = Float<MultiplePrecision>;
 // A finite nonzero value is (-1)^negative * significand * 2^exponent,
 // with precisely precision significant bits and a native BigUnsigned
 // significand. GMP remains only at external legacy/interval boundaries.
-/** @brief Floating-point number parameterized by its precision representation. */
+/** @ingroup NumericModule
+ *  @brief Floating-point number parameterized by its precision representation.
+ */
 template<>
 class Float<MultiplePrecision> {
   public:

@@ -1,0 +1,11 @@
+/** \defgroup NumericModule Numeric
+ *  \brief Exact, floating-point, approximate and validated numeric types.
+ *  \details Provides integer and rational arithmetic, directed and
+ *  multiple-precision floating-point operations, generic numeric paradigms,
+ *  validated enclosures and constructive real-number computations.
+ */
+
+/** \defgroup UserNumericTypeSubModule User numeric types
+ *  \ingroup NumericModule
+ *  \brief Higher-level real-number types exposed to Ariadne applications.
+ */

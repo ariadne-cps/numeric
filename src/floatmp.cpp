@@ -22,6 +22,18 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file floatmp.cpp
+ *  @brief Native arbitrary-precision floating-point arithmetic.
+ *  @details Elementary functions are enclosed using exact rational interval
+ *  arithmetic and fixed-point series, with adaptive endpoint agreement in
+ *  the Ziv refinement style \cite Ziv1991. The underlying arbitrary-precision
+ *  arithmetic and series techniques are discussed by Brent and Zimmermann
+ *  \cite BrentZimmermann2010. The Machin identity used for pi is attributed
+ *  to John Machin in Jones's 1706 publication \cite Jones1706. Local argument
+ *  reductions, cached linearizations and specialized short-precision paths
+ *  are Ariadne-specific.
+ */
+
 #include "numeric/floatmp.hpp"
 
 #include <algorithm>
@@ -4005,7 +4017,8 @@ bool sufficiently_near_half(const Fraction& delta, unsigned long work) {
     return within_dyadic_window(delta, half_work);
 }
 
-// Evaluate atan(x) for |x| <= 1/2 as an alternating Taylor series.
+// Evaluate atan(x) for |x| <= 1/2 as an alternating Taylor series
+// within the arbitrary-precision series framework described in \cite BrentZimmermann2010.
 // All intermediates are GMP fixed-point integers: rounding each positive
 // power and each term outward yields an enclosure of the partial sum.
 // The alternating remainder has the sign of the first omitted term and
@@ -4116,7 +4129,7 @@ Interval pi_interval(unsigned long work) {
         return *cache.value;
     }
 
-    // Machin: pi = 16 atan(1/5) - 4 atan(1/239).
+    // Machin: pi = 16 atan(1/5) - 4 atan(1/239) \cite Jones1706.
     const Interval a = small_atan(Fraction(1L) / Fraction(5L), work);
     const Interval b = small_atan(Fraction(1L) / Fraction(239L), work);
     const Interval result = subtract(multiply(point(Fraction(16L)), a),
@@ -5128,7 +5141,8 @@ Interval evaluate(const Fraction& x, unsigned long work) {
 using IntervalEvaluator = Interval (*)(const Fraction&, unsigned long);
 
 // A result is returned only when all real values in its certified
-// enclosure round to exactly the same FloatMP. This includes directed
+// enclosure round to exactly the same FloatMP. This is Ziv-style adaptive
+// endpoint agreement \cite Ziv1991. It includes directed
 // rounding and correctly handles the nearest-even halfway boundaries.
 FloatMP certified(IntervalEvaluator evaluator, const Fraction& x,
                   FloatMP::RoundingModeType mode, FloatMP::PrecisionType precision,
