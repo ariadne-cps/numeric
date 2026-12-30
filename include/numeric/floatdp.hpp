@@ -103,9 +103,15 @@ typedef Float<DP> FloatDP;
 //! \ingroup NumericModule
 //! \brief Floating point numbers (double precision) using rounded arithmetic. Abbreviation \ref Ariadne::FloatDP "Flobber::FloatDP".
 //! \details
-//! The \c %FloatDP class represents floating-point numbers.
-//! Unless otherwise mentioned, operations on floating-point numbers are performed approximately, with no guarantees
-//! on the output.
+//! The \c %FloatDP class represents fixed-precision floating-point numbers
+//! using the platform's built-in \c double type (binary64 on supported
+//! targets). Its precision is fixed, unlike the runtime-selected precision
+//! of \c FloatMP. The binary64 representation and the standard directed
+//! rounding directions follow the corresponding IEEE 754 conventions
+//! \cite IEEE7542019. Ariadne's certified residual tests and fallback
+//! selection are implementation-specific and are documented at their source.
+//! Unless otherwise mentioned, operations on floating-point numbers are
+//! performed approximately, with no guarantees on the output.
 //!
 //! To implement <em>rounded arithmetic</em>, arithmetical operations of \c %FloatDP can be performed with guaranteed rounding by
 //! specifying \c _up and \c _down suffixes to arithmetical functions \c add, \c sub, \c mul and \c div.
@@ -115,7 +121,6 @@ typedef Float<DP> FloatDP;
 //!
 //! %Ariadne floating-point numbers can be constructed by conversion from built-in C++ types.
 //! Note that the value of a built-in floating-point value may differ from the mathematical value of the literal.
-//! \ingroup NumericModule
 //! For example, while <c>%FloatDP(3.25)</c> is represented exactly, <c>%FloatDP(3.3)</c> has a value of \f$3.2999999999999998224\ldots\f$.
 //! \note In the future, the construction of a \c %FloatDP from a string literal may be supported.
 //! \sa Float<MP>, Real, FloatBall, FloatBounds, FloatUpperBound, FloatLowerBound, FloatApproximation, FloatError
