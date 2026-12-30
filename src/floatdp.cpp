@@ -334,43 +334,43 @@ bool exact_pow_dispatch(FloatDP::RoundingModeType mode,
 
 } // namespace
 
-FloatDP FloatDP::_certified_add(RoundingModeType mode, FloatDP a, FloatDP b) {
+FloatDP Float<DP>::_certified_add(RoundingModeType mode, FloatDP a, FloatDP b) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_add(mode, a.dbl, b.dbl, r))
         return FloatDP(r);
     return _apply_rnd(&add_rnd, mode, a, b);
 }
-FloatDP FloatDP::_certified_sub(RoundingModeType mode, FloatDP a, FloatDP b) {
+FloatDP Float<DP>::_certified_sub(RoundingModeType mode, FloatDP a, FloatDP b) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_add(mode, a.dbl, -b.dbl, r))
         return FloatDP(r);
     return _apply_rnd(&sub_rnd, mode, a, b);
 }
-FloatDP FloatDP::_certified_mul(RoundingModeType mode, FloatDP a, FloatDP b) {
+FloatDP Float<DP>::_certified_mul(RoundingModeType mode, FloatDP a, FloatDP b) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_mul_dispatch(mode, a.dbl, b.dbl, r))
         return FloatDP(r);
     return _apply_rnd(&mul_rnd, mode, a, b);
 }
-FloatDP FloatDP::_certified_div(RoundingModeType mode, FloatDP a, FloatDP b) {
+FloatDP Float<DP>::_certified_div(RoundingModeType mode, FloatDP a, FloatDP b) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_div_dispatch(mode, a.dbl, b.dbl, r))
         return FloatDP(r);
     return _apply_rnd(&div_rnd, mode, a, b);
 }
-FloatDP FloatDP::_certified_fma(RoundingModeType mode, FloatDP a, FloatDP b, FloatDP c) {
+FloatDP Float<DP>::_certified_fma(RoundingModeType mode, FloatDP a, FloatDP b, FloatDP c) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_fma_dispatch(mode, a.dbl, b.dbl, c.dbl, r))
         return FloatDP(r);
     return _apply_rnd(&fma_rnd, mode, a, b, c);
 }
-FloatDP FloatDP::_certified_sqrt(RoundingModeType mode, FloatDP a) {
+FloatDP Float<DP>::_certified_sqrt(RoundingModeType mode, FloatDP a) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_sqrt(mode, a.dbl, r))
         return FloatDP(r);
     return _apply_rnd(&sqrt_rnd, mode, a);
 }
-FloatDP FloatDP::_certified_pow(RoundingModeType mode, FloatDP a, Nat n) {
+FloatDP Float<DP>::_certified_pow(RoundingModeType mode, FloatDP a, Nat n) {
     double r;
     if (get_rounding_mode() == ROUND_TO_NEAREST && exact_pow_dispatch(mode, a.dbl, n, r))
         return FloatDP(r);
@@ -381,25 +381,25 @@ Rounded<FloatDP>::Rounded(const Approximation<FloatDP>& x)
     : Rounded(x.raw()) {
 }
 
-FloatDP::Float(const ExactDouble& d, PrecisionType)
+Float<DP>::Float(const ExactDouble& d, PrecisionType)
     : FloatDP(d.get_d()) {
 }
 
-FloatDP::Float(const TwoExp& t, PrecisionType)
+Float<DP>::Float(const TwoExp& t, PrecisionType)
     : FloatDP(std::ldexp(1.0, t.exponent())) {
     ARIADNE_PRECONDITION(Dyadic(*this) == Dyadic(t));
 }
 
-FloatDP::Float(const Dyadic& w, PrecisionType)
+Float<DP>::Float(const Dyadic& w, PrecisionType)
     : FloatDP(w.get_d()) {
     ARIADNE_PRECONDITION(Dyadic(*this) == w || is_nan(w));
 }
 
-FloatDP::Float(const String& str, PrecisionType pr)
+Float<DP>::Float(const String& str, PrecisionType pr)
     : FloatDP(Dyadic(str), pr) {
 }
 
-FloatDP::Float(const Integer& x, RoundingModeType rnd, PrecisionType pr)
+Float<DP>::Float(const Integer& x, RoundingModeType rnd, PrecisionType pr)
     : FloatDP(Dyadic(x), rnd, pr) {
 }
 
@@ -526,22 +526,22 @@ double rounded_rational_value(const Rational& q, BuiltinRoundingModeType rnd) {
 
 } // namespace
 
-FloatDP::Float(const Dyadic& w, RoundingModeType rnd, PrecisionType)
+Float<DP>::Float(const Dyadic& w, RoundingModeType rnd, PrecisionType)
     : FloatDP(rounded_dyadic_value(w, rnd)) {
 }
 
-FloatDP::Float(const Decimal& dec, RoundingModeType rnd, PrecisionType pr)
+Float<DP>::Float(const Decimal& dec, RoundingModeType rnd, PrecisionType pr)
     : FloatDP(Rational(dec), rnd, pr) {
 }
 
-FloatDP::Float(const Rational& q, RoundingModeType rnd, PrecisionType)
+Float<DP>::Float(const Rational& q, RoundingModeType rnd, PrecisionType)
     : FloatDP(rounded_rational_value(q, rnd)) {
 }
 
 // Convert the exact FloatMP value directly at double precision with the
 // requested rounding. Preserve the non-finite cases and signed zero, which
 // are not faithfully represented by ordinary finite rational arithmetic.
-FloatDP::Float(const FloatMP& value, RoundingModeType rnd, PrecisionType pr)
+Float<DP>::Float(const FloatMP& value, RoundingModeType rnd, PrecisionType pr)
     : FloatDP(value.is_nan()    ? FloatDP::nan(pr)
               : value.is_inf()  ? FloatDP::inf(value.negative() ? Sign::NEGATIVE : Sign::POSITIVE, pr)
               : value.is_zero() ? FloatDP(ExactDouble(value.negative() ? -0.0 : 0.0), pr)
@@ -1435,16 +1435,16 @@ FloatDP tanh(FloatDP::RoundingModeType mode, FloatDP x) {
         return FloatDP(output);
     return FloatDP::_apply_rnd(&tanh_rnd, mode, x);
 }
-FloatDP::Float(const FloatDP& x, RoundingModeType, PrecisionType)
+Float<DP>::Float(const FloatDP& x, RoundingModeType, PrecisionType)
     : FloatDP(x) {
 }
 
-FloatDP& FloatDP::operator=(const ExactDouble& x) {
+FloatDP& Float<DP>::operator=(const ExactDouble& x) {
     this->dbl = x.get_d();
     return *this;
 }
 
-FloatDP& FloatDP::operator=(const Dyadic& w) {
+FloatDP& Float<DP>::operator=(const Dyadic& w) {
     if (is_finite(w)) {
         this->dbl = w.get_d();
         ARIADNE_PRECONDITION(*this == w);
@@ -1456,11 +1456,11 @@ FloatDP& FloatDP::operator=(const Dyadic& w) {
     return *this;
 }
 
-FloatDP::operator Dyadic() const {
+Float<DP>::operator Dyadic() const {
     return Dyadic(this->dbl);
 }
 
-FloatDP::operator Rational() const {
+Float<DP>::operator Rational() const {
     return Rational(ExactDouble(this->dbl));
 }
 
@@ -1500,7 +1500,7 @@ FloatDP atan_rnd(FloatDP x) {
     return FloatDP(atan_rnd(x.dbl));
 }
 
-FloatDP FloatDP::pi(BuiltinRoundingModeType rnd, DoublePrecision) {
+FloatDP Float<DP>::pi(BuiltinRoundingModeType rnd, DoublePrecision) {
     ARIADNE_PRECONDITION(rnd == ROUND_TO_NEAREST || rnd == ROUND_UPWARD || rnd == ROUND_DOWNWARD);
     if (rnd == ROUND_UPWARD) {
         return FloatDP(_pi_up);
@@ -1511,26 +1511,26 @@ FloatDP FloatDP::pi(BuiltinRoundingModeType rnd, DoublePrecision) {
     return FloatDP(_pi_near);
 }
 
-FloatDP::RoundingModeType FloatDP::get_rounding_mode() { return Ariadne::get_builtin_rounding_mode(); }
-Void FloatDP::set_rounding_mode(RoundingModeType rnd) {
+Float<DP>::RoundingModeType Float<DP>::get_rounding_mode() { return Ariadne::get_builtin_rounding_mode(); }
+Void Float<DP>::set_rounding_mode(RoundingModeType rnd) {
     ARIADNE_PRECONDITION(rnd == ROUND_TO_NEAREST || rnd == ROUND_DOWNWARD ||
                          rnd == ROUND_UPWARD || rnd == ROUND_TOWARD_ZERO);
     Ariadne::set_builtin_rounding_mode(rnd);
 }
-Void FloatDP::set_rounding_downward() { Ariadne::set_builtin_rounding_downward(); }
-Void FloatDP::set_rounding_upward() { Ariadne::set_builtin_rounding_upward(); }
-Void FloatDP::set_rounding_to_nearest() { Ariadne::set_builtin_rounding_to_nearest(); }
-Void FloatDP::set_rounding_toward_zero() { Ariadne::set_builtin_rounding_toward_zero(); }
+Void Float<DP>::set_rounding_downward() { Ariadne::set_builtin_rounding_downward(); }
+Void Float<DP>::set_rounding_upward() { Ariadne::set_builtin_rounding_upward(); }
+Void Float<DP>::set_rounding_to_nearest() { Ariadne::set_builtin_rounding_to_nearest(); }
+Void Float<DP>::set_rounding_toward_zero() { Ariadne::set_builtin_rounding_toward_zero(); }
 
-FloatDP::PrecisionType FloatDP::get_default_precision() { return FloatDP::PrecisionType(); }
-FloatDP::PrecisionType FloatDP::precision() const { return FloatDP::PrecisionType(); }
-Void FloatDP::set_precision(FloatDP::PrecisionType) {}
+Float<DP>::PrecisionType Float<DP>::get_default_precision() { return FloatDP::PrecisionType(); }
+Float<DP>::PrecisionType Float<DP>::precision() const { return FloatDP::PrecisionType(); }
+Void Float<DP>::set_precision(FloatDP::PrecisionType) {}
 
-FloatDP FloatDP::min(PrecisionType) { return FloatDP(std::numeric_limits<double>::min()); }
-FloatDP FloatDP::max(PrecisionType) { return FloatDP(std::numeric_limits<double>::max()); }
-FloatDP FloatDP::eps(PrecisionType) { return FloatDP(std::numeric_limits<double>::epsilon()); }
+FloatDP Float<DP>::min(PrecisionType) { return FloatDP(std::numeric_limits<double>::min()); }
+FloatDP Float<DP>::max(PrecisionType) { return FloatDP(std::numeric_limits<double>::max()); }
+FloatDP Float<DP>::eps(PrecisionType) { return FloatDP(std::numeric_limits<double>::epsilon()); }
 
-FloatDP FloatDP::inf(Sign sgn, PrecisionType) {
+FloatDP Float<DP>::inf(Sign sgn, PrecisionType) {
     switch (sgn) {
         case Sign::POSITIVE:
             return FloatDP(std::numeric_limits<double>::infinity());
@@ -1540,8 +1540,8 @@ FloatDP FloatDP::inf(Sign sgn, PrecisionType) {
             return FloatDP(std::numeric_limits<double>::quiet_NaN());
     }
 }
-FloatDP FloatDP::inf(PrecisionType pr) { return FloatDP::inf(Sign::POSITIVE, pr); }
-FloatDP FloatDP::nan(PrecisionType pr) { return FloatDP::inf(Sign::ZERO, pr); }
+FloatDP Float<DP>::inf(PrecisionType pr) { return FloatDP::inf(Sign::POSITIVE, pr); }
+FloatDP Float<DP>::nan(PrecisionType pr) { return FloatDP::inf(Sign::ZERO, pr); }
 
 Integer cast_integer(FloatDP x) {
     Dyadic w(x);
@@ -1606,13 +1606,13 @@ FloatMP native_binary64(const FloatDP& x) {
 }
 } // namespace
 
-String FloatDP::literal() const {
+String Float<DP>::literal() const {
     StringStream ss;
     write(ss, *this, DecimalPrecision(53), near);
     return ss.str();
 }
 
-String FloatDP::literal(RoundingModeType rnd) const {
+String Float<DP>::literal(RoundingModeType rnd) const {
     StringStream ss;
     write(ss, *this, DecimalPrecision(18), rnd);
     return ss.str();
@@ -1708,8 +1708,8 @@ InputStream& operator>>(InputStream& is, FloatDP& x) {
     return is;
 }
 
-Nat FloatDP::output_places = 16;
-Void FloatDP::set_output_places(Nat pl) { output_places = pl; }
+Nat Float<DP>::output_places = 16;
+Void Float<DP>::set_output_places(Nat pl) { output_places = pl; }
 
 Float32::operator FloatDP() const { return FloatDP(cast_exact((double)this->flt), dp); }
 

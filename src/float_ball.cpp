@@ -76,7 +76,7 @@ String class_name<Ball<FloatMP, FloatDP>>() { return "FloatMPDPBall"; }
 template<>
 String class_name<Ball<FloatMP, FloatMP>>() { return "FloatMPBall"; }
 
-Ball<FloatDP> FloatDP::pm(const Error<FloatDP>& e) const { return Ball<FloatDP>(*this, e); }
+Ball<FloatDP> Float<DP>::pm(const Error<FloatDP>& e) const { return Ball<FloatDP>(*this, e); }
 Ball<FloatMP, FloatMP> FloatMP::pm(const Error<FloatMP>& e) const { return Ball<FloatMP, FloatMP>(*this, e); }
 Ball<FloatMP, FloatDP> FloatMP::pm(const Error<FloatDP>& e) const { return Ball<FloatMP, FloatDP>(*this, e); }
 

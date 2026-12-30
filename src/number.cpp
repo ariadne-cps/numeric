@@ -82,7 +82,7 @@ FloatDPApproximation::operator ApproximateNumber() const { return ApproximateNum
 template<>
 FloatDPBounds::operator ValidatedNumber() const { return ValidatedNumber(new NumberWrapper<FloatDPBounds>(*this)); }
 // template<> FloatDPBall::operator ValidatedNumber() const { return ValidatedNumber(new NumberWrapper<FloatDPBall>(*this)); }
-FloatDP::operator ExactNumber() const { return ExactNumber(new NumberWrapper<FloatDP>(*this)); }
+Float<DP>::operator ExactNumber() const { return ExactNumber(new NumberWrapper<FloatDP>(*this)); }
 
 // template<> FloatDPError::operator ValidatedErrorNumber() const { return ValidatedErrorNumber(new NumberWrapper<FloatDPError>(*this)); }
 template<>

@@ -94,14 +94,24 @@ struct IsARawFloat<FloatMP> {
 template<class F>
 concept ARawFloat = IsARawFloat<F>::value;
 
+#ifdef DOXYGEN
 //! \ingroup NumericModule
-//! \brief The raw floating-point number type corresponding to precision \a PR.
+//! \name Type extraction
+//
+//!@{
+//! \brief The raw floating-point number type corresponding to precision \a PR. \ingroup NumericModule
+template<class PR>
+typedef RawFloatType;
+//! \brief The raw floating-point number type corresponding to precision \a PR. \ingroup NumericModule
+template<class PR>
+typedef RawFloat;
+//!@}
+#else
 template<class PR>
 using RawFloatType = Float<PR>;
-//! \ingroup NumericModule
-//! \brief Synonym for the raw floating-point number type corresponding to precision \a PR.
 template<class PR>
 using RawFloat = Float<PR>;
+#endif
 
 template<class F>
 class Rounded;
