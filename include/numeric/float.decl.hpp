@@ -247,8 +247,8 @@ using FloatType = typename FloatTypedef<P, PR, PRE>::Type;
 // template<class P, class PR, class PRE=PR> using Float = typename FloatTypedef<P,PR,PRE>::Type;
 // template<class P> using FloatDP=Float<P,DoublePrecision>;
 
-//! \relates Float<DP>
 //! \name Type synonyms for FloatDP based numbers.
+//! \ingroup FloatDPSubModule
 //!@{
 using FloatDP = Float<DoublePrecision>;                           //!< <p/>
 using FloatDPBall = FloatBall<DoublePrecision>;                   //!< <p/>
@@ -268,8 +268,8 @@ using PositiveFloatDPApproximation = PositiveFloatApproximation<DoublePrecision>
 
 //!@}
 
-//! \relates Float<MultiplePrecision>
 //! \name Type synonyms for FloatMP based numbers.
+//! \ingroup NumericModule
 //!@{
 using FloatMPDPBall = FloatBall<MultiplePrecision, DoublePrecision>;
 using FloatMPBall = FloatBall<MultiplePrecision>;

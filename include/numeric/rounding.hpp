@@ -202,9 +202,9 @@ inline rounding_mode_t get_builtin_rounding_mode() { return ROUND_TO_NEAREST; }
 
 namespace Ariadne {
 
-//!@{
 //! \ingroup NumericModule
 //! \name Rounding mode control
+//!@{
 
 //! \brief The rounding mode type used for builtin floating-point objects such as FloatDP. \ingroup NumericModule
 typedef rounding_mode_t BuiltinRoundingModeType;

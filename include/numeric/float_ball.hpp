@@ -579,7 +579,7 @@ class Ball
     friend Bool refines(const Ball<F, FE>& x1, const Ball<F, FE>& x2) {
         return add(up, (x1._v >= x2._v ? sub(up, x1._v, x2._v) : sub(up, x2._v, x1._v)), x1._e) <= x2._e;
     }
-    //! The common refinement of \a x1 and \x2. Requires \a x1 and \a x2 to be consistent.
+    //! The common refinement of \a x1 and \a x2. Requires \a x1 and \a x2 to be consistent.
     friend Ball<F, FE> refinement(const Ball<F, FE>& x1, const Ball<F, FE>& x2) {
         return Ball<F, FE>(refinement(Bounds<F>(x1), Bounds<F>(x2)), x1.error_precision());
     }
@@ -944,12 +944,12 @@ struct Operations<Ball<F, FE>> {
         return PositiveLowerBound<F>(max(F(0, x._v.precision()), sub(down, abs(x._v), x._e)));
     }
 
-    //! \related Bounds<F> \brief Strict greater-than comparison operator. Tests equality of represented real-point value.
+    //! \brief Test equality of represented real values through validated Bounds comparison.
     static ValidatedKleenean _eq(const Ball<F, FE>& x1, const Ball<F, FE>& x2) {
         return Bounds<F>(x1) == Bounds<F>(x2);
     }
 
-    //! \related Bounds<F> \brief Strict greater-than comparison operator. Tests equality of represented real-point value.
+    //! \brief Test strict less-than through validated Bounds comparison.
     static ValidatedKleenean _lt(const Ball<F, FE>& x1, const Ball<F, FE>& x2) {
         return Bounds<F>(x1) < Bounds<F>(x2);
     }

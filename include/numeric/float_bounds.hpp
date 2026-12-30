@@ -594,7 +594,7 @@ class Bounds
     friend Bool refines(const Bounds<F>& x1, const Bounds<F>& x2) {
         return x1._l >= x2._l && x1._u <= x2._u;
     }
-    //! The common refinement of \a x1 and \x2. Requires \a x1 and \a x2 to be consistent.
+    //! The common refinement of \a x1 and \a x2. Requires \a x1 and \a x2 to be consistent.
     friend Bounds<F> refinement(const Bounds<F>& x1, const Bounds<F>& x2) {
         return Bounds<F>(max(x1._l, x2._l), min(x1._u, x2._u));
     }
