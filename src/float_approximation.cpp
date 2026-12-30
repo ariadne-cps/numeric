@@ -40,12 +40,15 @@ template class Approximation<FloatDP>;
 // Native constructors are implemented in float_approximation.tpl.hpp.
 // Instantiate every constructor used by the complete FloatMP approximation
 // test suite, rather than suppressing its semantic regression coverage.
+// Linker instantiations of existing templates, not additional API declarations.
+//! \cond
 template Approximation<FloatMP>::Approximation(const Real &, MultiplePrecision);
 template Approximation<FloatMP>::Approximation(const ApproximateNumber &, MultiplePrecision);
 template Approximation<FloatMP>::Approximation(const LowerBound<FloatMP> &);
 template Approximation<FloatMP>::Approximation(const UpperBound<FloatMP> &);
 template Approximation<FloatMP>::Approximation(const Bounds<FloatMP> &);
 template Approximation<FloatMP>::Approximation(const Error<FloatMP> &);
+//! \endcond
 
 template<>
 String class_name<Approximation<FloatDP>>() { return "FloatDPApproximation"; }

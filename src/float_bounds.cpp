@@ -50,6 +50,8 @@ Bounds<FloatDP>::operator ValidatedNumber() const;
 template<>
 Bounds<FloatMP>::operator ValidatedNumber() const;
 
+// Linker instantiations of existing templates, not additional API declarations.
+//! \cond
 template class Bounds<FloatDP>;
 template Bounds<FloatDP> Operations<Bounds<FloatDP>>::_pi(DoublePrecision);
 template Bounds<FloatDP> Operations<Bounds<FloatDP>>::_sin(const Bounds<FloatDP> &);
@@ -87,6 +89,7 @@ template Bounds<FloatMP> Operations<Bounds<FloatMP>>::_mul(const FloatMP &, cons
 template Bounds<FloatMP> Operations<Bounds<FloatMP>>::_div(const Bounds<FloatMP> &, const FloatMP &);
 template Bounds<FloatMP> Operations<Bounds<FloatMP>>::_div(const FloatMP &, const Bounds<FloatMP> &);
 template InputStream &Operations<Bounds<FloatMP>>::_read(InputStream &, Bounds<FloatMP> &);
+//! \endcond
 
 template<>
 String class_name<Bounds<FloatDP>>() { return "FloatDPBounds"; }

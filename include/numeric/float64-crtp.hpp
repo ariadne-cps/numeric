@@ -64,10 +64,13 @@ FloatDPLowerBound operator""_l(long double);
 FloatDPUpperBound operator""_u(long double);
 FloatDPApproximation operator""_a(long double);
 
+// These redundant declarations are already documented in floatdp.hpp.
+//! \cond
 Void FloatDP::set_rounding_to_nearest();
 Void FloatDP::set_rounding_downward();
 Void FloatDP::set_rounding_upward();
 Void FloatDP::set_rounding_toward_zero();
+//! \endcond
 
 /** @brief Add the operand in place. */
 template<class N>

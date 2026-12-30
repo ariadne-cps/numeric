@@ -300,7 +300,7 @@ const RoundToNearest to_nearest = RoundToNearest();            //!< Round exact 
 const RoundUpward upward = RoundUpward();                      //!< Round exact answer upward to a representable value. Synonymous with \ref up. \ingroup NumericModule
 const RoundTowardZero toward_zero = RoundTowardZero();         //!< Round exact answer to a representable value at least as close to zero. \ingroup NumericModule
 const RoundApproximately approximately = RoundApproximately(); //!< Round exact answer to some close representable value, which need not be the nearest. Synonymous with \ref approx. \ingroup NumericModule
-using RoundApprox = RoundApproximately;                        //!< . \ingroup NumericModule
+using RoundApprox = RoundApproximately;                        //!< Shorthand for RoundApproximately. \ingroup NumericModule
 
 const RoundDownward down = downward;             //!< Round exact answer downward to a representable value. Synonymous with \ref downward. \ingroup NumericModule
 const RoundToNearest near = to_nearest;          //!< Round exact answer to a nearest representable value. Synonymous with \ref to_nearest. \ingroup NumericModule

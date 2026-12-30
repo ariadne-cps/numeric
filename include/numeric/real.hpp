@@ -121,16 +121,12 @@ class Real
     //!@{
     explicit Real(double) = delete; //!< Unsafe construction from a double is DEPRECATED
 
-#ifdef DOXYGEN
-    Real(Int n); //!< Convert from a builtin integer.
-#else
-    /** @brief Construct a \c Real from m. */
+    /** @brief Construct a real number from a built-in unsigned integer. */
     template<BuiltinUnsignedIntegral M>
     Real(M m);
-    /** @brief Construct a \c Real from n. */
+    /** @brief Construct a real number from a built-in signed integer. */
     template<BuiltinSignedIntegral N>
     Real(N n);
-#endif
     Real(ExactDouble d);     //!< Construct from a double-precision value representing a number exactly.
     Real(const Integer& n);  //!< Construct from an integer.
     Real(const Dyadic& d);   //!< Construct from a dyadic number \a d=p/2<sup>q</sup> for integers \a p, \a q.

@@ -50,14 +50,19 @@ namespace Ariadne {
 /** @brief Set the default rounding. */
 Void set_default_rounding();
 
+// These redundant declarations are already documented in floatdp.hpp.
+//! \cond
 Void FloatDP::set_rounding_to_nearest();
 Void FloatDP::set_rounding_downward();
 Void FloatDP::set_rounding_upward();
 Void FloatDP::set_rounding_toward_zero();
+//! \endcond
 
 typedef unsigned short RoundingModeType;
+//! \cond
 RoundingModeType FloatDP::get_rounding_mode();
 Void FloatDP::set_rounding_mode(RoundingModeType);
+//! \endcond
 
 extern const RoundingModeType ROUND_NEAR;
 extern const RoundingModeType ROUND_DOWN;

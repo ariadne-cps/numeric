@@ -37,6 +37,8 @@ OutputStream& Operations<FloatBall<DoublePrecision>>::_write(OutputStream& os, c
 template<>
 Ball<FloatDP, FloatDP>::Ball(const Real&, DoublePrecision);
 
+// Linker instantiations of existing templates, not additional API declarations.
+//! \cond
 template class Ball<FloatDP, FloatDP>;
 template Ball<FloatDP, FloatDP> Operations<Ball<FloatDP, FloatDP>>::_trunc(const Ball<FloatDP, FloatDP>&);
 template Ball<FloatDP, FloatDP> Operations<Ball<FloatDP, FloatDP>>::_trunc(const Ball<FloatDP, FloatDP>&, Nat);
@@ -65,6 +67,7 @@ template Ball<FloatMP, FloatMP> Operations<Ball<FloatMP, FloatMP>>::_trunc(const
 template Ball<FloatMP, FloatMP> Operations<Ball<FloatMP, FloatMP>>::_trunc(const Ball<FloatMP, FloatMP>&, Nat);
 template Integer Operations<Ball<FloatMP, FloatMP>>::_cast_integer(const Ball<FloatMP, FloatMP>&);
 template InputStream& Operations<Ball<FloatMP, FloatMP>>::_read(InputStream&, Ball<FloatMP, FloatMP>&);
+//! \endcond
 
 template<>
 String class_name<Ball<FloatDP>>() { return "FloatDPBall"; }
