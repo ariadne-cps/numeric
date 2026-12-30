@@ -40,9 +40,19 @@ namespace Ariadne {
 
 //! \ingroup NumericModule
 //! \brief An exact decimal number.
-//! \details A finite value is represented as an integer coefficient divided
-//! by a power of ten. Canonicalization removes trailing factors of ten from
-//! the coefficient while reducing the decimal exponent.
+//! \details A finite value is represented exactly as an integer coefficient
+//! \f$p\f$ divided by \f$10^q\f$. The explicit \c Decimal(p,q) constructor
+//! preserves the supplied scale; canonical form is not guaranteed after every
+//! operation. String and built-in-double conversions, and selected arithmetic
+//! operations, remove trailing factors of ten from the coefficient.
+//!
+//! The string constructor parses fixed-point decimal notation with an optional
+//! sign and at most one decimal point; exponent notation and other characters
+//! are rejected. The conversion from \c double is approximate: it constructs
+//! a nine-significant-digit decimal approximation and rejects inputs whose
+//! relative approximation error is at least \f$10^{-15}\f$. The resulting
+//! \c Decimal value itself is exact.
+//!
 //! \sa Integer, Dyadic, Rational, Real
 class Decimal {
   public:
@@ -61,17 +71,19 @@ class Decimal {
     //! \brief Construct from a builtin integral type.
     template<BuiltinIntegral N>
     Decimal(N n);
-    //! \brief Construct from a double-precision floating-point number representation.
+    //! \brief Construct a nine-significant-digit decimal approximation of a double.
+    //! The relative approximation error must be below 1e-15 or construction throws.
     explicit Decimal(double d);
-    //! \brief Construct from a string representation.
+    //! \brief Parse an exact fixed-point decimal string.
+    //! An optional sign and one decimal point are accepted; exponent notation is not.
     explicit Decimal(const String&);
     //! \brief Convert from a dyadic.
     Decimal(const Dyadic&);
-    //! \brief Convert to a rational number.
+    //! \brief Convert the stored coefficient/scale pair exactly to a rational.
     operator Rational() const;
     //! \brief Convert to an generic number.
     operator ExactNumber() const;
-    //! \brief A string literal
+    //! \brief Return the exact fixed-point decimal representation.
     String literal() const;
 
     //! \name Arithmetic operators
@@ -80,8 +92,8 @@ class Decimal {
     friend Decimal operator-(const Decimal& d);                      //!< Unary minus \a -d.
     friend Decimal operator+(const Decimal& d1, const Decimal& d2);  //!< Plus \a d1+d2.
     friend Decimal operator-(const Decimal& d1, const Decimal& d2);  //!< Minus \a d1-d2.
-    friend Decimal operator*(const Decimal& d1, const Decimal& d2);  //!< Times \a d1*d2.
-    friend Rational operator/(const Decimal& d1, const Decimal& d2); //!< Divides \a d1/d2, yielding a rational.
+    friend Decimal operator*(const Decimal& d1, const Decimal& d2);  //!< Times \a d1*d2; preserves the product scale without canonicalizing.
+    friend Rational operator/(const Decimal& d1, const Decimal& d2); //!< Divides \a d1/d2 exactly, yielding a rational.
     friend Decimal& operator+=(Decimal& d1, const Decimal& d2);      //!< Inplace plus \a d1:=d1+d2.
     //!@}
 
