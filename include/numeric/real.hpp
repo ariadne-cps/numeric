@@ -79,8 +79,10 @@ class RealInterface;
 //! \brief %Real number type \f$\R\f$ supporting elementary functions, comparisons and limits.
 //! \details Effectively computable real numbers can be computed to arbitrary given accuracy as a (dyadic) rational approximation;
 //! equivalently, as arbitrarily tight (dyadic) rational intervals.
-//! They can be given as fast-converging Cauchy sequence of (dyadic) rationals,
-//! or as a nested sequence of nested (dyadic) rational intervals whose intersection is the number itself.
+//! They can be given as fast-converging Cauchy sequences of (dyadic) rationals,
+//! or as nested sequences of (dyadic) rational intervals whose intersection is the number itself.
+//! These are standard computable-analysis representations; see \cite Weihrauch2000.
+//! The expression graph and effort policy are specific to Ariadne.
 //!
 //! \b Example
 //! The follow code creates a real number, computes it to an accuracy of 128 binary digits, a
@@ -107,7 +109,7 @@ class Real
     Real();                                                 //!< Default constructor yields the integer \c 0 as a real number.
     explicit Real(SharedPointer<const Interface>);          //!< Construct from any class implementing the real number interface.
     explicit Real(const ConvergentSequence<DyadicBounds>&); //!< Construct from a sequence of dyadic bounds converging to a singleton intersection.
-    explicit Real(const FastCauchySequence<Dyadic>&);       //!< Construct from a fast convergent sequence of dyadic numbers i.e. \f$|w_m-w_n|\leq 2 ^\min(m,n)\f$.
+    explicit Real(const FastCauchySequence<Dyadic>&);       //!< Construct from a fast convergent sequence of dyadic numbers, i.e. \f$|w_m-w_n|\leq 2^{-\min(m,n)}\f$.
     //!@}
 
     //! \name Conversion operators

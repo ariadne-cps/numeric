@@ -22,6 +22,14 @@
  *  along with Ariadne Numeric.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file real.cpp
+ *  @brief Lazy expression and limit implementations for effective real numbers.
+ *  @details Real values are evaluated to dyadic enclosures at a requested
+ *  accuracy or effort. Fast Cauchy and nested-interval representations are
+ *  standard in computable analysis \cite Weihrauch2000; the expression-node
+ *  representation and effort schedule are specific to Ariadne.
+ */
+
 #include <limits>
 #include <stdexcept>
 

@@ -413,7 +413,7 @@ class BigUnsigned {
     friend BigUnsigned square(const BigUnsigned& a);
 
     //! Floor integer square root, returning the unique r with r*r <= a < (r+1)*(r+1).
-    //! Zero maps to zero; does not mutate its input and never uses GMP.
+    //! Zero maps to zero; does not mutate its input and uses native limbs.
     friend BigUnsigned isqrt(const BigUnsigned& a);
     //! Exact unsigned square root and remainder: a = root*root + remainder,
     //! with remainder <= 2*root. Both results are canonical and independently
@@ -429,19 +429,34 @@ class BigUnsigned {
     friend BigUnsigned from_decimal(std::string_view digits);
 };
 
+//! \ingroup NumericModule
 //! Exact floor square root of an arbitrary nonnegative magnitude.
+//! \details Uses the divide-and-conquer SqrtRem construction described by
+//! Brent and Zimmermann \cite BrentZimmermann2010; workspace and dispatch
+//! choices are specific to Ariadne.
 BigUnsigned isqrt(const BigUnsigned& a);
 
+//! \ingroup NumericModule
 //! Exact root and remainder for n = root^2 + remainder, 0 <= remainder <= 2*root.
+//! \details Uses the divide-and-conquer SqrtRem construction described by
+//! Brent and Zimmermann \cite BrentZimmermann2010; workspace and dispatch
+//! choices are specific to Ariadne.
 std::pair<BigUnsigned, BigUnsigned> sqrtrem(const BigUnsigned& a);
 
+//! \ingroup NumericModule
 //! Euclidean greatest common divisor of unsigned magnitudes.
 //! gcd(0,0) is zero. Borrows its inputs for the initial Euclidean step.
+//! \details Uses the classical Euclidean algorithm \cite Knuth1997. Prefix
+//! cancellation, quotient-one/two subtraction and scalar-tail paths are
+//! Ariadne-specific optimizations.
 BigUnsigned gcd(const BigUnsigned& a, const BigUnsigned& b);
 
+//! \ingroup NumericModule
 //! Exact unsigned power; exponent zero returns one, including 0^0.
 //! Bounded results use local alternating limb buffers; larger
 //! powers retain arbitrary-size owning exponentiation by squaring.
+//! \details Exponentiation by squaring is described in \cite Knuth1997;
+//! buffer strategies and dispatch are Ariadne-specific.
 BigUnsigned pow(const BigUnsigned& base, std::uint64_t exponent);
 
 //! Parse nonempty ASCII decimal digits into a canonical magnitude.

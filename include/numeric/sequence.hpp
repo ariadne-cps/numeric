@@ -41,7 +41,9 @@ class Natural;
 class Dyadic;
 class Rational;
 class Real;
-/** @brief Associated type definitions for completion. */
+/** @ingroup NumericModule
+ *  @brief Associated type definitions for completion.
+ */
 template<class Y>
 struct CompletionTypedef;
 /** @brief Associated type definitions for completion. */
@@ -62,6 +64,7 @@ struct CompletionTypedef<Real> {
 template<class Y>
 using CompletionType = typename CompletionTypedef<Y>::Type;
 
+//! \ingroup NumericModule
 //! \brief A function \f$\mathbb{N} \to X\f$.
 template<class X>
 class Sequence {
@@ -74,6 +77,7 @@ class Sequence {
     X operator[](const Natural& n) const { return _fn(n); }
 };
 
+//! \ingroup NumericModule
 //! \brief A convergent sequence in \f$X\f$, with no further information about the convergence rate
 template<class X>
 class ConvergentSequence : public Sequence<X> {
@@ -84,7 +88,8 @@ class ConvergentSequence : public Sequence<X> {
     ConvergentSequence(const Sequence<X>& seq) : Sequence<X>(seq) {}
 };
 
-//! An alternating sequence in a partially-ordered space (X,,≤), satisfying \f$x_n \in [x_{n-1},x_{n-2}]\f$.
+//! \ingroup NumericModule
+//! \brief An alternating sequence in a partially-ordered space (X,≤), satisfying \f$x_n \in [x_{n-1},x_{n-2}]\f$.
 template<class X>
 class AlternatingSequence : public ConvergentSequence<X> {
   public:
@@ -92,6 +97,7 @@ class AlternatingSequence : public ConvergentSequence<X> {
     explicit AlternatingSequence(const Sequence<X>& seq) : ConvergentSequence<X>(seq) {}
 };
 
+//! \ingroup NumericModule
 //! \brief An increasing sequence in a partially-ordered space (X,≤).
 template<class X>
 class IncreasingSequence : public Sequence<X> {
@@ -101,6 +107,7 @@ class IncreasingSequence : public Sequence<X> {
     /** @brief Construct a \c IncreasingSequence from seq. */
     IncreasingSequence(const Sequence<X>& seq) : Sequence<X>(seq) {}
 };
+//! \ingroup NumericModule
 //! \brief A decreasing sequence in a partially-ordered space (X,≤).
 template<class X>
 class DecreasingSequence : public Sequence<X> {
@@ -111,7 +118,10 @@ class DecreasingSequence : public Sequence<X> {
     DecreasingSequence(const Sequence<X>& seq) : Sequence<X>(seq) {}
 };
 
-//! \brief A fast-converging Cauchy sequence in a metric space (X,d), satisfying \f$ d(x_m,x_n) \leq 2^{-min(m,n)}\f$.
+//! \ingroup NumericModule
+//! \brief A fast-converging Cauchy sequence in a metric space (X,d), satisfying \f$ d(x_m,x_n) \leq 2^{-\min(m,n)}\f$.
+//! \details For dyadic and rational sequences, this is a standard representation
+//! of computable real numbers; see \cite Weihrauch2000.
 template<class X>
 class FastCauchySequence : public Sequence<X> {
   public:
@@ -123,7 +133,9 @@ class FastCauchySequence : public Sequence<X> {
     friend CompletionType<X> limit(const FastCauchySequence<X>&);
 };
 
-/** @brief Output policy for numeric sequences. */
+/** @ingroup NumericModule
+ *  @brief Output policy for numeric sequences.
+ */
 class SequenceWriter {
     Nat _num;
 

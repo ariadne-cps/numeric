@@ -22,6 +22,15 @@
  *  along with Ariadne Numeric. If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file logical_sequence.cpp
+ *  @brief Effort-bounded countable logical conjunction and disjunction.
+ *  @details At effort e, the implementation checks the first e.work() terms
+ *  and asks each term at the same effort. Every fixed index is therefore
+ *  revisited with unbounded effort, giving a diagonal semidecision procedure
+ *  for countable logical operations \cite Weihrauch2000. The exact finite
+ *  budget schedule is specific to Ariadne.
+ */
+
 #include "numeric/logical_sequence.hpp"
 
 #include "numeric/integer.hpp"

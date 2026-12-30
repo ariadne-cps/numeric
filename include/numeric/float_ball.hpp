@@ -55,6 +55,10 @@ inline PRE _error_precision(PR const& pr) { return PRE(pr); }
 
 //! \ingroup NumericModule
 //! \brief Floating point approximations to a real number with guaranteed error bounds.
+//! \details A ball stores a floating-point centre with a guaranteed error radius.
+//! This midpoint-radius representation is commonly called ball arithmetic; see
+//! \cite Johansson2017arb for a general treatment. This is a contextual reference,
+//! not an attribution of Ariadne's implementation to, or a dependency on, Arb.
 //! \sa Real, FloatDP, Error, Float, Bounds, Approximation.
 template<class F, class FE>
 class Ball

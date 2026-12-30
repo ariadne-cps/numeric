@@ -36,37 +36,46 @@ is also part of the [Ariadne repository structure](https://github.com/ariadne-cp
 
 ## Build
 
-```bash
+\`\`\`bash
 git clone https://github.com/ariadne-cps/numeric.git
 cd numeric
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release --parallel --target ariadne-numeric bindings
 cmake --install build-release --prefix install
-```
+\`\`\`
 
-For a C++-only build, configure with `-DBUILD_PYTHON_BINDINGS=OFF`.
+For a C++-only build, configure with \`-DBUILD_PYTHON_BINDINGS=OFF\`.
 CMake initializes the pinned dependencies needed by the selected targets;
 recursive submodule cloning is unnecessary.
+
+The installed library can be used by the standalone C++ tutorial:
+
+\`\`\`bash
+cmake -S tutorial -B build-tutorial -DCMAKE_PREFIX_PATH="$PWD/install"
+cmake --build build-tutorial --parallel
+./build-tutorial/tutorial_numeric
+\`\`\`
 
 ## API documentation
 
 Generate hierarchical HTML and XML documentation, including the aggregated
 module bibliography, with:
 
-```bash
+\`\`\`bash
 cmake -S . -B build-docs -DDOXYFILE_LATEX=OFF
 cmake --build build-docs --target doc-html
-```
+\`\`\`
 
-See the [development guide](doc/development.md) for C++ and Python tests,
-benchmarks, sanitizer and coverage procedures, and benchmark interpretation.
+See the [tutorial guide](tutorial/README) for tutorial details and the
+[development guide](doc/development.md) for C++ and Python tests, benchmarks,
+sanitizer and coverage procedures, and benchmark interpretation.
 
 ## Scientific methods and attribution
 
 The numerical methods used by Numeric are attributed in the relevant source
 and public-header Doxygen documentation. Citations distinguish established
 algorithms from Ariadne-specific kernels, dispatch policies and certification
-choices. The module bibliography is maintained in `doc/references.bib`.
+choices. The module bibliography is maintained in \`doc/references.bib\`.
 
 ## Contribution guidelines
 

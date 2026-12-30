@@ -2060,6 +2060,11 @@ BigUnsigned BigUnsigned::gcd_bounded(LimbView a, LimbView b) {
     return BigUnsigned(a);
 }
 
+/** @brief Compute the greatest common divisor by Euclidean reduction.
+ *  @details The Euclidean algorithm is classical \cite Knuth1997. Prefix
+ *  cancellation, quotient-one/two subtraction and scalar-tail paths are
+ *  Ariadne-specific optimizations preserving the Euclidean remainders.
+ */
 BigUnsigned gcd(const BigUnsigned& lhs, const BigUnsigned& rhs) {
     using Limb = BigUnsigned::Limb;
     // R10: borrow the original magnitudes for the first reduction.
@@ -3772,6 +3777,10 @@ std::pair<BigUnsigned, BigUnsigned> sqrtrem(const BigUnsigned& value) {
     return BigUnsigned::sqrt_recursive<true>(value, workspace);
 }
 
+/** @brief Compute an exact unsigned power by exponentiation by squaring.
+ *  @details The classical powering algorithm is described in \cite Knuth1997.
+ *  Bounded limb buffers and architecture-dependent dispatch are Ariadne-specific.
+ */
 BigUnsigned pow(const BigUnsigned& base, std::uint64_t exponent) {
 #if defined(ARIADNE_BIG_UNSIGNED_GCC_FUSED) &&                            \
     defined(ARIADNE_BIG_UNSIGNED_X86_64) && defined(__SIZEOF_INT128__) && \

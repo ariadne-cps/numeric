@@ -49,6 +49,9 @@ struct DefaultTag;
 //! \ingroup NumericModule
 //! \brief Validated bounds on a number with floating-point endpoints supporting outwardly-rounded arithmetic.
 //! \details
+//! The outward-rounded endpoint operations implement interval arithmetic; see
+//! \cite MooreKearfottCloud2009 for a general treatment. The concrete rounding
+//! and conversion policies are specific to Ariadne.
 //! Note that direct construction from a floating-point number is prohibited, since <c>%FloatDPBounds(3.3,dp)</c> would the singleton interval \f$[3.2999999999999998224,3.2999999999999998224]\f$ (the constant is first interpreted by the C++ compiler to give a C++ \c double, whereas <c>%FloatDPBounds(3.3_decimal,dp)</c> yields the interval \f$[3.2999999999999998224,3.3000000000000002665]\f$ enclosing \f$3.3\f$.
 //!
 //! Comparison tests on \c Bounds use the idea that an interval represents a single number with an unknown value.

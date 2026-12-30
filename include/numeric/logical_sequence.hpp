@@ -32,9 +32,20 @@
 namespace Ariadne {
 template<class X>
 class Sequence;
-/** @brief Return the logical disjunction. */
+/** @ingroup NumericModule
+ *  @brief Return the logical disjunction of a sequence of lower Kleeneans.
+ *  @details At effort e, the implementation checks the first e.work() terms,
+ *  checking each term at effort e. This diagonal schedule gives each fixed
+ *  term unbounded effort and semidecides a countable disjunction
+ *  \cite Weihrauch2000. The finite budget policy is specific to Ariadne.
+ */
 LowerKleenean disjunction(const Sequence<LowerKleenean>&);
-/** @brief Return the logical conjunction. */
+/** @ingroup NumericModule
+ *  @brief Return the logical conjunction of a sequence of upper Kleeneans.
+ *  @details Uses the dual diagonal search, semideciding a counterexample to
+ *  the countable conjunction \cite Weihrauch2000. The finite budget policy
+ *  is specific to Ariadne.
+ */
 UpperKleenean conjunction(const Sequence<UpperKleenean>&);
 } // namespace Ariadne
 #endif
