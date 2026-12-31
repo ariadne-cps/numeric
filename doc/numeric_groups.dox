@@ -3,6 +3,7 @@
  *  \details Provides integer and rational arithmetic, directed and
  *  multiple-precision floating-point operations, generic numeric paradigms,
  *  validated enclosures and constructive real-number computations.
+ *  \see numeric_background_page
  */
 
 /** \defgroup UserNumericTypeSubModule User numeric types

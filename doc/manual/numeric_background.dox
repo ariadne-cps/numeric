@@ -1,0 +1,10 @@
+/** \page numeric_background_page Numerical foundations and examples
+ *
+ * Historical mathematical and tutorial material recovered from the monolithic
+ * Ariadne manual. These pages are retained for background reading and have not
+ * yet been fully reviewed against the current library. For current executable
+ * examples see the <a href="https://github.com/ariadne-cps/numeric/blob/f193a805ba05f1ba93e944c878a981e019dbdb51/tutorial/tutorial_numeric.py">Numeric Python tutorial</a>.
+ *
+ * - \subpage real_numbers_page
+ * - \subpage python_computing_pi_page
+ */
