@@ -59,6 +59,19 @@ cmake --build build-tutorial --parallel
 For development, testing, benchmarks, sanitizers, coverage and API-documentation
 procedures, see the [development guide](doc/development.md).
 
+Generate the hierarchical documentation with:
+
+```bash
+cmake -S . -B build-docs -DBUILD_PYTHON_BINDINGS=OFF -DDOXYFILE_LATEX=OFF
+cmake --build build-docs --target doc-html
+```
+
+Open `build-docs/docs/html/index.html` and select **Manuals** for the Numeric
+and Foundation background chapters, including the historical real-number
+and computing-pi material. These recovered chapters are not current API
+specifications; use the current tutorials and API reference for executable
+examples.
+
 ## Scientific methods and attribution
 
 The numerical methods used by Numeric are attributed in the relevant source
